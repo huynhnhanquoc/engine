@@ -2,7 +2,6 @@ package javascript
 
 import (
 	"math"
-	"slices"
 
 	"github.com/huynhnhanquoc/engine/core/value"
 )
@@ -98,12 +97,22 @@ func Relation(run Run, op string, a, b value.Value) value.Value {
 	}
 	var order int
 	if pa.IsString() && pb.IsString() {
-		if n := len(pa.String()) + len(pb.String()); n >= smallText { // hai chuỗi đổi thành đơn vị UTF-16 rồi so
-			if failure := spend(run, uint64(n)/unitsBytesPerUnit); failure.IsInvalid() {
+		sa, sb := pa.String(), pb.String()
+		// phần đầu chung đọc tám byte một bước như ===, tính trước theo chuỗi ngắn hơn; từ chỗ khác, các byte đọc từng đơn vị
+		// tính sau, theo số đã đọc: thường vài byte; hai chuỗi dài chỉ dài khi chúng khác nhau ở những byte hỏng (mọi byte
+		// hỏng là U+FFFD), đọc từng byte (≈7 ns/B)
+		if n := min(len(sa), len(sb)); n >= smallText {
+			if failure := spend(run, uint64(n)/equalBytesPerUnit); failure.IsInvalid() {
 				return failure
 			}
 		}
-		order = slices.Compare(newUnitText(pa.String()).allUnits(), newUnitText(pb.String()).allUnits())
+		var walked int
+		order, walked = compareTextWork(sa, sb)
+		if walked >= smallText {
+			if failure := spend(run, uint64(walked)/textBytesPerUnit); failure.IsInvalid() {
+				return failure
+			}
+		}
 	} else {
 		x, err := toNumber(run, pa)
 		if err != nil {

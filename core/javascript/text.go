@@ -311,29 +311,65 @@ func equalUnits(a, b []uint16) bool {
 	return true
 }
 
-// compareText xếp hai chuỗi theo đơn vị, như < của JavaScript: -1, 0 hay 1. Thứ tự byte là thứ tự đơn vị với ASCII và
-// mặt phẳng cơ bản; một emoji (một cặp) đứng dưới U+E000–U+FFFF.
+// compareText xếp hai chuỗi theo đơn vị, như < của JavaScript: -1, 0 hay 1.
 func compareText(a, b string) int {
-	if isASCII(a) || isASCII(b) {
-		return strings.Compare(a, b)
+	order, _ := compareTextWork(a, b)
+	return order
+}
+
+// compareTextWork là thứ tự của a và b, và số byte của hai chuỗi đã đọc từng đơn vị. Phần đầu chung đi tám byte một
+// bước, không giải mã: byte giống nhau là đơn vị giống nhau. Từ chỗ khác đầu tiên, lùi về đầu ký tự chứa nó rồi đọc
+// từng đơn vị UTF-16, vì thứ tự byte UTF-8 khác thứ tự đơn vị (U+E000–U+FFFF đứng sau một emoji theo byte, trước nó
+// theo đơn vị), và nhiều byte hỏng khác nhau cùng là U+FFFD. Thường chỉ một hai đơn vị là ra thứ tự.
+func compareTextWork(a, b string) (order, walked int) {
+	p := commonPrefix(a, b)
+	// p là đầu một ký tự trong cả hai chuỗi: một byte không phải byte tiếp nối (10xxxxxx) luôn bắt đầu một đơn vị khi
+	// đọc từ đầu chuỗi, và mọi byte trước chỗ khác là chung
+	for p > 0 && (continues(a, p) || continues(b, p)) {
+		p--
 	}
-	x, y := unitReader{text: a}, unitReader{text: b}
+	x, y := unitReader{text: a, at: p}, unitReader{text: b, at: p}
 	for {
 		u, okU := x.next()
 		w, okW := y.next()
 		switch {
 		case !okU && !okW:
-			return 0
+			return 0, x.at + y.at - 2*p
 		case !okU:
-			return -1
+			return -1, x.at + y.at - 2*p
 		case !okW:
-			return 1
+			return 1, x.at + y.at - 2*p
 		case u < w:
-			return -1
+			return -1, x.at + y.at - 2*p
 		case u > w:
-			return 1
+			return 1, x.at + y.at - 2*p
 		}
 	}
+}
+
+// continues là s[i] có là byte tiếp nối của một ký tự không; cuối chuỗi thì không.
+func continues(s string, i int) bool { return i < len(s) && s[i]&0xC0 == 0x80 }
+
+// commonPrefix là số byte đầu a và b giống nhau, so tám byte một bước.
+func commonPrefix(a, b string) int {
+	n := min(len(a), len(b))
+	i := 0
+	for ; i+8 <= n; i += 8 {
+		if word(a, i) != word(b, i) {
+			break
+		}
+	}
+	for i < n && a[i] == b[i] {
+		i++
+	}
+	return i
+}
+
+// word là tám byte của s từ i.
+func word(s string, i int) uint64 {
+	s = s[i : i+8]
+	return uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24 |
+		uint64(s[4])<<32 | uint64(s[5])<<40 | uint64(s[6])<<48 | uint64(s[7])<<56
 }
 
 // ---- khoảng trắng ----

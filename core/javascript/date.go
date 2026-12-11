@@ -8,7 +8,7 @@ import (
 )
 
 // Date của Kitwork, không phải object Date của JavaScript (engine2/docs/language.md mục 4.3): new Date(…) là Date(…)
-// (compiler bỏ new) và cho một thời điểm (value.Time), so được thứ tự, cộng được khoảng thời gian, có getTime,
+// (compiler bỏ new) và cho một thời điểm (value.Time), so được thứ tự, trừ nhau ra số mili giây, có getTime,
 // valueOf, toISOString, format (kinds.go); không có getter, setter (getFullYear, setMonth…). Date() là bây giờ;
 // Date(ms) là mốc ấy; Date(chữ) là mốc chữ viết, đọc như Date.parse; Date(năm, tháng, ngày, giờ, phút, giây, ms) là các
 // phần ấy theo múi của nơi chạy, tháng đếm từ 0 như JavaScript. Chữ hay số không phải một mốc là RangeError, nơi

@@ -8,8 +8,8 @@ import (
 
 // Ba phép so bằng của JavaScript, dựng trên value.Identical (cùng loại, cùng bit, cùng chỗ sau con trỏ). Chúng chỉ khác
 // nhau ở số: === coi NaN khác mọi thứ và 0 bằng -0; SameValueZero (includes, Map) coi NaN bằng NaN và 0 bằng -0;
-// SameValue (Object.is) coi NaN bằng NaN và 0 khác -0. Thời điểm và khoảng thời gian là giá trị, không phải object:
-// hai cái cùng một mốc là bằng nhau.
+// SameValue (Object.is) coi NaN bằng NaN và 0 khác -0. Thời điểm là giá trị, không phải object: hai cái cùng
+// một mốc là bằng nhau.
 
 // StrictEquals là a === b.
 func StrictEquals(a, b value.Value) bool {

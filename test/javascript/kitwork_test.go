@@ -33,11 +33,6 @@ func TestKitworksOwnKinds(t *testing.T) {
 			"a time has no text of its own: JavaScript writes it in the zone of the machine; write t.toISOString()"},
 		{"function has no text", failure(javascript.ToString(nil, value.Function(callbacks["double"]))),
 			"a function has no text: JavaScript writes its source, which Kitwork does not keep"},
-		{"duration text", javascript.ToString(nil, value.Duration(90*time.Minute)).String(), "1h30m0s"},
-		{"duration hours", describe(javascript.Invoke(nil, value.Duration(90*time.Minute), "hours", nil)), describe(value.Number(1.5))},
-		{"duration milliseconds", describe(javascript.Invoke(nil, value.Duration(1500*time.Microsecond), "milliseconds", nil)),
-			describe(value.Number(1.5))},
-		{"duration as number", describe(javascript.ToNumber(nil, value.Duration(2*time.Second))), describe(value.Number(2000))},
 		{"time as number", describe(javascript.ToNumber(nil, moment)), describe(value.Number(1795363200000))},
 		{"bytes text", javascript.ToString(nil, value.Bytes([]byte("abc"))).String(), "abc"},
 	}
@@ -116,7 +111,7 @@ func TestEqualityAndTruth(t *testing.T) {
 			t.Errorf("ToBoolean(%s)", describe(*v))
 		}
 	}
-	for _, truthy := range []value.Value{value.String("0"), value.Array(), value.Object(), value.Number(-1), value.Duration(0)} {
+	for _, truthy := range []value.Value{value.String("0"), value.Array(), value.Object(), value.Number(-1)} {
 		if !javascript.ToBoolean(truthy) {
 			t.Errorf("ToBoolean(%s) must be true", describe(truthy))
 		}
@@ -196,7 +191,6 @@ func TestGlobals(t *testing.T) {
 		{"Math.PI is no function", javascript.Invoke(nil, math, "PI", nil), "error: Math.PI is not a function"},
 		{"Math.foo", javascript.Invoke(nil, math, "foo", nil), "error: Math.foo is not a function"},
 		{"time", stringify(moment), `"2026-11-23T08:30:00.123Z"`},
-		{"duration", stringify(value.Duration(90 * time.Minute)), `"1h30m0s"`},
 		{"bytes", stringify(value.Bytes([]byte("abc"))), `"YWJj"`},
 		{"a replacer giving a time", stringify(value.Object().Set("t", value.Number(1)), toTime), `{"t":"2026-11-23T08:30:00.123Z"}`},
 		{"an object holding itself", stringify(cycle), "error: converting circular structure to JSON"},

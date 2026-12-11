@@ -29,7 +29,6 @@ func TestTypeofIsJavaScripts(t *testing.T) {
 		{"object", value.Object(), "object"},
 		{"array", value.Array(), "object"},
 		{"time", value.Time(time.Unix(0, 0)), "object"},
-		{"duration", value.Duration(time.Second), "object"},
 		{"bytes", value.Bytes([]byte("a")), "object"},
 		{"struct", value.Struct(&struct{}{}), "object"},
 		{"invalid", value.Invalid("x"), "object"},
@@ -80,9 +79,6 @@ func TestReadersGiveBackWhatWasMade(t *testing.T) {
 	if got := value.Time(moment).Time(); !got.Equal(moment) || got.Location() != time.UTC {
 		t.Errorf("Time: %v, want %v in UTC", got, moment)
 	}
-	if got := value.Duration(90 * time.Minute).Duration(); got != 90*time.Minute {
-		t.Errorf("Duration: %v", got)
-	}
 	if got := value.Bytes([]byte("abc")).Bytes(); string(got) != "abc" {
 		t.Errorf("Bytes: %q", got)
 	}
@@ -91,7 +87,7 @@ func TestReadersGiveBackWhatWasMade(t *testing.T) {
 // Một hàm đọc trên loại khác trả giá trị rỗng của Go, không panic.
 func TestReadersOfAnotherKindGiveZero(t *testing.T) {
 	n := value.Number(1)
-	if value.String("1").Number() != 0 || n.String() != "" || n.Boolean() || !n.Time().IsZero() || n.Duration() != 0 ||
+	if value.String("1").Number() != 0 || n.String() != "" || n.Boolean() || !n.Time().IsZero() ||
 		n.Bytes() != nil || n.Function() != nil || n.Struct() != nil || n.Error() != nil {
 		t.Error("a reader of another kind must give the zero value")
 	}

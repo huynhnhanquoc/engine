@@ -7,9 +7,9 @@ import (
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
-// Phương thức của số, boolean, thời điểm, khoảng thời gian, bytes và hàm. Thời điểm có getTime, valueOf, toISOString
-// (UTC) và format (theo múi của nơi chạy); không có getter, setter của Date, như engine2. Khoảng thời gian và bytes là loại của Kitwork,
-// không có trong JavaScript: chữ của chúng theo engine2.
+// Phương thức của số, boolean, thời điểm, bytes và hàm. Thời điểm có getTime, valueOf, toISOString
+// (UTC) và format (theo múi của nơi chạy); không có getter, setter của Date, như engine2. Bytes là loại của Kitwork, không có
+// trong JavaScript: chữ của nó theo engine2.
 
 var numberMethods = map[string]method{
 	"toExponential": numberToExponential,
@@ -129,24 +129,27 @@ func timeFormat(run Run, this value.Value, arguments []value.Value) value.Value 
 
 // isoText là chữ của toISOString, cũng là chữ JSON.stringify viết cho một thời điểm (toJSON của Date).
 func isoText(t time.Time) string {
-	return t.UTC().Truncate(time.Millisecond).Format("2006-01-02T15:04:05.000Z")
+	return string(appendISO(make([]byte, 0, isoLength), t))
 }
 
-var durationMethods = map[string]method{
-	"hours":        durationIn(time.Hour),
-	"minutes":      durationIn(time.Minute),
-	"seconds":      durationIn(time.Second),
-	"milliseconds": durationIn(time.Millisecond),
-	"toString":     func(run Run, this value.Value, _ []value.Value) value.Value { return ToString(run, this) },
-}
+// isoLength là độ dài chữ của toISOString: "2006-01-02T15:04:05.000Z".
+const isoLength = 24
 
-// durationIn là d.hours() và các chữ cùng loại: khoảng thời gian tính bằng đơn vị ấy, có phần lẻ.
-func durationIn(unit time.Duration) method {
-	return func(_ Run, this value.Value, _ []value.Value) value.Value {
-		d := this.Duration()
-		whole, rest := d/unit, d%unit
-		return value.Number(float64(whole) + float64(rest)/float64(unit))
+// appendISO viết chữ của toISOString vào b: mili giây, cắt (không làm tròn), như JavaScript. Viết tay thay
+// t.AppendFormat của Go, mà đọc lại layout cho mỗi thời điểm: JSON một trang 200 dòng gọi nó 200 lần. Một thời điểm
+// của Kitwork nằm trong năm 1678 tới 2262 (value.Time), nên năm luôn bốn chữ số.
+func appendISO(b []byte, t time.Time) []byte {
+	t = t.UTC()
+	year, month, day := t.Date()
+	hour, minute, second := t.Clock()
+	ms := t.Nanosecond() / 1e6
+	text := [isoLength]byte{
+		byte('0' + year/1000), byte('0' + year/100%10), byte('0' + year/10%10), byte('0' + year%10), '-',
+		byte('0' + month/10), byte('0' + month%10), '-', byte('0' + day/10), byte('0' + day%10), 'T',
+		byte('0' + hour/10), byte('0' + hour%10), ':', byte('0' + minute/10), byte('0' + minute%10), ':',
+		byte('0' + second/10), byte('0' + second%10), '.', byte('0' + ms/100), byte('0' + ms/10%10), byte('0' + ms%10), 'Z',
 	}
+	return append(b, text[:]...)
 }
 
 var bytesMethods = map[string]method{

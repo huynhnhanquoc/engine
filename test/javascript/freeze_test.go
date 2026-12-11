@@ -73,8 +73,6 @@ func TestFreezeIsKitworks(t *testing.T) {
 		{"empty bytes", call("freeze", value.Bytes(nil)), "?object"},
 		{"a time", call("isFrozen", value.Time(time.UnixMilli(0))),
 			"error: Object.isFrozen: Kitwork never writes keys on a time and JavaScript leaves it open, so neither answer is true of both: ask it of an object or an array"},
-		{"a duration", call("isFrozen", value.Duration(time.Second)),
-			"error: Object.isFrozen: Kitwork never writes keys on a duration and JavaScript leaves it open, so neither answer is true of both: ask it of an object or an array"},
 		{"bytes", call("isFrozen", value.Bytes(nil)),
 			"error: Object.isFrozen: Kitwork never writes keys on bytes and JavaScript leaves it open, so neither answer is true of both: ask it of an object or an array"},
 		{"a function", call("isFrozen", value.Function(callbacks["double"])),

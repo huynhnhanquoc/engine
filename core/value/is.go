@@ -9,7 +9,6 @@ func (v Value) IsBoolean() bool   { return v.kind == boolean }
 func (v Value) IsString() bool    { return v.kind == text }
 func (v Value) IsBytes() bool     { return v.kind == bytes }
 func (v Value) IsTime() bool      { return v.kind == datetime }
-func (v Value) IsDuration() bool  { return v.kind == duration }
 func (v Value) IsObject() bool    { return v.kind == object }
 func (v Value) IsArray() bool     { return v.kind == array }
 func (v Value) IsStruct() bool    { return v.kind == structure }

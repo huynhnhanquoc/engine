@@ -9,7 +9,7 @@ package value
 // mảng nằm sau con trỏ nên mọi bản chép cùng thấy một chỗ.
 type Value struct {
 	kind kind
-	// number: bit của float64 · boolean: 0 hoặc 1 · datetime: ns từ 1970 UTC · duration: ns · text: độ dài chuỗi
+	// number: bit của float64 · boolean: 0 hoặc 1 · datetime: ns từ 1970 UTC · text: độ dài chuỗi
 	number uint64
 	// text: *byte, byte đầu của chuỗi (đọc bằng text()) · bytes: []byte · object: *properties · array: *list ·
 	// structure: con trỏ tới struct của engine · function: thứ runtime chạy · invalid: error. Chuỗi giữ con trỏ, không

@@ -45,14 +45,6 @@ func (v Value) Time() time.Time {
 	return time.Unix(0, int64(v.number)).UTC()
 }
 
-// Duration là khoảng thời gian v mang; 0 khi v không phải khoảng thời gian.
-func (v Value) Duration() time.Duration {
-	if v.kind != duration {
-		return 0
-	}
-	return time.Duration(int64(v.number))
-}
-
 // Bytes là bản chép dãy byte v mang: sửa nó không sửa v. nil khi v không phải bytes.
 func (v Value) Bytes() []byte {
 	if v.kind != bytes {

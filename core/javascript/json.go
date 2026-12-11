@@ -13,8 +13,7 @@ import (
 )
 
 // JSON của JavaScript: JSON.parse và JSON.stringify, theo JavaScript đúng từng chữ, đối chiếu với node. Loại Kitwork
-// có mà JavaScript không có: thời điểm viết như toISOString (toJSON của Date), khoảng thời gian bằng chữ của nó
-// ("1h30m0s"), bytes bằng base64; một struct của engine (Math, một Website) không phải dữ liệu, viết nó là lỗi
+// có mà JavaScript không có: thời điểm viết như toISOString (toJSON của Date), bytes bằng base64; một struct của engine (Math, một Website) không phải dữ liệu, viết nó là lỗi
 // (JavaScript viết Math thành "{}"). Chép từ engine2 (core/value/json.go, core/builtins/json.go); bộ nhớ của lượt chạy đếm qua
 // Meter (meter.go), năng lượng chưa; chữ viết ra không dài quá maxStringLength.
 var jsonNamespace = newNamespace("JSON",
@@ -583,7 +582,7 @@ type jsonWriter struct {
 }
 
 // property viết item nằm dưới key như SerializeJSONProperty của JavaScript: toJSON riêng của một object trước (thời
-// điểm, khoảng thời gian, bytes thành chữ của chúng ở bước này, như toJSON của Date), rồi hàm thay, rồi viết. false khi
+// điểm, bytes thành chữ của chúng ở bước này khi có hàm thay, như toJSON của Date; không có thì viết thẳng), rồi hàm thay, rồi viết. false khi
 // không có gì để viết (undefined, một hàm): object bỏ khoá ấy, mảng viết null.
 func (w *jsonWriter) property(key jsonKey, item value.Value) (bool, error) {
 	switch {
@@ -593,7 +592,7 @@ func (w *jsonWriter) property(key jsonKey, item value.Value) (bool, error) {
 				return false, item.Error()
 			}
 		}
-	case item.IsTime(), item.IsDuration(), item.IsBytes():
+	case (item.IsTime() || item.IsBytes()) && w.replacer.IsFunction(): // hàm thay thấy chữ, như toJSON của Date đã viết
 		item = value.String(jsonText(item))
 	}
 	if w.replacer.IsFunction() {
@@ -614,7 +613,12 @@ func (w *jsonWriter) property(key jsonKey, item value.Value) (bool, error) {
 		}
 	case item.IsString():
 		return true, w.quote(item.String())
-	case item.IsTime(), item.IsDuration(), item.IsBytes(): // hàm thay trả một thời điểm: viết như toJSON đã viết
+	case item.IsTime(): // chữ của toISOString, viết thẳng vào b: không dựng chuỗi cho mỗi thời điểm
+		if len(w.b)+isoLength+2 > maxStringLength {
+			return false, tooLong().Error()
+		}
+		w.b = append(appendISO(append(w.b, '"'), item.Time()), '"')
+	case item.IsBytes(): // hàm thay trả bytes: viết như toJSON đã viết
 		return true, w.quote(jsonText(item))
 	case item.IsArray():
 		return true, w.array(item)
@@ -630,14 +634,10 @@ func (w *jsonWriter) property(key jsonKey, item value.Value) (bool, error) {
 	return true, nil
 }
 
-// jsonText là chữ JSON viết cho một loại của Kitwork: thời điểm như toISOString, khoảng thời gian như chữ của nó,
-// bytes bằng base64.
+// jsonText là chữ JSON viết cho một loại của Kitwork: thời điểm như toISOString, bytes bằng base64.
 func jsonText(item value.Value) string {
-	switch {
-	case item.IsTime():
+	if item.IsTime() {
 		return isoText(item.Time())
-	case item.IsDuration():
-		return item.Duration().String()
 	}
 	return base64.StdEncoding.EncodeToString(item.Bytes())
 }

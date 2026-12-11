@@ -24,8 +24,13 @@ func TestTimeSpan(t *testing.T) {
 			t.Errorf("%q: %v %v, want %v", text, got, err, want)
 		}
 	}
-	if got, err := value.Duration(5 * time.Second).TimeSpan(); err != nil || got != 5*time.Second {
-		t.Errorf("a duration value: %v %v", got, err)
+	// một trường time.Duration của struct engine nhận chữ như TimeSpan (không còn loại duration, 10/12/2026)
+	var d time.Duration
+	if err := value.String("5s").Scan(&d); err != nil || d != 5*time.Second {
+		t.Errorf("Scan into a duration: %v %v", d, err)
+	}
+	if err := value.Number(5000).Scan(&d); err == nil || err.Error() != `a time is a string like "500ms", "30s" or "2m", got number` {
+		t.Errorf("Scan of a number into a duration: %v", err)
 	}
 
 	const write = `" is not a time: write "500ms", "30s", "2m", "1h" or "1d"`
@@ -48,8 +53,5 @@ func TestTimeSpan(t *testing.T) {
 	}
 	if _, err := value.Number(30).TimeSpan(); err == nil || err.Error() != `a time is a string like "500ms", "30s" or "2m", got number` {
 		t.Errorf("a number: %v", err)
-	}
-	if _, err := value.Duration(-time.Second).TimeSpan(); err == nil {
-		t.Error("a negative duration value is refused")
 	}
 }

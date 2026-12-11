@@ -79,7 +79,6 @@ func TestDateIsKitworks(t *testing.T) {
 		{"past 2262", make(n(1e15)), "error: time 33658-09-27T01:46:40Z is outside the years 1678 to 2262"},
 		{"before 1678", make(n(2024-2400), n(0)), "error: time -0376-01-01T04:56:02Z is outside the years 1678 to 2262"},
 		{"a time is itself", make(moment), "date:" + "1795422605123"},
-		{"a duration is milliseconds", make(value.Duration(90 * time.Minute)), "date:5400000"},
 	}
 	for _, c := range cases {
 		if c.got != c.want {

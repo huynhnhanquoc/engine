@@ -181,8 +181,6 @@ func methodsOf(this value.Value) map[string]method {
 		return arrayMethods
 	case this.IsTime():
 		return timeMethods
-	case this.IsDuration():
-		return durationMethods
 	case this.IsBytes():
 		return bytesMethods
 	case this.IsFunction():

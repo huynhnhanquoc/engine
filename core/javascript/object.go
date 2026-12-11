@@ -188,7 +188,7 @@ func Spread(run Run, target, source value.Value, room int) value.Value {
 
 // objectFreeze là Object.freeze(v): object và mảng đóng băng (nông, value.Freeze) rồi trả chính nó; giá trị khác trả
 // nguyên, như JavaScript trả một giá trị nguyên thuỷ. bytes có phần tử là lỗi như JavaScript (một Uint8Array có phần tử
-// không đóng băng được). Thời điểm, khoảng thời gian, hàm, struct của engine: Kitwork không ghi khoá lên chúng, không có
+// không đóng băng được). Thời điểm, hàm, struct của engine: Kitwork không ghi khoá lên chúng, không có
 // gì để đóng băng.
 func objectFreeze(_ Run, arguments []value.Value) value.Value {
 	v := argument(arguments, 0)
@@ -200,7 +200,7 @@ func objectFreeze(_ Run, arguments []value.Value) value.Value {
 
 // objectIsFrozen là Object.isFrozen(v): object và mảng là dấu của chúng; giá trị nguyên thuỷ là true, như JavaScript.
 // Dữ liệu dùng chung (value.FreezeShared, thứ boot dựng) là lỗi: Kitwork đóng băng nó, JavaScript để nó mở.
-// Thời điểm, khoảng thời gian, bytes, hàm là lỗi: Kitwork không ghi khoá lên chúng, JavaScript để chúng mở
+// Thời điểm, bytes, hàm là lỗi: Kitwork không ghi khoá lên chúng, JavaScript để chúng mở
 // (Object.isFrozen(new Date()) là false), nên không câu trả lời nào đúng ở cả hai. Một struct của engine (Math) không
 // phải dữ liệu.
 func objectIsFrozen(_ Run, arguments []value.Value) value.Value {
@@ -218,8 +218,6 @@ func objectIsFrozen(_ Run, arguments []value.Value) value.Value {
 	}
 	kind := "a time"
 	switch {
-	case v.IsDuration():
-		kind = "a duration"
 	case v.IsBytes():
 		kind = "bytes"
 	case v.IsFunction():

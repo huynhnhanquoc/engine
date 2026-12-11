@@ -10,8 +10,7 @@ import (
 // Phép chuyển đổi của JavaScript. Hàm viết hoa (ToBoolean, ToNumber, ToString) là cho runtime, trả value.Value (một lỗi
 // khi valueOf hay toString riêng của một object ném); hàm viết thường trả kiểu Go và một error, cho các phương thức ở
 // đây. Loại JavaScript không có theo luật engine2 đã chốt: thời điểm là số mili giây (như valueOf của Date) nhưng không
-// có chữ của riêng nó (JavaScript viết nó theo múi giờ của máy chạy), khoảng thời gian là số mili giây và chữ Go viết
-// ("1h30m0s"), bytes là chữ của các byte, hàm không có chữ (JavaScript viết mã nguồn, Kitwork không giữ).
+// có chữ của riêng nó (JavaScript viết nó theo múi giờ của máy chạy), bytes là chữ của các byte, hàm không có chữ (JavaScript viết mã nguồn, Kitwork không giữ).
 
 // ToBoolean là giá trị đúng sai của v: undefined, null, false, 0, -0, NaN và "" là false; mọi thứ khác là true.
 func ToBoolean(v value.Value) bool {
@@ -72,8 +71,6 @@ func toNumber(run Run, v value.Value) (float64, error) {
 		return stringToNumber(v.String()), nil
 	case v.IsTime():
 		return float64(v.Time().UnixMilli()), nil
-	case v.IsDuration():
-		return float64(v.Duration()) / 1e6, nil
 	case v.IsInvalid():
 		return 0, v.Error()
 	case v.IsObject(), v.IsArray():
@@ -101,8 +98,6 @@ func toText(run Run, v value.Value) (string, error) {
 			return "true", nil
 		}
 		return "false", nil
-	case v.IsDuration():
-		return v.Duration().String(), nil
 	case v.IsBytes():
 		return string(v.Bytes()), nil
 	case v.IsInvalid():

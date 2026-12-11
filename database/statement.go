@@ -504,6 +504,15 @@ func decodeRow(table *Table, raw []any) (row value.Value, bytes uint64, err erro
 	return row, bytes + row.Shallow(), nil
 }
 
+// instant là một cột timestamp đọc ra: một thời điểm, như Date(…) cho (10/12/2026; trước là số mili giây).
+func instant(t time.Time) (value.Value, error) {
+	if v := value.Time(t); !v.IsInvalid() {
+		return v, nil
+	} else {
+		return value.Value{}, v.Error()
+	}
+}
+
 func decode(c column, raw any) (value.Value, error) {
 	if raw == nil {
 		return value.Null(), nil
@@ -524,12 +533,12 @@ func decode(c column, raw any) (value.Value, error) {
 		case string:
 			for _, layout := range []string{timestampLayout, time.RFC3339Nano, "2006-01-02 15:04:05"} {
 				if parsed, err := time.Parse(layout, t); err == nil {
-					return value.Number(float64(parsed.UnixMilli())), nil
+					return instant(parsed)
 				}
 			}
 			return value.Value{}, fmt.Errorf("%q is not a time", t)
 		case int64:
-			return value.Number(float64(t)), nil
+			return instant(time.UnixMilli(t))
 		}
 	case "boolean":
 		if n, ok := raw.(int64); ok {

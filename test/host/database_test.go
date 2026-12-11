@@ -97,13 +97,13 @@ func blueprintFolder(t testing.TB) string {
 	return to
 }
 
-// milliseconds là thời điểm UTC tính bằng mili giây, như timestamp() đọc ra.
+// milliseconds là thời điểm UTC tính bằng mili giây, số mà where nhận cho một cột timestamp.
 func milliseconds(year int, month time.Month, day, hour, minute int) float64 {
 	return float64(time.Date(year, month, day, hour, minute, 0, 0, time.UTC).UnixMilli())
 }
 
 // Mốc nghiệm thu của lát 3: trang don-hang của shop.vn đọc orders của tenant 03dt qua KitDB, sau năm guard của host
-// (cũng đọc KitDB): các đơn "moi", mới nhất trước, decimal(2) là số, timestamp là mili giây, các khoá theo thứ tự struct.
+// (cũng đọc KitDB): các đơn "moi", mới nhất trước, decimal(2) là số, timestamp là một thời điểm (JSON viết chữ ISO, như Date), các khoá theo thứ tự struct.
 func TestTheBlueprintReadsKitDB(t *testing.T) {
 	w, console, log := blueprintDoor(t)
 	rec := serve(w, "https://shop.vn/don-hang", "User-Agent", "k6")
@@ -115,8 +115,8 @@ func TestTheBlueprintReadsKitDB(t *testing.T) {
 		t.Fatal(err, rec.Body.String())
 	}
 	want := []map[string]any{
-		{"id": 3.0, "email": "c@shop.vn", "status": "moi", "amount": 2000.0, "createdAt": milliseconds(2026, 11, 22, 9, 30)},
-		{"id": 1.0, "email": "a@shop.vn", "status": "moi", "amount": 125.5, "createdAt": milliseconds(2026, 11, 20, 8, 0)},
+		{"id": 3.0, "email": "c@shop.vn", "status": "moi", "amount": 2000.0, "createdAt": "2026-11-22T09:30:00.000Z"},
+		{"id": 1.0, "email": "a@shop.vn", "status": "moi", "amount": 125.5, "createdAt": "2026-11-20T08:00:00.000Z"},
 	}
 	if fmt.Sprint(orders) != fmt.Sprint(want) {
 		t.Errorf("orders %v\nwant   %v", orders, want)

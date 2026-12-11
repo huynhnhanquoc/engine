@@ -37,9 +37,6 @@ func Time(t time.Time) Value {
 // earliest và latest là hai đầu của khoảng Time giữ được.
 var earliest, latest = time.Unix(0, math.MinInt64), time.Unix(0, math.MaxInt64)
 
-// Duration là một khoảng thời gian, giữ bằng nanosecond.
-func Duration(d time.Duration) Value { return Value{kind: duration, number: uint64(d)} }
-
 // String là một chuỗi. Đặt tên như JavaScript; đọc lại bằng v.String(). Giữ byte đầu và độ dài (value.go): không cấp
 // phát, và vẫn giữ byte của s sống như chính s.
 func String(s string) Value {

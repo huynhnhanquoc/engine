@@ -28,7 +28,6 @@ const (
 	kindBoolean
 	kindArray
 	kindTime
-	kindDuration
 	kindBytes
 	kindFunction
 	kindCount
@@ -47,8 +46,6 @@ func kindOf(this value.Value) int {
 		return kindArray
 	case this.IsTime():
 		return kindTime
-	case this.IsDuration():
-		return kindDuration
 	case this.IsBytes():
 		return kindBytes
 	case this.IsFunction():
@@ -61,7 +58,7 @@ func kindOf(this value.Value) int {
 func Named(name string) *Name {
 	n := &Name{text: name, every: everyMethods[name], holes: holeSensitive[name]}
 	for k, table := range [kindCount]map[string]method{
-		stringMethods, numberMethods, booleanMethods, arrayMethods, timeMethods, durationMethods, bytesMethods, functionMethods,
+		stringMethods, numberMethods, booleanMethods, arrayMethods, timeMethods, bytesMethods, functionMethods,
 	} {
 		n.methods[k] = table[name]
 	}

@@ -64,11 +64,12 @@ func (v Value) Scan(target any) error {
 		}
 		*dst = v.Time()
 		return nil
-	case *time.Duration:
-		if v.kind != duration {
-			return fmt.Errorf("takes a duration, got %s", v.Typeof())
+	case *time.Duration: // khoảng thời gian viết bằng chữ, như mọi chỗ khác ("30s"; TimeSpan)
+		d, err := v.TimeSpan()
+		if err != nil {
+			return err
 		}
-		*dst = v.Duration()
+		*dst = d
 		return nil
 	case *[]byte:
 		if v.kind != bytes {
@@ -158,17 +159,9 @@ func (v Value) ByteSize() (int64, error) {
 // TimeSpan là khoảng thời gian v viết, ở dạng số nguyên dương ghép ngay với đơn vị chữ thường ms, s, m, h hay d
 // ("500ms", "30s", "2m", "1h", "1d"; 1 d = 24 h), như ByteSize cho byte. Dùng chung cho timeout của database, và
 // cache, persist, timeout của http, queue, lịch khi engine làm tới (owner 23/11). Chặt hơn time.ParseDuration của Go:
-// một đơn vị ("1h30m" là lỗi), không số lẻ, không số âm, và có d, mà Go không có. Một giá trị loại duration dương cũng
-// nhận.
+// một đơn vị ("1h30m" là lỗi), không số lẻ, không số âm, và có d, mà Go không có.
 func (v Value) TimeSpan() (time.Duration, error) {
-	switch v.kind {
-	case duration:
-		if d := v.Duration(); d > 0 {
-			return d, nil
-		}
-		return 0, fmt.Errorf("%v is not a positive time", v.Duration())
-	case text:
-	default:
+	if v.kind != text {
 		return 0, fmt.Errorf(`a time is a string like "500ms", "30s" or "2m", got %s`, v.Typeof())
 	}
 	s := v.String()

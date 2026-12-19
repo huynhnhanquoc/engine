@@ -107,7 +107,7 @@ lấy lại bằng `git show HEAD:host/…`, không chép từ `archive/v0.2`. C
 7. **Nạp lười một site lỗi không được nhớ mãi.** `sync.Once` nhớ cả lần lỗi: site đang sửa dở mà có request vào đúng
    lúc ấy thì chết tới khi khởi động lại. Lần nạp lỗi trả 503 và không được nhớ, hay chỉ nhớ trong thời gian ngắn.
 
-## 4. Module (owner 01/12, 05/12)
+## 4. Module (owner 01/12, 05/12, 06/12)
 
 Thay luật 30/11 (tham số kiểu Go, `errs` + `errors.Join` ở chữ cuối) và luật 26/11 (chữ chỉ ghi, kiểm lúc Run). Bỏ
 `value.Shared`, `Check() error`, `go generate`.
@@ -116,9 +116,27 @@ Thay luật 30/11 (tham số kiểu Go, `errs` + `errors.Join` ở chữ cuối)
 khoá sau khi nạp. Handle hành động (handle database, context, request): **không** có `Shared()` (có thì `db.list` bị từ
 chối ở mọi request), chữ hành động hỏi `Loading` (luật 2).
 
-1. **Struct chỉ giữ dữ liệu của bản thiết kế:** trường một loại thì kiểu Go (`listen []string`, `concurrency int`),
-   trường có thể là hàm thì `value.Value`. Không `sync.Map`, handle, cache hay trạng thái chạy: chúng là của `Engine`.
-   Giá trị JS chỉ nằm ở trường `Value`, `[]Value`, hay trong một struct mà trường trỏ tới.
+1. **Struct là `shared bool` cộng `Config Config` (owner 06/12):** dữ liệu của bản thiết kế nằm trong `Config`, một
+   struct trường viết hoa của cùng package, không có gì khác. Trường một loại thì kiểu Go (`Listen []string`,
+   `Concurrency int`), trường có thể là hàm thì `value.Value`. Không `sync.Map`, handle, cache hay trạng thái chạy: chúng
+   là của `Engine`. Giá trị JS chỉ nằm ở trường `Value`, `[]Value`, hay trong một struct mà trường trỏ tới.
+
+   ```go
+   type Website struct {
+   	shared bool
+   	Config Config // trường có tên, không nhúng
+   }
+
+   type Config struct {
+   	Listen      []string
+   	Concurrency int
+   	Routes      value.Value
+   	Guards      []value.Value
+   }
+   ```
+
+   Tên kiểu trùng tên package (`website.Website`, `application.Application`, như `context.Context` của Go): bảng chữ
+   lấy tên kiểu cho lời báo ("website is read only now"), nên tên ấy phải là chữ người viết `.work` gõ.
 2. **Chữ:** `func (x *T) Chữ(v value.Value) value.Value` (hay `...value.Value`). Kiểm hết rồi mới ghi (chữ lỗi để struct
    nguyên như trước, kể cả trong `safe`), rồi `return value.Struct(x)`. Sai thì `return value.Fail(mã, "<struct>.<chữ>:
    …, got %s", v.Typeof())`: lỗi hiện ở đúng dòng:cột như JS ném. `TypeCode` cho sai loại, `RangeCode` cho đúng loại mà
@@ -130,8 +148,12 @@ chối ở mọi request), chữ hành động hỏi `Loading` (luật 2).
    thiếu `open`, có cổng mà thiếu `password`, `binding`/`authority` mà thiếu `tls`), lỗi báo tại dòng của chữ cha; qua
    thì gọi `Seal(x)`: chỉ bật `shared` để khoá chữ của con, **không** đóng băng giá trị. "Chữ cuối" chỉ còn là cách viết
    cho dễ đọc, không có trạng thái đóng câu.
-6. **Go đọc struct qua hàm của package** (`website.Complete(w)`, `database.Folder(d)`), không qua phương thức: phương thức
-   có dáng hợp sẽ thành chữ hay khoá của `.work`.
+6. **Go đọc `x.Config`, chữ ghi `x.Config.X`** (owner 06/12): `e.config = app.Config` một lần sau Load, rồi
+   `e.config.Website.Config.Listen`. Không hàm đọc nào: hàm của package chỉ còn cho việc kiểm (`Complete`, `Seal`,
+   `website.CheckFolder`). `.work` không thấy trường nào, viết hoa hay thường: bảng chữ chỉ dựng từ phương thức (thử
+   06/12: `x.Shared`, `x.Memory`, `x.Config` đều "has no word"). `Config` là trường có tên, **không nhúng**: nhúng thì
+   trường không trùng chữ đọc tắt được (`a.Verb`) còn trường trùng thì không (`a.Memory` là chữ), và phương thức của
+   `Config` lên bảng chữ của struct ngoài. `shared` nằm ngoài `Config`: chép `Config` không chép cờ khoá.
 7. **Dấu đã nạp:** mỗi struct bản thiết kế có trường `shared bool` và:
 
    ```go
@@ -144,19 +166,24 @@ chối ở mọi request), chữ hành động hỏi `Loading` (luật 2).
    ```
 
    Bảng chữ (`core/value/struct.go`) từ chối mọi chữ trên struct có `Shared()` đúng, ở một chỗ, với lỗi tại dòng;
-   `Shared` nằm trong danh sách phương thức giao thức (cạnh `Is`, `Mark`) nên không thành khoá `x.shared` của `.work`.
+   `Shared` nằm trong danh sách phương thức giao thức (cạnh `Key`, `Share`, `String`) nên không thành khoá `x.shared`
+   của `.work`.
 8. **`value.Held(x)`** trả mọi giá trị struct giữ, đọc cả trường viết thường (reflect + `unsafe`, chỉ lúc nạp, một lần
    mỗi struct): trường `Value` và `[]Value`; trường trỏ tới một `Sharer` thì trả nó như một struct (`FreezeShared` gọi
-   `Share` của nó); trường trỏ tới một struct phụ không phải `Sharer` (`*Route` của router) thì gom luôn giá trị bên
-   trong, có `seen` riêng để vòng dừng. Không nhận diện struct bằng đường dẫn package.
+   `Share` của nó); trường là struct (`Config`) hay trỏ tới một struct phụ không phải `Sharer` (`*Route` của router)
+   thì đi vào gom giá trị bên trong, có `seen` riêng để vòng dừng. Không nhận diện struct bằng đường dẫn package. (Đối
+   chứng 06/12: bỏ nhánh struct thì `Held` của application không tới website trong `Config`.)
 9. **`FreezeShared`** có `seen` cho struct `Sharer`, vì `Share()` không còn trả sớm: hai struct trỏ vòng không thành vòng
    lặp vô tận. Struct không phải `Sharer` gặp qua closure (handle database, context) vẫn bỏ qua như hôm nay.
 10. Struct chỉ có một (application, website): sửa tại chỗ. Struct làm mẫu (dựng ở đầu file, dùng trong từng request):
     mỗi chữ trả bản chép, mẫu giữ nguyên.
 11. Thư viện là struct Go, gói bằng `value.Struct(&T{})`. Builtins của ngôn ngữ (Math, JSON, …) giữ bảng viết tay.
+12. **Phương thức không đối số trả `Value` là khoá, không phải chữ** (`x.website`, không gọi được). Hàm mở của thư viện
+    vì thế viết variadic: `func (*Library) Application(options ...value.Value) value.Value`; viết `()` thì
+    `application()` trong `.work` là lỗi "is not a function" (gặp 05/12).
 
-Người viết một module bản thiết kế viết: trường `shared`, `Share()` và `Shared()` một dòng, và `Complete`, `Seal` khi
-struct là con của struct khác. Engine giữ phần còn lại ở hai chỗ: bảng chữ và `FreezeShared`/`Held`.
+Người viết một module bản thiết kế viết: trường `shared` và `Config`, `Share()` và `Shared()` một dòng, và
+`Complete`, `Seal` khi struct là con của struct khác. Engine giữ phần còn lại ở hai chỗ: bảng chữ và `FreezeShared`/`Held`.
 
 Nguyên mẫu đã chạy trên core (05/12, scratchpad, chưa vào `test/`); khi làm, chép thành test, đối chứng phải đỏ:
 
@@ -330,16 +357,20 @@ ghi).
 
 ## 11. Code đang lệch luật (05/12)
 
-1. `module/` không build: 9 lời gọi `.Err()` trong `helper.go` của command, database, router, schedule, website; từ bước
-   12.1 (`value.Shared` đã gỡ) thêm `Fail`, `Failf` và chính `value.Shared`, 43 lỗi.
-2. Module còn nhúng `value.Shared` (command, database, router, schedule, website), thứ core không còn; `Application` tự giữ `err` và
+Mục 1–5 sửa ở bước 12.2 (06/12, chưa commit): `module/` build lại, theo luật 4 với `Config`; `Application.Run()` và
+`Website.Run()` cũ chuyển ra khỏi cây (bản sao ở scratchpad của phiên), vì đụng chữ `run()` và vòng đời là của
+`Engine`.
+
+1. ~~`module/` không build: 9 lời gọi `.Err()` trong `helper.go` của command, database, router, schedule, website; từ bước
+   12.1 (`value.Shared` đã gỡ) thêm `Fail`, `Failf` và chính `value.Shared`, 43 lỗi.~~
+2. ~~Module còn nhúng `value.Shared` (command, database, router, schedule, website), thứ core không còn; `Application` tự giữ `err` và
    `shared` mà không ai đặt, không có `Share()`, nên `FreezeShared` không đi xuống website và guard của nó không được
-   đóng băng (luật 4).
-3. Chữ trả `*T`, kiểm ở hai lúc khác nhau: application kiểm ở chữ nhưng cất lỗi vào `a.err` (không ai đọc: lỗi bị nuốt);
-   website, schedule, command ghi thô rồi kiểm trong `Check() error` (luật 4).
-4. Vòng đời trong module: `Application.Run() error`, `Website.Run() error` và bốn `Check() error` (luật 3, 4).
-5. `Website` giữ trạng thái chạy (`folder`, `timezone`, `staticMemory`, `staticEnergy`, `sites sync.Map`) trong bản thiết
-   kế (luật 1, 4.1).
+   đóng băng (luật 4).~~
+3. ~~Chữ trả `*T`, kiểm ở hai lúc khác nhau: application kiểm ở chữ nhưng cất lỗi vào `a.err` (không ai đọc: lỗi bị nuốt);
+   website, schedule, command ghi thô rồi kiểm trong `Check() error` (luật 4).~~
+4. ~~Vòng đời trong module: `Application.Run() error`, `Website.Run() error` và bốn `Check() error` (luật 3, 4).~~
+5. ~~`Website` giữ trạng thái chạy (`folder`, `timezone`, `staticMemory`, `staticEnergy`, `sites sync.Map`) trong bản thiết
+   kế (luật 1, 4.1).~~
 6. ~~`core/value` theo `value.Shared`; `Held` chỉ đọc trường viết hoa; `FreezeShared` không có `seen`~~: sửa ở bước 12.1
    (chưa commit).
 7. `run.go`: `Run` bỏ kết quả của `vm.Run`; `Engine`, `Tenant`, `Website` chưa dùng; chú thích còn nói `app.check()`
@@ -362,7 +393,9 @@ Mỗi bước có test, đối chứng đỏ, và chỉ commit khi owner đồng
 1. **core:** `Loading` trong máy; bảng chữ từ chối theo `Shared()`; `Held` mới; `seen` trong `FreezeShared`; gỡ
    `value.Shared`. Đo xen kẽ, có A/A. *(Xong 05/12, chưa commit: 9 đối chứng đỏ; đo trong nhiễu A/A. `module/` mất
    `value.Shared` nên hỏng thêm, tới bước 2.)*
-2. **module/** theo luật 4, build lại được; `Website` bỏ trạng thái chạy.
+2. **module/** theo luật 4, build lại được; `Website` bỏ trạng thái chạy. *(Xong 06/12, chưa commit: năm module với
+   `Config`, router theo chữ trả `Value`; `test/router`, `test/value`, `test/vm`, `test/javascript`, `test/database`
+   xanh; `test/engine`, `test/runtime`, `test/module` chờ `engine.Load`, `engine.Serve` của bước 4.)*
 3. `vm` bỏ `Context`, đặt `Loading`; chữ database từ chối lúc nạp; viết lại `test/database`. Thư viện `database` theo
    tầng (luật 5, hai tầng database): application không có tenant thấy mọi connection của application, tenant chỉ thấy
    của mình; lời cấp làm sau khi mục 10.6, 10.7 chốt.

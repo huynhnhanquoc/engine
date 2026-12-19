@@ -12,7 +12,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/huynhnhanquoc/engine/core/javascript"
 	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/syntax"
 	"github.com/huynhnhanquoc/engine/core/value"
@@ -52,19 +51,45 @@ type ordered struct {
 	descending bool
 }
 
+func (q *Query) Where(fn value.Value) (*Query, error) {
+	next, failure := q.with(fn, "where")
+	if failure.IsInvalid() {
+		return nil, failure.Error()
+	}
+	return next, nil
+}
+
+func (q *Query) Ascending(fn value.Value) (*Query, error)  { return q.sort(fn, "ascending", false) }
+func (q *Query) Descending(fn value.Value) (*Query, error) { return q.sort(fn, "descending", true) }
+
+func (q *Query) sort(fn value.Value, name string, desc bool) (*Query, error) {
+	closure, failure := closureOf(fn, name)
+	if failure.IsInvalid() {
+		return nil, failure.Error()
+	}
+	o, err := translateOrder(closure.Function(), q.handle)
+	if err != nil {
+		return nil, refused(err).Error()
+	}
+	if q.table != nil && o.table != q.table {
+		return nil, value.Errorf(value.TypeCode, ".%s((%s) => …): this statement reads %s; one statement reads one table", name, o.table.name, q.table.name)
+	}
+	next := q.copy()
+	next.table = o.table
+	next.order = append(next.order, ordered{column: o.column, descending: desc})
+	return next, nil
+}
+
 func (q *Query) Key(name string) value.Value {
-	for _, word := range statementWords {
-		if word == name {
-			return javascript.NewNative(name, 1, func(run javascript.Run, arguments []value.Value) value.Value {
-				return q.Word(run, name, arguments)
-			})
-		}
+	switch name {
+	case "list", "first", "count":
+		return runtime.NewNative(name, 1, func(run *runtime.Machine, arguments []value.Value) value.Value {
+			return q.exec(run, name, arguments)
+		})
 	}
 	return noWord(name)
 }
 
-// noWord là lỗi của một chữ câu lệnh không có. Word gọi nó chứ không gọi Key: Key giữ q trong một hàm, nên q của Word
-// (câu rỗng của Handle.Word) sẽ phải nằm trên heap.
 func noWord(name string) value.Value {
 	hint := ""
 	switch name {
@@ -80,35 +105,12 @@ func noWord(name string) value.Value {
 	return value.Fail(value.TypeCode, "a statement has no word %q%s; the words are %s", name, hint, strings.Join(statementWords, ", "))
 }
 
-// Word là một chữ của câu lệnh.
-func (q *Query) Word(run javascript.Run, name string, arguments []value.Value) value.Value {
+func (q *Query) exec(run *runtime.Machine, name string, arguments []value.Value) value.Value {
 	argument := value.Undefined()
 	if len(arguments) > 0 {
 		argument = arguments[0]
 	}
 	switch name {
-	case "where":
-		next, failure := q.with(argument, "where")
-		if failure.IsInvalid() {
-			return failure
-		}
-		return value.Struct(next)
-	case "ascending", "descending":
-		closure, failure := closureOf(argument, name)
-		if failure.IsInvalid() {
-			return failure
-		}
-		o, err := translateOrder(closure.Function(), q.handle)
-		if err != nil {
-			return refused(err)
-		}
-		if q.table != nil && o.table != q.table {
-			return value.Fail(value.TypeCode, ".%s((%s) => …): this statement reads %s; one statement reads one table", name, o.table.name, q.table.name)
-		}
-		next := q.copy()
-		next.table = o.table
-		next.order = append(next.order, ordered{column: o.column, descending: name == "descending"})
-		return value.Struct(next)
 	case "list":
 		target, limit := q, defaultList+1
 		switch {
@@ -125,7 +127,7 @@ func (q *Query) Word(run javascript.Run, name string, arguments []value.Value) v
 			return value.Fail(value.TypeCode, "list(n) takes a whole number from 1 to %d, or a condition (table) => …, got %s", maxList, describe(argument))
 		}
 		return target.read(run, "list", limit, !argument.IsNumber())
-	case "first", "count":
+	default: // "first", "count"
 		target := q
 		if !argument.IsUndefined() {
 			next, failure := q.with(argument, name)
@@ -136,7 +138,6 @@ func (q *Query) Word(run javascript.Run, name string, arguments []value.Value) v
 		}
 		return target.read(run, name, 1, false)
 	}
-	return noWord(name)
 }
 
 // with là q và một điều kiện nữa: fn là (table) => …, bảng của nó là bảng của câu.
@@ -177,7 +178,7 @@ func closureOf(fn value.Value, word string) (*runtime.Closure, value.Value) {
 }
 
 // read chạy câu: list (tới limit dòng; bounded là list() không số, nhiều hơn defaultList dòng là lỗi), first, count.
-func (q *Query) read(run javascript.Run, action string, limit int, bounded bool) value.Value {
+func (q *Query) read(run *runtime.Machine, action string, limit int, bounded bool) value.Value {
 	table := q.table
 	if table == nil {
 		if len(q.handle.names) != 1 {
@@ -194,7 +195,7 @@ func (q *Query) read(run javascript.Run, action string, limit int, bounded bool)
 	if err != nil {
 		return value.Fail(value.DatabaseCode, "%v", err)
 	}
-	meter, _ := run.(javascript.Meter)
+	meter := run
 	// Query của sqlitewire: kết quả được giữ và đưa lại tới khi một commit đổi bảng câu đọc (cache truy vấn,
 	// KITWORK_APPLICATION.md mục 12). Các dòng của nó dùng chung giữa các request, chỉ đọc: mỗi lượt chạy dựng giá trị
 	// của riêng nó và trả năng lượng, byte cho từng dòng như khi đọc thẳng.
@@ -224,7 +225,7 @@ func (q *Query) read(run javascript.Run, action string, limit int, bounded bool)
 	}
 	var rows []value.Value
 	if meter != nil { // các dòng đã dựng: bộ đếm thấy chúng khi đếm lại cái lượt chạy giữ
-		defer meter.LetGo(meter.Keep(javascript.Kept{Items: &rows}))
+		defer meter.LetGo(meter.Keep(runtime.Kept{Items: &rows}))
 	}
 	for _, raw := range result.Rows {
 		row, failure := q.decode(meter, table, raw)
@@ -240,7 +241,7 @@ func (q *Query) read(run javascript.Run, action string, limit int, bounded bool)
 }
 
 // decode là một dòng đọc ra thành object, trả năng lượng và byte của nó cho meter.
-func (q *Query) decode(meter javascript.Meter, table *Table, raw []any) (value.Value, value.Value) {
+func (q *Query) decode(meter *runtime.Machine, table *Table, raw []any) (value.Value, value.Value) {
 	row, bytes, err := decodeRow(table, raw)
 	if err != nil {
 		return value.Value{}, failed(err, q.handle, table)
@@ -412,7 +413,7 @@ func (p param) value(closure *runtime.Closure) (any, value.Value) {
 			return nil, value.Fail(value.TypeCode, "%s is not a variable the condition can read", p.path[0])
 		}
 		for _, key := range p.path[1:] {
-			if v = javascript.Get(v, key); v.IsInvalid() {
+			if v = runtime.Member(v, key); v.IsInvalid() {
 				return nil, v
 			}
 		}
@@ -579,9 +580,9 @@ func failed(err error, h *Handle, table *Table) value.Value {
 }
 
 // contextOf là context của lượt chạy (request), hay Background khi lượt chạy không có.
-func contextOf(run javascript.Run) context.Context {
-	if c, ok := run.(interface{ Context() context.Context }); ok {
-		if ctx := c.Context(); ctx != nil {
+func contextOf(run *runtime.Machine) context.Context {
+	if run != nil {
+		if ctx := run.Context(); ctx != nil {
 			return ctx
 		}
 	}

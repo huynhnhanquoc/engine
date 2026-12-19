@@ -6,7 +6,10 @@ archive/v0.2/** -text
 /cmd/** -text
 /core/** -text
 /database/** -text
-/host/** -text
+/listen/** -text
+/program/** -text
+/website/** -text
+/*.go -text
 /test/** -text
 /go.mod -text
 /go.sum -text

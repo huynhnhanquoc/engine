@@ -113,10 +113,26 @@ func (p *parser) program() (program *Program, err error) {
 	return program, nil
 }
 
-// importDeclaration là import { a, b as c } from "…"; hay import * as x from "…";
+// importDeclaration là một câu import, như JavaScript: import { a, b as c } from "…";, import * as x from "…";,
+// import x from "…"; (tên default của module: import { default as x }), import x, { a } from "…";,
+// import x, * as y from "…"; hay import "…"; (chỉ nạp module, không lấy tên nào).
 func (p *parser) importDeclaration() *Import {
 	at := p.take().Pos
 	imp := &Import{Pos: at}
+	if t := p.peek(); t.Kind == String {
+		p.take()
+		imp.From = t.Value
+		p.end()
+		return imp
+	}
+	if t := p.peek(); t.Kind == Name {
+		local := p.name("a name for the default of the module")
+		p.checkBindable(t.Pos, local)
+		imp.Names = append(imp.Names, ImportName{Pos: t.Pos, Name: "default", Local: local})
+		if !p.accept(",") {
+			return p.importFrom(imp)
+		}
+	}
 	switch {
 	case p.accept("*"):
 		p.expect("as")
@@ -137,8 +153,13 @@ func (p *parser) importDeclaration() *Import {
 		}
 		p.expect("}")
 	default:
-		p.fail(p.peek().Pos, `import takes { names } or * as name: import { website } from "application"`)
+		p.fail(p.peek().Pos, `import takes a name, { names }, * as name, or the module alone: import { website } from "application"`)
 	}
+	return p.importFrom(imp)
+}
+
+// importFrom đọc phần cuối của một câu import: from "…";.
+func (p *parser) importFrom(imp *Import) *Import {
 	p.expect("from")
 	t := p.take()
 	if t.Kind != String {

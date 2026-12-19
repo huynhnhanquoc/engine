@@ -9,12 +9,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/huynhnhanquoc/engine/core/compiler"
+	"github.com/huynhnhanquoc/engine/core/global"
 	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/syntax"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
-// Con trỏ chữ (core/javascript/cursor.go, 23/11/2026): s.length, s[i], slice, substring, startsWith, endsWith, at,
+// Con trỏ chữ (TextMemo ở core/runtime/property.go, 23/11/2026): s.length, s[i], slice, substring, startsWith, endsWith, at,
 // charAt, charCodeAt, codePointAt đi bằng con trỏ và bộ nhớ chuỗi của lượt chạy. Kết quả phải đúng như đi từng đơn vị
 // từ đầu: so với một bản tham chiếu viết riêng ở đây, trên chuỗi ngẫu nhiên đủ loại (ASCII, chữ có dấu hai và ba
 // byte, emoji bốn byte, nửa cặp đứng một mình, byte hỏng, ký tự cụt), dài và ngắn, chỉ số tới và lui.
@@ -212,7 +213,7 @@ func TestTextCursorMatchesUnits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	main, err := compiler.Compile(program, compiler.Options{})
+	main, err := compiler.Compile(program, compiler.Options{Globals: global.Table()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +224,7 @@ func TestTextCursorMatchesUnits(t *testing.T) {
 		s := randomText(rng, size)
 		r := referenceOf(s)
 		n := len(r.units)
-		m := runtime.New(runtime.Options{})
+		m := runtime.New(runtime.Options{Prototypes: global.Prototypes()})
 		ops := m.Run(main)
 		// cùng một machine cho mọi phép trên s: bộ nhớ chuỗi và con trỏ đi tới, đi lui, theo thứ tự ngẫu nhiên
 		for range 60 {
@@ -249,7 +250,7 @@ func TestTextCursorMatchesUnits(t *testing.T) {
 		}
 	}
 	// một lượt chạy đọc xen kẽ sáu chuỗi dài: nhiều hơn chỗ nó nhớ, nên chỗ nhớ được thay và nhớ lại
-	m := runtime.New(runtime.Options{})
+	m := runtime.New(runtime.Options{Prototypes: global.Prototypes()})
 	ops := m.Run(main)
 	var texts []string
 	var refs []reference
@@ -303,8 +304,8 @@ func TestTextCursorCostsLikeAShortText(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		main, _ := compiler.Compile(program, compiler.Options{})
-		m := runtime.New(runtime.Options{Energy: 1 << 40})
+		main, _ := compiler.Compile(program, compiler.Options{Globals: global.Table()})
+		m := runtime.New(runtime.Options{Prototypes: global.Prototypes(), Energy: 1 << 40})
 		f := m.Run(main)
 		calls := 0
 		start := time.Now()
@@ -348,8 +349,8 @@ return `+c.body+";")
 		if err != nil {
 			t.Fatal(err)
 		}
-		main, _ := compiler.Compile(program, compiler.Options{})
-		r := runtime.New(runtime.Options{Memory: 4 << 20}).Run(main)
+		main, _ := compiler.Compile(program, compiler.Options{Globals: global.Table()})
+		r := runtime.New(runtime.Options{Prototypes: global.Prototypes(), Memory: 4 << 20}).Run(main)
 		if r.String() != c.want {
 			t.Errorf("%s: got %q %v, want %q", c.body, r.String(), r.Error(), c.want)
 		}

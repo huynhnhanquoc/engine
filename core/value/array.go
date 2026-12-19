@@ -7,7 +7,7 @@ import (
 
 // Chỉ file này chạm vào bên trong một mảng. Bên ngoài dùng Length, Index, Items, Push, SetIndex, Splice, dấu lỗ
 // (WithHoles, WithoutHoles, HasHoles), và Freeze, IsFrozen (freeze.go). Ba phép ghi ấy đủ cho mọi phương thức sửa mảng
-// của JavaScript (pop, shift, sort, reverse, fill…), dựng ở core/javascript; cả ba từ chối một mảng đã đóng băng.
+// của JavaScript (pop, shift, sort, reverse, fill…), dựng ở core/runtime; cả ba từ chối một mảng đã đóng băng.
 
 // list là thứ một mảng giữ, sau con trỏ: mọi bản chép của Value cùng trỏ tới nó, nên push vào một bản thấy ở mọi
 // bản, và dấu cạnh các phần tử (holes, frozen) cũng vậy.
@@ -109,11 +109,11 @@ func (v Value) Push(items ...Value) Value {
 	l := v.list()
 	switch {
 	case l == nil:
-		return typeError("cannot push to %s", describe(v))
+		return TypeError("cannot push to %s", v.Describe())
 	case l.shared:
 		return sharedArrayWrite()
 	case l.frozen && len(items) > 0:
-		return typeError("cannot add property %q, object is not extensible", strconv.Itoa(len(l.items)))
+		return TypeError("cannot add property %q, object is not extensible", strconv.Itoa(len(l.items)))
 	case l.frozen:
 		return frozenLength()
 	}
@@ -127,15 +127,15 @@ func (v Value) SetIndex(i int, item Value) Value {
 	l := v.list()
 	switch {
 	case l == nil:
-		return typeError("cannot set index %d of %s", i, describe(v))
+		return TypeError("cannot set index %d of %s", i, v.Describe())
 	case i < 0 || i > len(l.items):
-		return rangeError("index %d is outside an array of length %d", i, len(l.items))
+		return RangeError("index %d is outside an array of length %d", i, len(l.items))
 	case l.shared:
 		return sharedArrayWrite()
 	case l.frozen && i == len(l.items):
-		return typeError("cannot add property %q, object is not extensible", strconv.Itoa(i))
+		return TypeError("cannot add property %q, object is not extensible", strconv.Itoa(i))
 	case l.frozen:
-		return typeError("cannot assign to read only property %q of a frozen array", strconv.Itoa(i))
+		return TypeError("cannot assign to read only property %q of a frozen array", strconv.Itoa(i))
 	case i == len(l.items):
 		l.items = append(l.items, item)
 	default:
@@ -147,7 +147,7 @@ func (v Value) SetIndex(i int, item Value) Value {
 // WithHoles đánh dấu mảng v (không rỗng) là mảng JavaScript có lỗ, như Array(n) của n > 0 dựng, rồi trả v. Mảng
 // Kitwork giữ undefined ở đó, đọc ra như JavaScript đọc một lỗ (a[i], length, join, JSON, for…of, [...a],
 // Array.from, find, includes); thứ JavaScript bỏ qua lỗ (map, forEach, filter, every, indexOf, Object.keys, { ...a }…)
-// thì không bỏ qua undefined, nên core/javascript và runtime từ chối chúng trên mảng có dấu này. Dấu không gỡ khi một
+// thì không bỏ qua undefined, nên core/runtime và runtime từ chối chúng trên mảng có dấu này. Dấu không gỡ khi một
 // chỗ được ghi (a[i] = x): chỉ fill cả mảng gỡ nó (WithoutHoles). Một lời từ chối thừa còn hơn một kết quả khác
 // JavaScript.
 func (v Value) WithHoles() Value {
@@ -178,12 +178,12 @@ func (v Value) Splice(start, count int, items ...Value) Value {
 	l := v.list()
 	switch {
 	case l == nil:
-		return typeError("cannot splice %s", describe(v))
+		return TypeError("cannot splice %s", v.Describe())
 	case l.shared:
 		return sharedArrayWrite()
 	case l.frozen && count == len(items) && count > 0:
 		// thay đúng chừng ấy phần tử (reverse, sort): JavaScript ghi chỗ start, không ghi length
-		return typeError("cannot assign to read only property %q of a frozen array", strconv.Itoa(max(0, start)))
+		return TypeError("cannot assign to read only property %q of a frozen array", strconv.Itoa(max(0, start)))
 	case l.frozen:
 		return frozenLength()
 	}
@@ -196,7 +196,7 @@ func (v Value) Splice(start, count int, items ...Value) Value {
 
 // frozenLength là lỗi của một phép ghi length lên mảng đã đóng băng.
 func frozenLength() Value {
-	return typeError(`cannot assign to read only property "length" of a frozen array`)
+	return TypeError(`cannot assign to read only property "length" of a frozen array`)
 }
 
 // freezeArray đóng băng mảng v (freeze.go); đã đóng băng thì không ghi lại dấu.
@@ -231,6 +231,6 @@ func (v Value) arrayShared() bool {
 
 // sharedArrayWrite là lỗi của một phép ghi lên mảng dùng chung (sharedObjectWrite).
 func sharedArrayWrite() Value {
-	return typeError("cannot change the array: it is shared by every run (made as the site booted) and only read; " +
+	return TypeError("cannot change the array: it is shared by every run (made as the site booted) and only read; " +
 		"change a copy, [...a]")
 }

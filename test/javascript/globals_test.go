@@ -23,6 +23,8 @@ func TestMathIsJavaScripts(t *testing.T) {
 		`Math.hypot(1e200, 1e200)`, `Math.hypot(-0)`, `Math.hypot(0.1, 0.2, 0.3)`, `Math.hypot({valueOf: boom}, Infinity)`,
 		`Math.hypot("3", [4])`, `Math.hypot(-Infinity, NaN)`,
 		`Math.imul(3, 4)`, `Math.imul(4294967295, 5)`, `Math.imul(2147483647, 2)`, `Math.imul(-5, 12.9)`, `Math.imul()`,
+		`Math.clz32(1099511627777)`, `Math.imul(8589934595, 5)`, `Math.imul(-1099511627783, 3)`, `Math.imul(9007199254740992, 2147483653)`,
+		`Math.imul(1e20, 1)`, `Math.clz32(-1e20)`,
 		`Math.log(10)`, `Math.log(-1)`, `Math.log(0)`, `Math.log(2.718281828459045)`, `Math.log1p(1e-10)`, `Math.log1p(-1)`,
 		`Math.log2(8)`, `Math.log2(3)`, `Math.log2(1e-320)`, `Math.log10(1000)`, `Math.log10(2)`, `Math.log10(1e-5)`,
 		`Math.max()`, `Math.max(1, 3, 2)`, `Math.max(1, NaN, 3)`, `Math.max(-0, 0)`, `Math.max(0, -0)`, `Math.max(-0, -0)`,

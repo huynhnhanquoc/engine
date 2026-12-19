@@ -5,13 +5,14 @@ import (
 	"testing"
 
 	"github.com/huynhnhanquoc/engine/core/compiler"
+	"github.com/huynhnhanquoc/engine/core/global"
 	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/syntax"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
 // Lời gọi phương thức (23/11/2026): đối số là khúc ngăn xếp của chúng (không cấp phát), tên của mỗi lệnh INVOKE tra
-// một lần cho hàm (core/javascript/names.go, compiler.Function.Resolved), meter đưa thẳng xuống (không ép kiểu).
+// một lần cho hàm (core/runtime/invoke.go, compiler.Function.Resolved).
 
 func compileSource(t *testing.T, source string) *compiler.Function {
 	t.Helper()
@@ -19,7 +20,7 @@ func compileSource(t *testing.T, source string) *compiler.Function {
 	if err != nil {
 		t.Fatal(err)
 	}
-	main, err := compiler.Compile(program, compiler.Options{})
+	main, err := compiler.Compile(program, compiler.Options{Globals: global.Table()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +35,7 @@ let n = 0;
 for (let i = 0; i < 1000; i++) { n = n + "abc".indexOf("c", 1) + Math.max(i, 2) + pair.at(-1); }
 return n;`)
 	allocs := testing.AllocsPerRun(20, func() {
-		if r := runtime.New(runtime.Options{}).Run(main); r.Number() != 503503 { // node cho cùng chương trình
+		if r := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Run(main); r.Number() != 503503 { // node cho cùng chương trình
 			t.Fatal(r, r.Error())
 		}
 	})
@@ -47,7 +48,7 @@ return n;`)
 // Cùng một lệnh INVOKE gặp this của mọi loại: mỗi loại đi bảng của nó (một tên tra sẵn cho mọi loại, không chỉ loại
 // gặp đầu tiên).
 func TestMethodNamesPerKind(t *testing.T) {
-	m := runtime.New(runtime.Options{})
+	m := runtime.New(runtime.Options{Prototypes: global.Prototypes()})
 	f := m.Run(compileSource(t, `return (x) => x.toString();`))
 	for _, c := range []struct {
 		this value.Value
@@ -73,13 +74,13 @@ func TestMethodNamesPerKind(t *testing.T) {
 // Một hàm của site được nhiều request chạy cùng lúc: tên của nó tra một lần, đọc chung (go test -race).
 func TestMethodNamesShared(t *testing.T) {
 	main := compileSource(t, `return (s, i) => s.slice(i).length + s.indexOf("c") + Math.min(i, 9);`)
-	f := runtime.New(runtime.Options{}).Run(main) // closure dựng một lần, như lúc boot
+	f := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Run(main) // closure dựng một lần, như lúc boot
 	var wg sync.WaitGroup
 	for g := range 8 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			m := runtime.New(runtime.Options{})
+			m := runtime.New(runtime.Options{Prototypes: global.Prototypes()})
 			for i := range 200 {
 				r := m.Call(f, value.String("abcdef"), value.Number(float64((i+g)%6)))
 				if want := float64(6-(i+g)%6) + 2 + float64((i+g)%6); r.Number() != want {
@@ -99,7 +100,7 @@ func TestMethodNamesShared(t *testing.T) {
 func TestMakeAllocates(t *testing.T) {
 	main := compileSource(t, makeSource)
 	allocs := testing.AllocsPerRun(20, func() {
-		if r := runtime.New(runtime.Options{}).Run(main); r.Number() != 11890 {
+		if r := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Run(main); r.Number() != 11890 {
 			t.Fatal(r, r.Error())
 		}
 	})
@@ -113,7 +114,7 @@ func TestMakeAllocates(t *testing.T) {
 func TestSpreadAllocates(t *testing.T) {
 	main := compileSource(t, spreadSource)
 	allocs := testing.AllocsPerRun(20, func() {
-		if r := runtime.New(runtime.Options{}).Run(main); r.Number() != 12050 {
+		if r := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Run(main); r.Number() != 12050 {
 			t.Fatal(r, r.Error())
 		}
 	})
@@ -127,7 +128,7 @@ func TestSpreadAllocates(t *testing.T) {
 func TestParseAllocates(t *testing.T) {
 	main := compileSource(t, parseSource)
 	allocs := testing.AllocsPerRun(10, func() {
-		if r := runtime.New(runtime.Options{}).Run(main); r.Number() != 40465 {
+		if r := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Run(main); r.Number() != 40465 {
 			t.Fatal(r, r.Error())
 		}
 	})

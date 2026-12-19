@@ -209,16 +209,16 @@ func (v Value) Get(key string) (Value, bool) {
 func (v Value) Set(key string, item Value) Value {
 	o := v.properties()
 	if o == nil {
-		return typeError("cannot set property %q of %s", key, describe(v))
+		return TypeError("cannot set property %q of %s", key, v.Describe())
 	}
 	i := o.find(key)
 	switch {
 	case o.shared:
 		return sharedObjectWrite("write", key)
 	case o.frozen && i >= 0:
-		return typeError("cannot assign to read only property %q of a frozen object", key)
+		return TypeError("cannot assign to read only property %q of a frozen object", key)
 	case o.frozen:
-		return typeError("cannot add property %q, object is not extensible", key)
+		return TypeError("cannot add property %q, object is not extensible", key)
 	case i >= 0:
 		o.items[i] = item
 		return v
@@ -242,14 +242,14 @@ func (v Value) Set(key string, item Value) Value {
 func (v Value) Delete(key string) Value {
 	o := v.properties()
 	if o == nil {
-		return typeError("cannot delete property %q of %s", key, describe(v))
+		return TypeError("cannot delete property %q of %s", key, v.Describe())
 	}
 	if i := o.find(key); i >= 0 {
 		if o.shared {
 			return sharedObjectWrite("delete", key)
 		}
 		if o.frozen {
-			return typeError("cannot delete property %q of a frozen object", key)
+			return TypeError("cannot delete property %q of a frozen object", key)
 		}
 		o.own(false)
 		o.keys = slices.Delete(o.keys, i, i+1)
@@ -271,7 +271,7 @@ func (v Value) Delete(key string) Value {
 func (v Value) Assign(source Value, room int) Value {
 	o := v.properties()
 	if o == nil {
-		return typeError("cannot assign properties to %s", describe(v))
+		return TypeError("cannot assign properties to %s", v.Describe())
 	}
 	from := source.properties()
 	if from == nil || len(from.keys) == 0 {
@@ -345,7 +345,7 @@ func (v Value) objectShared() bool {
 // sharedObjectWrite là lỗi của một phép ghi lên object dùng chung. Không phải lời của JavaScript: ở JavaScript object
 // ấy mở, nên lời báo nói vì sao nó đóng và cách viết thay.
 func sharedObjectWrite(verb, key string) Value {
-	return typeError("cannot %s property %q: the object is shared by every run (made as the site booted) and only read; "+
+	return TypeError("cannot %s property %q: the object is shared by every run (made as the site booted) and only read; "+
 		"write to a copy, { ...o }", verb, key)
 }
 

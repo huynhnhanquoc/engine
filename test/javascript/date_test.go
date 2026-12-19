@@ -5,7 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/huynhnhanquoc/engine/core/javascript"
+	globals "github.com/huynhnhanquoc/engine/core/global"
+	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
@@ -54,12 +55,12 @@ func TestDateIsJavaScripts(t *testing.T) {
 // múi của site, Date() là bây giờ.
 func TestDateIsKitworks(t *testing.T) {
 	global := func(name string) value.Value {
-		g, _ := javascript.Global(name)
+		g, _ := lookup(name)
 		return g
 	}
 	date := global("Date")
 	make := func(arguments ...value.Value) string {
-		v := date.Function().(*javascript.Native).Call(run{}, arguments...)
+		v := date.Function().(*runtime.Native).Call(newMachine(), arguments...)
 		if v.IsInvalid() {
 			return "error: " + v.Error().Error()
 		}
@@ -75,7 +76,7 @@ func TestDateIsKitworks(t *testing.T) {
 		{"undefined", make(value.Undefined()), "error: invalid date"},
 		{"past JavaScript's range", make(n(8.64e15 + 1)), "error: invalid date"},
 		{"a part NaN", make(n(2024), n(math.NaN())), "error: invalid date"},
-		{"an object with only toString", make(value.Object().Set("toString", value.Function(callbacks["text"]))), `error: invalid date: "t"`},
+		{"an object with only toString", make(value.Object().Set("toString", callbacks["text"].native("text"))), `error: invalid date: "t"`},
 		{"past 2262", make(n(1e15)), "error: time 33658-09-27T01:46:40Z is outside the years 1678 to 2262"},
 		{"before 1678", make(n(2024-2400), n(0)), "error: time -0376-01-01T04:56:02Z is outside the years 1678 to 2262"},
 		{"a time is itself", make(moment), "date:" + "1795422605123"},
@@ -88,25 +89,23 @@ func TestDateIsKitworks(t *testing.T) {
 
 	// Date() là bây giờ, giữ nano giây; Date.now() là mili giây
 	before := time.Now()
-	now := date.Function().(*javascript.Native).Call(nil)
-	ms := javascript.Invoke(nil, date, "now", nil).Number()
+	now := date.Function().(*runtime.Native).Call(newMachine())
+	ms := runtime.Invoke(newMachine(), date, "now", nil).Number()
 	after := time.Now()
 	if now.Time().Before(before) || now.Time().After(after) || ms < float64(before.UnixMilli()) || ms > float64(after.UnixMilli()) {
 		t.Errorf("Date(), Date.now(): %v %v, between %v and %v", now.Time(), ms, before, after)
 	}
 
-	if d := date.Function().(*javascript.Native); d.Name() != "Date" || d.Length() != 7 {
+	if d := date.Function().(*runtime.Native); d.Name() != "Date" || d.Length() != 0 { // Call khai ...Value: 0, JavaScript cho 7
 		t.Errorf("Date: %q %d", d.Name(), d.Length())
 	}
 }
 
-// zonedRun là Run của một nơi chạy có múi giờ, như runtime cài cho một request của site (javascript.Located).
-type zonedRun struct {
-	run
-	location *time.Location
+// zoned là máy của một nơi chạy có múi giờ, như runtime cài cho một request của site (Options.Location); nil là múi
+// của máy chạy host.
+func zoned(location *time.Location) *runtime.Machine {
+	return runtime.New(runtime.Options{Prototypes: globals.Prototypes(), Location: location})
 }
-
-func (z zonedRun) Location() *time.Location { return z.location }
 
 // t.format viết theo múi của nơi chạy: múi Run cho, không có thì time.Local (testZone ở đây); Date đọc các phần và chữ
 // có giờ không có múi theo cùng múi ấy, nên chữ format viết, Date đọc lại được chính mốc ấy.
@@ -115,7 +114,7 @@ func TestFormatAndDateReadTheZoneOfTheSite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inSaigon, inUTC := zonedRun{location: saigon}, zonedRun{location: time.UTC}
+	inSaigon, inUTC := zoned(saigon), zoned(time.UTC)
 	winter := value.Time(time.Date(2026, 11, 23, 8, 30, 5, 123456789, time.UTC))
 	summer := value.Time(time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC))
 	layout := value.String("2006-01-02 15:04:05.000 MST")
@@ -125,19 +124,18 @@ func TestFormatAndDateReadTheZoneOfTheSite(t *testing.T) {
 		}
 		return v.String()
 	}
-	format := func(r javascript.Run, moment, layout value.Value) string {
-		return text(javascript.Invoke(r, moment, "format", []value.Value{layout}))
+	format := func(r *runtime.Machine, moment, layout value.Value) string {
+		return text(runtime.Invoke(r, moment, "format", []value.Value{layout}))
 	}
 	for _, c := range []struct{ name, got, want string }{
 		{"a site in Asia/Ho_Chi_Minh", format(inSaigon, winter, layout), "2026-11-23 15:30:05.123 +07"},
 		{"a site in UTC", format(inUTC, winter, layout), "2026-11-23 08:30:05.123 UTC"},
-		{"no run: the host's zone", format(nil, winter, layout), "2026-11-23 03:30:05.123 EST"},
-		{"a run without a zone", format(run{}, winter, layout), "2026-11-23 03:30:05.123 EST"},
-		{"a zone of nil", format(zonedRun{}, winter, layout), "2026-11-23 03:30:05.123 EST"},
-		{"summer time where the host is", format(nil, summer, layout), "2026-07-01 08:00:00.000 EDT"},
+		{"a run without a zone", format(newMachine(), winter, layout), "2026-11-23 03:30:05.123 EST"},
+		{"a zone of nil", format(zoned(nil), winter, layout), "2026-11-23 03:30:05.123 EST"},
+		{"summer time where the host is", format(newMachine(), summer, layout), "2026-07-01 08:00:00.000 EDT"},
 		{"no summer time in Asia/Ho_Chi_Minh", format(inSaigon, summer, layout), "2026-07-01 19:00:00.000 +07"},
 		{"words of the layout", format(inSaigon, winter, value.String("Monday Jan _2 3:04PM -07:00")), "Monday Nov 23 3:30PM +07:00"},
-		{"toISOString stays UTC", text(javascript.Invoke(inSaigon, winter, "toISOString", nil)), "2026-11-23T08:30:05.123Z"},
+		{"toISOString stays UTC", text(runtime.Invoke(inSaigon, winter, "toISOString", nil)), "2026-11-23T08:30:05.123Z"},
 		{"format without a layout", format(inSaigon, winter, value.Undefined()), `error: format takes a layout of Go, as "2006-01-02 15:04", got undefined`},
 		{"format of a number", format(inSaigon, winter, value.Number(5)), `error: format takes a layout of Go, as "2006-01-02 15:04", got number`},
 	} {
@@ -147,24 +145,24 @@ func TestFormatAndDateReadTheZoneOfTheSite(t *testing.T) {
 	}
 
 	// Date của cùng nơi chạy: các phần và chữ có giờ không có múi theo múi ấy; chữ chỉ có ngày luôn là UTC
-	date, _ := javascript.Global("Date")
-	call := func(r javascript.Run, arguments ...value.Value) string {
-		return text(javascript.Invoke(r, date.Function().(*javascript.Native).Call(r, arguments...), "toISOString", nil))
+	date, _ := lookup("Date")
+	call := func(r *runtime.Machine, arguments ...value.Value) string {
+		return text(runtime.Invoke(r, date.Function().(*runtime.Native).Call(r, arguments...), "toISOString", nil))
 	}
 	n := value.Number
 	for _, c := range []struct {
 		name string
-		r    javascript.Run
+		r    *runtime.Machine
 		want string
 	}{
 		{"UTC", inUTC, "2024-01-31T10:20:00.000Z"},
 		{"Asia/Ho_Chi_Minh", inSaigon, "2024-01-31T03:20:00.000Z"},
-		{"the host's zone", nil, "2024-01-31T15:20:00.000Z"},
+		{"the host's zone", zoned(nil), "2024-01-31T15:20:00.000Z"},
 	} {
 		parts, local := call(c.r, n(2024), n(0), n(31), n(10), n(20)), call(c.r, value.String("2024-01-31T10:20"))
-		parsed := javascript.Invoke(c.r, date, "parse", []value.Value{value.String("2024-01-31T10:20")})
+		parsed := runtime.Invoke(c.r, date, "parse", []value.Value{value.String("2024-01-31T10:20")})
 		dateOnly := call(c.r, value.String("2024-01-31"))
-		if parts != c.want || local != c.want || text(javascript.Invoke(nil, javascript.Invoke(nil, date, "call",
+		if parts != c.want || local != c.want || text(runtime.Invoke(c.r, runtime.Invoke(c.r, date, "call",
 			[]value.Value{value.Null(), parsed}), "toISOString", nil)) != c.want || dateOnly != "2024-01-31T00:00:00.000Z" {
 			t.Errorf("%s: parts %s, text %s, parse %s, a date alone %s", c.name, parts, local, describe(parsed), dateOnly)
 		}
@@ -172,7 +170,7 @@ func TestFormatAndDateReadTheZoneOfTheSite(t *testing.T) {
 
 	// format rồi Date ở cùng nơi chạy là chính mốc ấy (tới mili giây)
 	written := format(inSaigon, winter, value.String("2006-01-02T15:04:05.000"))
-	back := date.Function().(*javascript.Native).Call(inSaigon, value.String(written))
+	back := date.Function().(*runtime.Native).Call(inSaigon, value.String(written))
 	if back.Time().UnixMilli() != winter.Time().UnixMilli() {
 		t.Errorf("round trip through %q: %v", written, back.Time())
 	}

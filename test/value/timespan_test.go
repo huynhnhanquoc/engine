@@ -7,7 +7,7 @@ import (
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
-// TimeSpan (core/value/helper.go): số nguyên dương ghép ngay với một đơn vị ms, s, m, h, d; chặt hơn
+// TimeSpan (core/value/read.go): số nguyên dương ghép ngay với một đơn vị ms, s, m, h, d; chặt hơn
 // time.ParseDuration của Go, và có d.
 
 func TestTimeSpan(t *testing.T) {

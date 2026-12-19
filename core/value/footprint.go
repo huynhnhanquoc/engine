@@ -48,9 +48,9 @@ func (v Value) Shallow() uint64 {
 	return 0
 }
 
-// SharesWith là v là chính of, hay (chuỗi, bytes) nằm trong bộ nhớ của of: s.slice(1) của Go là một khúc của s, không
+// sharesWith là v là chính of, hay (chuỗi, bytes) nằm trong bộ nhớ của of: s.slice(1) của Go là một khúc của s, không
 // làm ra byte nào. Runtime đọc nó để không đếm kết quả một lời gọi trả lại một phần của cái nó được đưa.
-func (v Value) SharesWith(of Value) bool {
+func (v Value) sharesWith(of Value) bool {
 	switch v.kind {
 	case text:
 		if of.kind != text {
@@ -98,8 +98,8 @@ type Holding struct {
 	pending []Value
 }
 
-// Past là đã đếm quá Limit.
-func (h *Holding) Past() bool { return h.Total > h.Limit }
+// past là đã đếm quá Limit.
+func (h *Holding) past() bool { return h.Total > h.Limit }
 
 // First là lần đầu Holding gặp p: true một lần cho mỗi địa chỉ. Một Holder hỏi nó trước khi đưa cái một ô giữ.
 func (h *Holding) First(p unsafe.Pointer) bool {
@@ -125,7 +125,7 @@ func (h *Holding) Add(v Value) {
 
 // Walk đi hết các giá trị đã Add, tới khi hết hay quá Limit.
 func (h *Holding) Walk() {
-	for len(h.pending) > 0 && !h.Past() {
+	for len(h.pending) > 0 && !h.past() {
 		v := h.pending[len(h.pending)-1]
 		h.pending = h.pending[:len(h.pending)-1]
 		switch data := v.data.(type) {
@@ -169,6 +169,11 @@ func (h *Holding) Walk() {
 			}
 		default:
 			if v.kind != function && v.kind != structure {
+				continue
+			}
+			// struct của bản thiết kế (sealedStruct) hay closure đã khoá: của mọi lượt chạy, không đếm, như object và mảng
+			// dùng chung.
+			if s, ok := data.(sealedStruct); ok && s.Shared() {
 				continue
 			}
 			if holder, ok := data.(Holder); ok {

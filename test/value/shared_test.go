@@ -1,6 +1,8 @@
 package value_test
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/huynhnhanquoc/engine/core/value"
@@ -106,30 +108,70 @@ func TestFreezeSharedOfADeepNesting(t *testing.T) {
 	}
 }
 
-// Held gom mọi Value trong các trường xuất ra kiểu Value và []Value, theo thứ tự khai; bỏ trường viết thường và trường
-// kiểu khác; nhận struct hay con trỏ tới struct.
+// Held gom mọi Value một struct giữ, theo thứ tự khai, cả trường viết thường (05/12/2026, RULES.md luật 4): Value,
+// []Value; đi vào struct nằm trong, con trỏ tới struct, slice các thứ ấy (mỗi con trỏ một lần); một con trỏ tới struct
+// là Sharer thì lấy chính nó như một Struct; interface, map, kiểu khác bị bỏ qua. Nhận struct hay con trỏ tới struct.
+type heldRoute struct {
+	guards  []value.Value
+	handler value.Value
+	again   *heldRoute // vòng: dừng
+}
+
+type heldInline struct{ meta value.Value }
+
 func TestHeld(t *testing.T) {
 	type door struct {
 		Name    value.Value
 		Count   int
-		Hooks   []value.Value
-		hidden  value.Value
+		hooks   []value.Value
+		get     *heldRoute
+		inline  heldInline
+		routes  []*heldRoute
+		child   *blueprint // Sharer: lấy nó, không đi vào
+		skipped map[string]value.Value
+		opaque  any
 		Default value.Value
 	}
+	route := &heldRoute{guards: []value.Value{value.Number(3)}, handler: value.Number(4)}
+	route.again = route
+	child := &blueprint{name: "child", guards: []value.Value{value.String("not taken")}}
 	d := door{
 		Name:    value.String("web"),
 		Count:   3,
-		Hooks:   []value.Value{value.Number(1), value.Number(2)},
-		hidden:  value.String("not held"),
+		hooks:   []value.Value{value.Number(1), value.Number(2)},
+		get:     route,
+		inline:  heldInline{meta: value.Number(5)},
+		routes:  []*heldRoute{route, {handler: value.Number(6)}},
+		child:   child,
+		skipped: map[string]value.Value{"x": value.Number(99)},
+		opaque:  value.Number(98),
 		Default: value.Null(),
 	}
 	for _, structure := range []any{d, &d} {
 		held := value.Held(structure)
-		if len(held) != 4 || held[0].String() != "web" || held[1].Number() != 1 || held[2].Number() != 2 || !held[3].IsNull() {
-			t.Errorf("%T: %d values", structure, len(held))
+		want := []string{"web", "1", "2", "3", "4", "5", "6", "child", "null"}
+		var got []string
+		for _, item := range held {
+			if item.IsStruct() {
+				if b, ok := item.Struct().(*blueprint); ok {
+					got = append(got, b.name)
+					continue
+				}
+			}
+			switch {
+			case item.IsNumber():
+				got = append(got, strconv.FormatFloat(item.Number(), 'g', -1, 64))
+			case item.IsNull():
+				got = append(got, "null")
+			default:
+				got = append(got, item.String())
+			}
+		}
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Errorf("%T: held %q, want %q", structure, got, want)
 		}
 	}
-	if value.Held(5) != nil || value.Held(nil) != nil {
+	if value.Held(5) != nil || value.Held(nil) != nil || value.Held((*door)(nil)) != nil {
 		t.Error("not a struct holds nothing")
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/huynhnhanquoc/engine/core/compiler"
+	"github.com/huynhnhanquoc/engine/core/global"
 	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/syntax"
 	"github.com/huynhnhanquoc/engine/core/value"
@@ -20,11 +21,11 @@ func run(t *testing.T, source string, energy int64) (value.Value, error) {
 	if err != nil {
 		return value.Value{}, err
 	}
-	main, err := compiler.Compile(program, compiler.Options{})
+	main, err := compiler.Compile(program, compiler.Options{Globals: global.Table()})
 	if err != nil {
 		return value.Value{}, err
 	}
-	result := runtime.New(runtime.Options{Energy: energy}).Run(main)
+	result := runtime.New(runtime.Options{Prototypes: global.Prototypes(), Energy: energy}).Run(main)
 	if result.IsInvalid() {
 		return result, nil
 	}
@@ -35,8 +36,8 @@ func run(t *testing.T, source string, energy int64) (value.Value, error) {
 func text(t *testing.T, v value.Value) string {
 	t.Helper()
 	program, _ := syntax.Parse("text.work", "return (x) => JSON.stringify(x);")
-	main, _ := compiler.Compile(program, compiler.Options{})
-	m := runtime.New(runtime.Options{})
+	main, _ := compiler.Compile(program, compiler.Options{Globals: global.Table()})
+	m := runtime.New(runtime.Options{Prototypes: global.Prototypes()})
 	stringify := m.Run(main)
 	out := m.Call(stringify, v)
 	if out.IsInvalid() {
@@ -51,7 +52,16 @@ func text(t *testing.T, v value.Value) string {
 func TestPrograms(t *testing.T) {
 	for _, c := range []struct{ name, source, want string }{
 		{"numbers", `return 1 + 2 * 3 - 4 / 2 % 3;`, `5`},
+		{"Number is a callable struct", "const f = Number.isInteger; return [typeof Number, [1, \"2\", \"x\"].map(Number), Number(), Number(undefined), Number(\"7\"), Number.isInteger(5), Number.isNaN(\"x\"), Number.parseInt === parseInt, Number.parseInt(\"12px\"), Number.MAX_SAFE_INTEGER, Number.NaN, Number.call(null, \"3\"), f === Number.isInteger, f(2.5), Object.hasOwn(Number, \"EPSILON\")];", `["function",[1,2,null],0,null,7,true,false,true,12,9007199254740991,null,3,true,false,true]`},
+		{"the other callable globals", "return [String(), String(undefined), String.fromCharCode(104, 105), Array(2).length, Array.of(1, 2), Array.isArray([]), Array.from(\"ab\"), [0, 1, \"\"].filter(Boolean), typeof Date.now(), Date.UTC(2024, 0, 1), parseFloat(\"1.5x\"), isNaN(\"x\"), isFinite(\"2\"), encodeURIComponent(\"a b\"), decodeURI(\"a%20b\"), typeof parseInt, [\"1\", \"2\"].map(parseFloat)];", `["","undefined","hi",2,[1,2],true,["a","b"],[1],"number",1704067200000,1.5,true,true,"a%20b","a b","function",[1,2]]`},
 		{"power is right to left", `return 2 ** 3 ** 2;`, `512`},
+		// x % y theo JavaScript (19/12/2026: hai số nguyên dương dưới 2^53 lấy phần dư nguyên, còn lại math.Mod; mong
+		// đợi lấy từ node). Hai vế qua biến, không phải chữ số viết sẵn; -0 viết ra bằng Object.is.
+		{"remainder follows JavaScript", "const show = (x) => Object.is(x, -0) ? \"-0\" : String(x); " +
+			"return [[7,3],[-7,3],[7,-3],[-7,-3],[6,3],[-6,3],[5.5,2],[-5.5,2],[7,2.5],[-0,5],[0,5],[0,-5],[5,0],[0,0],[-5,0],[NaN,2],[2,NaN],[Infinity,2],[-Infinity,2],[5,Infinity],[-5,Infinity],[5,-Infinity],[9007199254740991,2],[9007199254740992,3],[9007199254740994,7],[1e20,7],[7,9007199254740992],[6,7],[0.5,0.25],[2147483648,10],[4294967297,4294967296],[1,1]].map((p) => show(p[0] % p[1]));",
+			`["1","-1","1","-1","0","-0","1.5","-1.5","2","-0","0","0","NaN","NaN","NaN","NaN","NaN","NaN","NaN","5","-5","5","1","2","6","2","7","6","0","8","1","0"]`},
+		{"remainder of what is not a number", `const r = (a, b) => a % b; return [r("9", "4"), r(true, 2), r(null, 3), r("-6", 3), r([7], 4)];`,
+			`[1,1,0,0,3]`},
 		{"strings", `const a = "kit"; return a + "work" + 1;`, `"kitwork1"`},
 		{"template", "const n = 3; return `n=${n} next=${n + 1}`;", `"n=3 next=4"`},
 		{"template of an object", "return `${[1, 2]}|${null}|${undefined}`;", `"1,2|null|undefined"`},
@@ -73,6 +83,9 @@ func TestPrograms(t *testing.T) {
 		{"if and else", `const sign = (n) => { if (n < 0) { return "-"; } else if (n === 0) return "0"; return "+"; }; return [sign(-2), sign(0), sign(5)];`, `["-","0","+"]`},
 		{"block scope", `let a = 1; { let a = 2; a = 3; } return a;`, `1`},
 		{"methods of JavaScript", `return [Math.max(1, 5, 3), [3, 1, 2].map((x) => x * 2), "a-b".split("-"), JSON.parse("[1]")];`, `[5,[6,2,4],["a","b"],[1]]`},
+		{"Math calls valueOf through the run", `return [Math.abs({ valueOf: () => -7 }), Math.max({ valueOf: () => 2 }, 1), [-1, 2].map(Math.abs), Math.PI > 3];`, `[7,2,[1,2],true]`},
+		{"a library word takes what it declares", `return [Math.pow(2), Math.pow(2, 3, 4), Math.abs(-1, "x"), JSON.stringify([1], null, 1)];`, `[null,8,1,"[\n 1\n]"]`},
+		{"Math.max read twice is one function", `const f = Math.max; return [f === Math.max, f(1, 4), typeof Math, typeof Math.max];`, `[true,4,"object","function"]`},
 		{"a method read as a value", `const up = "abc".toUpperCase; return up();`, `"ABC"`},
 		{"return without value", `return;`, `undefined`},
 		{"asi", "const a = 1\nconst b = 2\nreturn a + b", `3`},
@@ -108,6 +121,11 @@ func TestErrors(t *testing.T) {
 		{"a string never closed", `return "abc;`, "test.work:1:8: a string is never closed: end it with \""},
 		// lỗi lúc chạy: mã và chỗ của lệnh
 		{"reading undefined", "const o = {};\nreturn o.a.b;", "TYPE test.work:2:12: cannot read properties of undefined (reading \"b\")"},
+		// null và mảng có tên riêng trong lời báo (value.Describe), không phải "object" của typeof
+		{"reading null", "const o = null;\nreturn o.b;", "TYPE test.work:2:10: cannot read properties of null (reading \"b\")"},
+		{"a method of null", "const o = null;\nreturn o.b();", "TYPE test.work:2:10: cannot read properties of null (reading \"b\")"},
+		{"setting on null", "const o = null;\no.b = 1;", "TYPE test.work:2:3: cannot set properties of null (setting \"b\")"},
+		{"a method an array lacks", "const a = [1];\nreturn a.nope();", "TYPE test.work:2:10: array has no method \"nope\""},
 		{"calling what is not a function", "const a = 1;\nreturn a();", "TYPE test.work:2:8: number is not a function"},
 		{"a range error", `return "x".repeat(-1);`, `RANGE test.work:1:12: invalid count value: -1`},
 		{"too deep", "const f = (n) => f(n + 1);\nreturn f(0);", "RANGE test.work:1:18: maximum call stack size exceeded"},

@@ -15,11 +15,13 @@ type Program struct {
 // At là đầu file: thân file là một hàm, như một hàm mũi tên.
 func (p *Program) At() Pos { return Pos{Line: 1, Column: 1} }
 
-// Import là import { a, b as c } from "application", hay import * as app from "application".
+// Import là import { a, b as c } from "application", import * as app from "application", import app from "application"
+// (một ImportName có Name "default"), các dạng trộn của chúng, hay import "application" (chỉ nạp module: không Names,
+// không Namespace).
 type Import struct {
 	Pos       Pos
 	From      string
-	Names     []ImportName // rỗng khi Namespace
+	Names     []ImportName // tên default (nếu có) đứng đầu
 	Namespace string       // * as tên
 }
 

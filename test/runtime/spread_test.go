@@ -4,6 +4,7 @@ import (
 	goruntime "runtime"
 	"testing"
 
+	"github.com/huynhnhanquoc/engine/core/global"
 	"github.com/huynhnhanquoc/engine/core/runtime"
 )
 
@@ -35,7 +36,7 @@ b[0] = 10; c[1] = 20; d[2] = 30; e[0] = 40; f[1] = 50;
 a.push(9);
 return JSON.stringify([a, b, c, d, e, f]);`)
 	const want = `[[1,2,3,9],[10,2,3,4],[1,20,3,1,2,3,5],[1,2,30,1,2,3],[40,2,3],[1,50,3]]`
-	if r := runtime.New(runtime.Options{}).Run(main); r.String() != want {
+	if r := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Run(main); r.String() != want {
 		t.Errorf("got %q %v, want %q", r.String(), r.Error(), want)
 	}
 }
@@ -64,7 +65,7 @@ return n;`, 40000, flatMapBytes},
 	} {
 		main := compileSource(t, c.source)
 		got := runBytes(t, 20, func() {
-			if r := runtime.New(runtime.Options{}).Run(main); r.Number() != c.want {
+			if r := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Run(main); r.Number() != c.want {
 				t.Fatal(c.name, r, r.Error())
 			}
 		})

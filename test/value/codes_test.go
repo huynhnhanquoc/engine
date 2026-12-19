@@ -21,7 +21,7 @@ func TestEveryCodeIsInTheSet(t *testing.T) {
 	for _, problem := range problems {
 		t.Error(problem)
 	}
-	for _, folder := range []string{"core/value", "core/javascript"} {
+	for _, folder := range []string{"core/value", "core/runtime"} {
 		if !seen[folder] {
 			t.Errorf("no call of Fail or Errorf found in %s: the walk reads the wrong folder (%v)", folder, seen)
 		}
@@ -41,11 +41,11 @@ func TestOutsideTheSetFindsALiteral(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("core/javascript/a.go", `package javascript
+	write("core/runtime/a.go", `package runtime
 func a() { _ = value.Fail("OUT_OF_RANGE", "x"); _ = value.Fail(value.TypeCode, "y") }`)
 	write("core/value/b.go", `package value
 func b() { _ = Errorf(RangeCode, "z"); _ = Fail(code, "w") }`)
-	write("core/javascript/a_test.go", `package javascript
+	write("core/runtime/a_test.go", `package runtime
 func c() { _ = value.Fail("ANYTHING", "a test may") }`)
 	write("archive/v0.1/go.mod", "module old\n")
 	write("archive/v0.1/library/a.go", `package library
@@ -54,7 +54,7 @@ func d() { _ = value.Fail("ANOTHER_MODULE", "its codes are its own") }`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(problems) != 1 || !strings.Contains(problems[0], `got "OUT_OF_RANGE"`) || !seen["core/value"] || !seen["core/javascript"] {
+	if len(problems) != 1 || !strings.Contains(problems[0], `got "OUT_OF_RANGE"`) || !seen["core/value"] || !seen["core/runtime"] {
 		t.Errorf("problems %q, seen %v", problems, seen)
 	}
 }
@@ -62,7 +62,7 @@ func d() { _ = value.Fail("ANOTHER_MODULE", "its codes are its own") }`)
 // outsideTheSet đọc mọi file .go dưới root (trừ thư mục test, thư mục ẩn, module khác, file _test.go) và trả một dòng cho mỗi lời
 // gọi Fail hay Errorf mà mã không phải một hằng của tập; seen là các thư mục có lời gọi, đường dẫn tính từ root.
 func outsideTheSet(root string) (problems []string, seen map[string]bool, err error) {
-	set := map[string]bool{"TypeCode": true, "RangeCode": true, "InvalidInputCode": true, "EnergyCode": true, "MemoryCode": true, "DatabaseCode": true}
+	set := map[string]bool{"TypeCode": true, "RangeCode": true, "InvalidInputCode": true, "EnergyCode": true, "MemoryCode": true, "CancelledCode": true, "DatabaseCode": true}
 	seen = map[string]bool{}
 	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -120,7 +120,7 @@ func outsideTheSet(root string) (problems []string, seen map[string]bool, err er
 			}
 			// Fail chuyển tiếp tham số code của nó cho Errorf: chỗ duy nhất mã không phải một hằng
 			if !set[code] && !(inValue && code == "code") {
-				problems = append(problems, path+": "+name+" takes a code of the set (TypeCode, RangeCode, InvalidInputCode, EnergyCode, MemoryCode, DatabaseCode), got "+written(call.Args[0]))
+				problems = append(problems, path+": "+name+" takes a code of the set (TypeCode, RangeCode, InvalidInputCode, EnergyCode, MemoryCode, CancelledCode, DatabaseCode), got "+written(call.Args[0]))
 			}
 			return true
 		})

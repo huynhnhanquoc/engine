@@ -8,18 +8,20 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	_ "time/tzdata" // múi giờ của test có trên mọi máy
 	"unicode/utf8"
 
-	"github.com/huynhnhanquoc/engine/core/javascript"
+	globals "github.com/huynhnhanquoc/engine/core/global"
+	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
 // Bộ đối chiếu với node: mỗi ca viết một lời gọi JavaScript `this.method(đối số)` bằng chữ (literal); node chạy nó và
 // tả kết quả cùng this sau lời gọi (một phương thức sửa mảng thì thấy), Go dựng cùng các giá trị bằng parser dưới đây
-// rồi gọi javascript.Invoke, và hai bản tả phải giống từng chữ. Số tả bằng bit của float64 (0 và -0 khác nhau), chuỗi
+// rồi gọi runtime.Invoke, và hai bản tả phải giống từng chữ. Số tả bằng bit của float64 (0 và -0 khác nhau), chuỗi
 // bằng JSON.stringify (nửa cặp đứng một mình thành \udxxx), lỗi là "throw" và loại của nó: node ghi tên lớp lỗi, Go ghi
 // mã của value, thrown đổi tên lớp ra mã (TypeError là TYPE…); lời báo của Kitwork viết theo luật riêng, không so. Hàm gọi lại là những tên trong callbacks, có cả bản node lẫn bản Go.
 
@@ -38,14 +40,30 @@ func init() {
 // callback là một hàm gọi lại của ca thử: nguồn node và bản Go.
 type callback struct {
 	node string
-	fn   func(run javascript.Run, arguments []value.Value) value.Value
+	fn   func(run *runtime.Machine, arguments []value.Value) value.Value
 }
 
-// run là Run của test: gọi bản Go của hàm gọi lại.
-type run struct{}
+// native là hàm gọi lại f như một hàm có sẵn tên name: máy thật gọi được nó (Math, console nằm trên máy, chữ của chúng
+// cần máy thật để gọi valueOf, toString riêng).
+// Một hàm cho mỗi tên: Object.is(double, double) là true.
+func (f *callback) native(name string) value.Value {
+	made, _ := natives.LoadOrStore(name, runtime.NewNative(name, 0, f.fn))
+	return made.(value.Value)
+}
 
-func (run) Call(function value.Value, arguments ...value.Value) value.Value {
-	return function.Function().(*callback).fn(run{}, arguments)
+var natives sync.Map
+
+// lookup là tên toàn cục name: của JavaScript (core/runtime), hay của thư viện nằm trên máy (core/global: Math,
+// console).
+func lookup(name string) (value.Value, bool) {
+	g, ok := globals.Table()[name]
+	return g, ok
+}
+
+// newMachine là một máy thật cho một ca: mọi phép của ngôn ngữ nhận máy (18/12/2026, không còn Run giả); hàm gọi lại
+// của ca là hàm có sẵn (callback.native), nên máy gọi được.
+func newMachine() *runtime.Machine {
+	return runtime.New(runtime.Options{Prototypes: globals.Prototypes()})
 }
 
 func arg(arguments []value.Value, i int) value.Value {
@@ -55,78 +73,78 @@ func arg(arguments []value.Value, i int) value.Value {
 	return value.Undefined()
 }
 
-func number(v value.Value) float64 { return javascript.ToNumber(nil, v).Number() }
+func number(v value.Value) float64 { return runtime.ToNumber(newMachine(), v).Number() }
 
 var callbacks = map[string]*callback{
-	"double": {"x => x * 2", func(_ javascript.Run, a []value.Value) value.Value { return value.Number(number(arg(a, 0)) * 2) }},
-	"isEven": {"x => x % 2 === 0", func(_ javascript.Run, a []value.Value) value.Value {
+	"double": {"x => x * 2", func(_ *runtime.Machine, a []value.Value) value.Value { return value.Number(number(arg(a, 0)) * 2) }},
+	"isEven": {"x => x % 2 === 0", func(_ *runtime.Machine, a []value.Value) value.Value {
 		return value.Boolean(math.Mod(number(arg(a, 0)), 2) == 0)
 	}},
-	"isBig": {"x => x > 2", func(_ javascript.Run, a []value.Value) value.Value { return value.Boolean(number(arg(a, 0)) > 2) }},
-	"ascending": {"(a, b) => a - b", func(_ javascript.Run, a []value.Value) value.Value {
+	"isBig": {"x => x > 2", func(_ *runtime.Machine, a []value.Value) value.Value { return value.Boolean(number(arg(a, 0)) > 2) }},
+	"ascending": {"(a, b) => a - b", func(_ *runtime.Machine, a []value.Value) value.Value {
 		return value.Number(number(arg(a, 0)) - number(arg(a, 1)))
 	}},
-	"descending": {"(a, b) => b - a", func(_ javascript.Run, a []value.Value) value.Value {
+	"descending": {"(a, b) => b - a", func(_ *runtime.Machine, a []value.Value) value.Value {
 		return value.Number(number(arg(a, 1)) - number(arg(a, 0)))
 	}},
-	"sum": {"(a, b) => a + b", func(_ javascript.Run, a []value.Value) value.Value {
+	"sum": {"(a, b) => a + b", func(_ *runtime.Machine, a []value.Value) value.Value {
 		return value.Number(number(arg(a, 0)) + number(arg(a, 1)))
 	}},
-	"concat": {"(a, b) => String(a) + String(b)", func(r javascript.Run, a []value.Value) value.Value {
-		return javascript.Invoke(r, javascript.ToString(r, arg(a, 0)), "concat", []value.Value{arg(a, 1)})
+	"concat": {"(a, b) => String(a) + String(b)", func(r *runtime.Machine, a []value.Value) value.Value {
+		return runtime.Invoke(r, runtime.ToString(r, arg(a, 0)), "concat", []value.Value{arg(a, 1)})
 	}},
-	"pair":     {"x => [x, x]", func(_ javascript.Run, a []value.Value) value.Value { return value.Array(arg(a, 0), arg(a, 0)) }},
-	"index":    {"(x, i) => i", func(_ javascript.Run, a []value.Value) value.Value { return arg(a, 1) }},
-	"identity": {"x => x", func(_ javascript.Run, a []value.Value) value.Value { return arg(a, 0) }},
-	"upper": {"m => m.toUpperCase()", func(r javascript.Run, a []value.Value) value.Value {
-		return javascript.Invoke(r, arg(a, 0), "toUpperCase", nil)
+	"pair":     {"x => [x, x]", func(_ *runtime.Machine, a []value.Value) value.Value { return value.Array(arg(a, 0), arg(a, 0)) }},
+	"index":    {"(x, i) => i", func(_ *runtime.Machine, a []value.Value) value.Value { return arg(a, 1) }},
+	"identity": {"x => x", func(_ *runtime.Machine, a []value.Value) value.Value { return arg(a, 0) }},
+	"upper": {"m => m.toUpperCase()", func(r *runtime.Machine, a []value.Value) value.Value {
+		return runtime.Invoke(r, arg(a, 0), "toUpperCase", nil)
 	}},
-	"position": {"(m, p) => p", func(_ javascript.Run, a []value.Value) value.Value { return arg(a, 1) }},
-	"boom":     {`() => { throw new Error("boom") }`, func(_ javascript.Run, _ []value.Value) value.Value { return value.Invalid("boom") }},
-	"seven":    {"() => 7", func(_ javascript.Run, _ []value.Value) value.Value { return value.Number(7) }},
-	"text":     {`() => "t"`, func(_ javascript.Run, _ []value.Value) value.Value { return value.String("t") }},
-	"empty":    {"() => ({})", func(_ javascript.Run, _ []value.Value) value.Value { return value.Object() }},
-	"nan":      {"() => NaN", func(_ javascript.Run, _ []value.Value) value.Value { return value.Number(math.NaN()) }},
-	"shrink": {"(x, i, a) => { a.pop(); return true; }", func(r javascript.Run, a []value.Value) value.Value {
-		if popped := javascript.Invoke(r, arg(a, 2), "pop", nil); popped.IsInvalid() {
+	"position": {"(m, p) => p", func(_ *runtime.Machine, a []value.Value) value.Value { return arg(a, 1) }},
+	"boom":     {`() => { throw new Error("boom") }`, func(_ *runtime.Machine, _ []value.Value) value.Value { return value.Invalid("boom") }},
+	"seven":    {"() => 7", func(_ *runtime.Machine, _ []value.Value) value.Value { return value.Number(7) }},
+	"text":     {`() => "t"`, func(_ *runtime.Machine, _ []value.Value) value.Value { return value.String("t") }},
+	"empty":    {"() => ({})", func(_ *runtime.Machine, _ []value.Value) value.Value { return value.Object() }},
+	"nan":      {"() => NaN", func(_ *runtime.Machine, _ []value.Value) value.Value { return value.Number(math.NaN()) }},
+	"shrink": {"(x, i, a) => { a.pop(); return true; }", func(r *runtime.Machine, a []value.Value) value.Value {
+		if popped := runtime.Invoke(r, arg(a, 2), "pop", nil); popped.IsInvalid() {
 			return popped // a không phải mảng (Object.groupBy không đưa nó): node ném
 		}
 		return value.Boolean(true)
 	}},
-	"byK": {"(a, b) => a.k - b.k", func(_ javascript.Run, a []value.Value) value.Value {
+	"byK": {"(a, b) => a.k - b.k", func(_ *runtime.Machine, a []value.Value) value.Value {
 		x, _ := arg(a, 0).Get("k")
 		y, _ := arg(a, 1).Get("k")
 		return value.Number(number(x) - number(y))
 	}},
 	// reviver và hàm thay của JSON (khoá, giá trị); toJSON (khoá)
-	"tag": {`(k, v) => v !== null && typeof v === "object" ? v : k + "=" + String(v)`, func(r javascript.Run, a []value.Value) value.Value {
+	"tag": {`(k, v) => v !== null && typeof v === "object" ? v : k + "=" + String(v)`, func(r *runtime.Machine, a []value.Value) value.Value {
 		if v := arg(a, 1); v.IsObject() || v.IsArray() {
 			return v
 		}
-		return value.String(arg(a, 0).String() + "=" + javascript.ToString(r, arg(a, 1)).String())
+		return value.String(arg(a, 0).String() + "=" + runtime.ToString(r, arg(a, 1)).String())
 	}},
-	"dropNumbers": {`(k, v) => typeof v === "number" ? undefined : v`, func(_ javascript.Run, a []value.Value) value.Value {
+	"dropNumbers": {`(k, v) => typeof v === "number" ? undefined : v`, func(_ *runtime.Machine, a []value.Value) value.Value {
 		if arg(a, 1).IsNumber() {
 			return value.Undefined()
 		}
 		return arg(a, 1)
 	}},
-	"doubleNumbers": {`(k, v) => typeof v === "number" ? v * 2 : v`, func(_ javascript.Run, a []value.Value) value.Value {
+	"doubleNumbers": {`(k, v) => typeof v === "number" ? v * 2 : v`, func(_ *runtime.Machine, a []value.Value) value.Value {
 		if arg(a, 1).IsNumber() {
 			return value.Number(arg(a, 1).Number() * 2)
 		}
 		return arg(a, 1)
 	}},
-	"dropA": {`(k, v) => k === "a" ? undefined : v`, func(_ javascript.Run, a []value.Value) value.Value {
+	"dropA": {`(k, v) => k === "a" ? undefined : v`, func(_ *runtime.Machine, a []value.Value) value.Value {
 		if arg(a, 0).String() == "a" {
 			return value.Undefined()
 		}
 		return arg(a, 1)
 	}},
-	"keyed": {`(k) => "key:" + k`, func(_ javascript.Run, a []value.Value) value.Value {
+	"keyed": {`(k) => "key:" + k`, func(_ *runtime.Machine, a []value.Value) value.Value {
 		return value.String("key:" + arg(a, 0).String())
 	}},
-	"date0": {`() => new Date(0)`, func(_ javascript.Run, _ []value.Value) value.Value { return value.Time(time.UnixMilli(0)) }},
+	"date0": {`() => new Date(0)`, func(_ *runtime.Machine, _ []value.Value) value.Value { return value.Time(time.UnixMilli(0)) }},
 }
 
 // testCase là một lời gọi đã tách: nguồn của this và của các đối số (cho node), và các giá trị (cho Go).
@@ -314,13 +332,13 @@ func (p *parser) literal() value.Value {
 		return value.Time(time.UnixMilli(int64(ms)))
 	}
 	if f, ok := callbacks[name]; ok {
-		return value.Function(f)
+		return f.native(name)
 	}
-	if g, ok := javascript.Global(name); ok {
+	if g, ok := lookup(name); ok {
 		// Array(3), Object.freeze([1]): gọi ngay ở đây, như node làm khi tính this hay một đối số; lỗi của lời gọi là giá
 		// trị, nên ca là throw
 		if g.IsFunction() && p.i < len(p.s) && p.s[p.i] == '(' {
-			return g.Function().(*javascript.Native).Call(run{}, p.arguments()...)
+			return g.Function().(*runtime.Native).Call(newMachine(), p.arguments()...)
 		}
 		// Math.abs là hàm của Math
 		if p.i >= len(p.s) || p.s[p.i] != '.' {
@@ -328,16 +346,16 @@ func (p *parser) literal() value.Value {
 		}
 		p.i++
 		key := p.identifier()
-		ns := javascript.Members(g)
-		if ns == nil {
+		var item value.Value
+		if g.IsStruct() || g.IsFunction() { // Math là một struct, Number một struct gọi được: khoá hay chữ của nó
+			if item = runtime.Member(g, key); item.IsInvalid() || item.IsUndefined() {
+				p.t.Fatalf("%q: %s has no %q", p.s, name, key)
+			}
+		} else {
 			p.t.Fatalf("%q: %s has no members", p.s, name)
 		}
-		item, found := ns.Get(key)
-		if !found {
-			p.t.Fatalf("%q: %s has no %q", p.s, name, key)
-		}
 		if p.i < len(p.s) && p.s[p.i] == '(' {
-			return item.Function().(*javascript.Native).Call(run{}, p.arguments()...)
+			return item.Function().(*runtime.Native).Call(newMachine(), p.arguments()...)
 		}
 		return item
 	}
@@ -460,7 +478,7 @@ func fromUnits(u []uint16) string {
 	return string(b)
 }
 
-// toUnits đọc một chuỗi Kitwork thành đơn vị, độc lập với core/javascript (để bản tả không dựa vào thứ đang thử).
+// toUnits đọc một chuỗi Kitwork thành đơn vị, độc lập với core/value và core/runtime (để bản tả không dựa vào thứ đang thử).
 func toUnits(s string) []uint16 {
 	var out []uint16
 	for i := 0; i < len(s); {
@@ -605,7 +623,7 @@ func compare(t *testing.T, sources []string) {
 		cases[i] = split(t, source)
 		c := cases[i]
 		described := "[r, t]"
-		if _, global := javascript.Global(c.this); global {
+		if _, global := lookup(c.this); global {
 			described = "[r]" // Math, JSON, Object không phải dữ liệu: chỉ tả kết quả
 		}
 		script.WriteString("try { const t = " + c.this + "; const r = t." + c.method + "(" + c.arguments +
@@ -627,9 +645,9 @@ func compare(t *testing.T, sources []string) {
 	for i, c := range cases {
 		want[i] = thrown(want[i])
 		this, arguments := c.values(t)
-		result := javascript.Invoke(run{}, this, c.method, arguments)
+		result := runtime.Invoke(newMachine(), this, c.method, arguments)
 		got := "throw " + result.Code()
-		switch _, global := javascript.Global(c.this); {
+		switch _, global := lookup(c.this); {
 		case result.IsInvalid():
 		case global:
 			got = describe(value.Array(result))

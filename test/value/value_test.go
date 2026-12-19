@@ -319,3 +319,12 @@ func TestScan(t *testing.T) {
 		t.Errorf("List of array: %v", got)
 	}
 }
+
+// object là một object của các cặp khoá, giá trị (các file test của gói dùng chung).
+func object(pairs ...any) value.Value {
+	o := value.Object()
+	for i := 0; i+1 < len(pairs); i += 2 {
+		o.Set(pairs[i].(string), pairs[i+1].(value.Value))
+	}
+	return o
+}

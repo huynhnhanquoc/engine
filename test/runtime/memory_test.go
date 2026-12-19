@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/huynhnhanquoc/engine/core/compiler"
+	"github.com/huynhnhanquoc/engine/core/global"
 	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/syntax"
 	"github.com/huynhnhanquoc/engine/core/value"
@@ -24,11 +25,11 @@ func metered(t *testing.T, source string, memory int64) (*runtime.Machine, *comp
 	if err != nil {
 		t.Fatal(err)
 	}
-	main, err := compiler.Compile(program, compiler.Options{})
+	main, err := compiler.Compile(program, compiler.Options{Globals: global.Table()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return runtime.New(runtime.Options{Memory: memory, Energy: 1 << 40}), main
+	return runtime.New(runtime.Options{Prototypes: global.Prototypes(), Memory: memory, Energy: 1 << 40}), main
 }
 
 // runMetered chạy source với trần memory.
@@ -47,7 +48,7 @@ func wantMemoryLimit(t *testing.T, result value.Value) {
 }
 
 func TestMemoryDefault(t *testing.T) {
-	if got := runtime.New(runtime.Options{}).Memory(); got != 64*mib {
+	if got := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Memory(); got != 64*mib {
 		t.Errorf("default memory %d", got)
 	}
 }
@@ -84,9 +85,9 @@ func TestMemoryMadeSpendsEnergy(t *testing.T) {
 let copy = [];
 for (let i = 0; i < 100000; i++) { copy = [...big]; }
 return copy.length;`)
-	main, _ := compiler.Compile(program, compiler.Options{})
+	main, _ := compiler.Compile(program, compiler.Options{Globals: global.Table()})
 	start := time.Now()
-	r := runtime.New(runtime.Options{}).Run(main) // năng lượng mặc định
+	r := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Run(main) // năng lượng mặc định
 	if r.Code() != value.EnergyCode {
 		t.Errorf("want ENERGY_LIMIT, got %v %v", r, r.Error())
 	}
@@ -168,7 +169,7 @@ func TestMemoryArgumentsOfBuiltins(t *testing.T) {
 return make().map(() => "z".repeat(3000000).length + "w".repeat(500000)).length;`, 16*mib))
 }
 
-// Lượt chạy nhớ vài chuỗi dài nó vừa đọc (core/javascript/cursor.go), và bộ đếm byte không đếm chúng: một lần đếm lại
+// Lượt chạy nhớ vài chuỗi dài nó vừa đọc (TextMemo, core/runtime/property.go), và bộ đếm byte không đếm chúng: một lần đếm lại
 // quên chúng, nên chúng không giữ chuỗi chương trình đã bỏ quá lần đếm ấy. Đo trên heap của Go: bốn chuỗi 3 MB đọc
 // .length rồi bỏ, rồi một vòng làm ra đủ để đếm lại: sau đó chúng không còn sống.
 func TestMemoryForgetsRememberedTexts(t *testing.T) {
@@ -200,6 +201,32 @@ for (let i = 0; i < 100; i++) { s = "z".repeat(200000) + i; }
 return many.length;`, 16*mib)
 	if r.Number() != 1000 {
 		t.Errorf("got %v %v", r, r.Error())
+	}
+}
+
+// Kết quả là chính cái hàm có sẵn được đưa, hay một khúc của nó (sharesWith, core/value/footprint.go), không làm ra byte nào: cái
+// làm ra tốn năng lượng mỗi lần lượt chạy được đếm lại (spendMade), nên đếm nó là làm ra sẽ dừng một lượt chạy chẳng
+// giữ thêm gì. Năng lượng mặc định ở đây, không rộng như metered: chính năng lượng là cái dừng nó (12/12/2026).
+func TestMemoryAResultThatSharesIsNotMade(t *testing.T) {
+	for _, c := range []struct{ name, source string }{
+		// Object.assign trả lại chính o: ghép dần vào một object lớn
+		{"assign", `const o = {};
+for (let i = 0; i < 10000; i++) { o["k" + i] = i; }
+for (let k = 0; k < 1000; k++) { Object.assign(o, { a: k }); }
+return Object.keys(o).length;`},
+		// slice là một khúc của chuỗi nó cắt
+		{"slice", `const big = "x".repeat(4000000);
+let n = 0;
+for (let i = 0; i < 300; i++) { n = n + big.slice(1).length; }
+return n;`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, main := metered(t, c.source, 64*mib)
+			result := runtime.New(runtime.Options{Prototypes: global.Prototypes(), Memory: 64 * mib}).Run(main)
+			if result.IsInvalid() {
+				t.Errorf("a result sharing what it was given is counted as made: %v", result.Error())
+			}
+		})
 	}
 }
 
@@ -257,5 +284,110 @@ for (let i = 0; i < 200; i++) { kept.push(s + "x"); }`},
 		t.Run(c.name, func(t *testing.T) {
 			wantMemoryLimit(t, runMetered(t, c.source+"\nreturn 1;", 16*mib))
 		})
+	}
+}
+
+// Object.assign ghi khoá lên target, một đối số: cửa struct chỉ đếm một kết quả mới, nên assign tự đếm các khoá nó ghi
+// thêm (17/12/2026, Object dời sang core/global). 5000 khoá ghi lên { x: 1 } (không mượn khoá) là ít nhất 5000 KeyBytes.
+func TestMemoryAssignCountsTheKeysItWrites(t *testing.T) {
+	const build = `const source = Object.fromEntries(Array.from({ length: 5000 }, (_, i) => ["k" + i, i]));
+const target = { x: 1 };
+`
+	bytes := func(source string) uint64 {
+		m, main := metered(t, source, 1<<40)
+		if r := m.Run(main); r.IsInvalid() {
+			t.Fatal(r.Error())
+		}
+		return m.Bytes()
+	}
+	plain, assigned := bytes(build+"return target;"), bytes(build+"Object.assign(target, source);\nreturn target;")
+	if assigned-plain < 5000*value.KeyBytes {
+		t.Errorf("Object.assign of 5000 keys: %d bytes more, want at least %d", assigned-plain, 5000*value.KeyBytes)
+	}
+}
+
+// Một chữ thư viện đọc ra rồi gọi (const f = JSON.stringify; f(x)) đếm thứ nó làm ra một lần, như gọi thẳng: chữ đi qua
+// cửa StructFor tự đếm, nên hàm bọc nó (runtime.Native) không đếm lần nữa (17/12/2026: trước đó đếm hai lần).
+func TestMemoryAWordReadOutCountsOnce(t *testing.T) {
+	const build = "const big = Array.from({ length: 20000 }, (_, i) => i);\n"
+	bytes := func(source string) uint64 {
+		m, main := metered(t, source, 1<<40)
+		if r := m.Run(main); r.IsInvalid() {
+			t.Fatal(r.Error())
+		}
+		return m.Bytes()
+	}
+	base := bytes(build + "return 1;")
+	direct := bytes(build+"const s = JSON.stringify(big);\nreturn 1;") - base
+	read := bytes(build+"const f = JSON.stringify;\nconst s = f(big);\nreturn 1;") - base
+	mapped := bytes(build+"const s = [big].map(JSON.stringify);\nreturn 1;") - base
+	if read != direct || mapped < direct || mapped > direct+1000 {
+		t.Errorf("JSON.stringify(big) counts %d bytes, read out then called %d, through map %d", direct, read, mapped)
+	}
+}
+
+// Một hàm của module dựng bằng runtime.NewNative (db.list) đếm thứ nó làm ra: Native không đếm gì (17/12/2026), nên
+// hàm NewNative dựng tự đếm. 10000 phần tử là ít nhất 10000 ItemBytes.
+func TestMemoryANativeOfAModuleCounts(t *testing.T) {
+	build := runtime.NewNative("build", 0, func(_ *runtime.Machine, _ []value.Value) value.Value {
+		return value.ArrayOf(make([]value.Value, 10000))
+	})
+	bytes := func(source string) uint64 {
+		program, err := syntax.Parse("test.work", source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		main, err := compiler.Compile(program, compiler.Options{Globals: map[string]value.Value{"build": build}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := runtime.New(runtime.Options{Prototypes: global.Prototypes(), Memory: 1 << 40, Energy: 1 << 40})
+		if r := m.Run(main); r.IsInvalid() {
+			t.Fatal(r.Error())
+		}
+		return m.Bytes()
+	}
+	if made := bytes("const a = build();\nreturn 1;") - bytes("return 1;"); made < 10000*value.ItemBytes {
+		t.Errorf("a native of a module made 10000 items and counted %d bytes", made)
+	}
+	// cái nó thêm vào đối số đầu cũng là của nó (18/12/2026): 10000 phần tử thêm vào một mảng chương trình đưa
+	fill := runtime.NewNative("fill", 1, func(_ *runtime.Machine, a []value.Value) value.Value {
+		for range 10000 {
+			a[0].Push(value.Number(1))
+		}
+		return value.Undefined()
+	})
+	grown := func(source string) uint64 {
+		program, err := syntax.Parse("test.work", source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		main, err := compiler.Compile(program, compiler.Options{Globals: map[string]value.Value{"fill": fill}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := runtime.New(runtime.Options{Prototypes: global.Prototypes(), Memory: 1 << 40, Energy: 1 << 40})
+		if r := m.Run(main); r.IsInvalid() {
+			t.Fatal(r.Error())
+		}
+		return m.Bytes()
+	}
+	if made := grown("const a = [];\nfill(a);\nreturn 1;") - grown("const a = [];\nreturn 1;"); made < 10000*value.ItemBytes {
+		t.Errorf("a native of a module added 10000 items to its first argument and counted %d bytes", made)
+	}
+}
+
+// for…of một chuỗi đổi nó thành mảng các ký tự một lần (runtime.characters): mảng ấy được đếm như Array.from(s) đếm.
+func TestMemoryCharactersOfAStringAreCounted(t *testing.T) {
+	bytes := func(source string) uint64 {
+		m, main := metered(t, source, 1<<40)
+		if r := m.Run(main); r.IsInvalid() {
+			t.Fatal(r.Error())
+		}
+		return m.Bytes()
+	}
+	const build = "const s = \"x\".repeat(10000);\nlet n = 0;\n"
+	if made := bytes(build+"for (const c of s) { n = n + 1; }\nreturn n;") - bytes(build+"return n;"); made < 10000*value.ItemBytes {
+		t.Errorf("for…of a string of 10000 characters counted %d bytes", made)
 	}
 }

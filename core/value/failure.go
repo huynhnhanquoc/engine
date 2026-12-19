@@ -30,6 +30,10 @@ const (
 	// MemoryCode là một lượt chạy giữ quá trần byte của nó (memory của website mỗi request, 64 MiB mặc định): lượt
 	// chạy dừng ở lệnh ấy, như ENERGY_LIMIT. Tên của engine2 (23/11 thêm khi bộ đếm byte của engine3 tới).
 	MemoryCode = "MEMORY_LIMIT"
+	// CancelledCode là một lượt chạy dừng vì việc nó làm cho đã dừng (context của nó: request bị huỷ hay hết giờ, engine
+	// tắt): lượt chạy dừng ở lệnh ấy, như ENERGY_LIMIT. errors.Is của lỗi thấy context.Canceled hay
+	// context.DeadlineExceeded. Tên của engine2 (03/12 thêm khi máy của engine3 xem context).
+	CancelledCode = "EXECUTION_CANCELLED"
 	// DatabaseCode là một câu lệnh database không chạy được: file chưa có, bảng hay cột struct khai mà file thiếu (migrate
 	// thêm), lỗi của SQLite. Tên của engine2 (24/11 thêm khi database của engine3 tới).
 	DatabaseCode = "DATABASE"
@@ -63,9 +67,10 @@ func Errorf(code, format string, arguments ...any) error {
 	return &fault{code: code, message: err.Error(), cause: errors.Unwrap(err)}
 }
 
-// typeError, rangeError là Fail với TypeCode, RangeCode, cho các lỗi của value.
-func typeError(format string, arguments ...any) Value  { return Fail(TypeCode, format, arguments...) }
-func rangeError(format string, arguments ...any) Value { return Fail(RangeCode, format, arguments...) }
+// TypeError và RangeError là lỗi mã TYPE và RANGE, hai lỗi các luật của JavaScript hay báo nhất (runtime, global,
+// value dùng chung; 18/12/2026).
+func TypeError(format string, arguments ...any) Value  { return Fail(TypeCode, format, arguments...) }
+func RangeError(format string, arguments ...any) Value { return Fail(RangeCode, format, arguments...) }
 
 // Within gắn chỗ của lỗi v, đặt trước chỗ nó đã có: lỗi ở "timeout" Within("application.database") là ở
 // "application.database.timeout", lỗi ở "listen[1]" Within("application.website") là ở

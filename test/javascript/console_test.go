@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/huynhnhanquoc/engine/core/javascript"
+	globals "github.com/huynhnhanquoc/engine/core/global"
+	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
@@ -15,10 +16,11 @@ import (
 // lên một dòng được thoát, để một site không viết được dòng mang tên site khác; mỗi lời gọi tối đa 64 KB chữ.
 func TestConsole(t *testing.T) {
 	var out bytes.Buffer
-	console := javascript.Console(&out, "[shop.com] ")
+	console := globals.Console(&out, "[shop.com] ")
+	machine := runtime.New(runtime.Options{Prototypes: globals.Prototypes()}) // chữ của console nhận thẳng máy: toString riêng chạy trên nó
 	write := func(word string, arguments ...value.Value) string {
 		out.Reset()
-		r := javascript.Invoke(run{}, console, word, arguments)
+		r := runtime.Invoke(machine, console, word, arguments)
 		switch {
 		case r.IsInvalid():
 			return "error: " + r.Error().Error() + " | written: " + out.String()
@@ -27,9 +29,9 @@ func TestConsole(t *testing.T) {
 		}
 		return out.String()
 	}
-	math, _ := javascript.Global("Math")
-	maxFunction, _ := javascript.Members(math).Get("max")
-	object := value.Object().Set("toString", value.Function(callbacks["text"]))
+	math := globals.Table()["Math"]
+	maxFunction := runtime.Member(math, "max")
+	object := value.Object().Set("toString", callbacks["text"].native("text"))
 	escaped := func(r rune) string { return string('\\') + fmt.Sprintf("u%04x", r) }
 	char := func(r rune) string { return string(r) }
 
@@ -40,7 +42,7 @@ func TestConsole(t *testing.T) {
 			value.Boolean(true), value.Number(1.5)), "[shop.com] [console.log] a 1 0 null undefined true 1.5\n"},
 		{"arrays and objects", write("log", value.Array(value.Number(1), value.Array(value.Number(2), value.Number(3))), value.Object(), object),
 			"[shop.com] [console.log] 1,2,3 [object Object] t\n"},
-		{"functions", write("log", maxFunction, value.Function(callbacks["double"])),
+		{"functions", write("log", maxFunction, runtime.NewNative("", 1, callbacks["double"].fn)),
 			"[shop.com] [console.log] [Function: max] [Function (anonymous)]\n"},
 		{"Kitwork's kinds", write("log", value.Time(time.Date(2026, 11, 23, 8, 30, 0, 123456789, time.UTC)),
 			value.Bytes([]byte("abc"))), "[shop.com] [console.log] 2026-11-23T08:30:00.123Z abc\n"},
@@ -57,7 +59,7 @@ func TestConsole(t *testing.T) {
 		{"a lone surrogate and a broken byte", write("log", value.String("\xed\xa0\xbd|\xff")), "[shop.com] [console.log] \\xed\\xa0\\xbd|\\xff\n"},
 		{"Vietnamese passes as it is", write("log", value.String("Phường ạ 😀")), "[shop.com] [console.log] Phường ạ 😀\n"},
 		{"Math is no text", write("log", value.String("a"), math), "error: console.log: Math is a library, not data | written: "},
-		{"a toString that throws", write("log", value.Object().Set("toString", value.Function(callbacks["boom"]))),
+		{"a toString that throws", write("log", value.Object().Set("toString", callbacks["boom"].native("boom"))),
 			"error: console.log: boom | written: "},
 	}
 	for _, c := range cases {
@@ -76,26 +78,27 @@ func TestConsole(t *testing.T) {
 		t.Errorf("three long arguments: %d bytes, ends %q", len(many), many[len(many)-40:])
 	}
 
-	// console là thư viện, không phải dữ liệu; Global có một cái viết ra stdout
-	global, found := javascript.Global("console")
-	json, _ := javascript.Global("JSON")
-	if !found || javascript.Members(global) == nil {
-		t.Fatal(`Global("console")`)
+	// console là thư viện, không phải dữ liệu. Bảng thuần của core/global không có console: nó là quyền của nút, vm cấp
+	// (17/12/2026)
+	global := console
+	json, _ := lookup("JSON")
+	if _, found := globals.Table()["console"]; found || !global.IsStruct() {
+		t.Fatal(`console is in globals.Table(), or Console is not a struct`)
 	}
-	if got := javascript.Invoke(nil, json, "stringify", []value.Value{global}); !got.IsInvalid() ||
+	if got := runtime.Invoke(newMachine(), json, "stringify", []value.Value{global}); !got.IsInvalid() ||
 		got.Error().Error() != "JSON.stringify: console is a library, not data" {
 		t.Errorf("JSON.stringify(console): %s", describe(got))
 	}
-	log, _ := javascript.Members(console).Get("log")
-	if n := log.Function().(*javascript.Native); n.Name() != "log" || n.Length() != 0 {
+	log := runtime.Member(console, "log")
+	if n := log.Function().(*runtime.Native); n.Name() != "log" || n.Length() != 0 {
 		t.Errorf("console.log: %q %d", n.Name(), n.Length())
 	}
 }
 
 // Một chữ hỏng ở giữa (byte không phải UTF-8) mã hoá thành U+FFFD, như Kitwork đọc nó; node không dựng được chữ ấy.
 func TestEncodeURIOfABrokenByte(t *testing.T) {
-	encode, _ := javascript.Global("encodeURIComponent")
-	got := encode.Function().(*javascript.Native).Call(nil, value.String("a\xffb"))
+	encode, _ := lookup("encodeURIComponent")
+	got := encode.Function().(*runtime.Native).Call(newMachine(), value.String("a\xffb"))
 	if got.String() != "a%EF%BF%BDb" {
 		t.Errorf("%s", describe(got))
 	}

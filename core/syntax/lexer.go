@@ -477,7 +477,7 @@ func writeUnit(b *strings.Builder, n int) {
 	b.WriteRune(rune(n))
 }
 
-// mergeSurrogates gộp mỗi nửa cao WTF-8 liền trước một nửa thấp thành ký tự của cặp, như core/javascript.
+// mergeSurrogates gộp mỗi nửa cao WTF-8 liền trước một nửa thấp thành ký tự của cặp, như core/runtime.
 func mergeSurrogates(s string) string {
 	if !strings.Contains(s, "\xed") {
 		return s

@@ -6,19 +6,23 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/huynhnhanquoc/engine/core/javascript"
 	"github.com/huynhnhanquoc/engine/core/syntax"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
 // Options là những gì một chương trình được thấy ngoài chính nó.
 type Options struct {
-	// Modules là các module import được: "application" → { website, application, database }. Module hay tên không
-	// có là lỗi biên dịch nêu những gì có.
-	Modules map[string]map[string]value.Value
-	// Globals là các tên toàn cục của nơi chạy, trước của JavaScript (core/javascript.Global): một console có đầu dòng
-	// của site, chẳng hạn. nil là chỉ các tên của JavaScript.
+	// Imports là những gì file import được, theo chữ viết sau from: một thư viện viết bằng struct ("website"), và sau
+	// này một file .work đã chạy ("./shop.work", người gọi nạp trước). Tên không có là lỗi biên dịch ở chỗ của import,
+	// nêu những gì có (imports.go). nil: file không import được gì.
+	Imports map[string]value.Value
+	// Globals là các tên toàn cục code thấy (Math, JSON, Number, console…, core/global): nút cấp chúng (vm). nil là
+	// không tên toàn cục nào.
 	Globals map[string]value.Value
+	// Member đọc tên name của một thư viện được import (import { name } from "…"): khoá hay chữ của nó. Nút đưa nó
+	// xuống (vm đưa runtime.Member), vì runtime nằm trên compiler (18/12/2026: luật ngôn ngữ gộp vào runtime). nil thì
+	// chỉ import * as x được.
+	Member func(library value.Value, name string) value.Value
 	// Module là file được một file khác import: các export const của nó là kết quả (một object), return ở cấp file là
 	// lỗi. Không phải module (application.work) thì export là lỗi: file ấy trả bản thiết kế, không export.
 	Module bool
@@ -47,27 +51,16 @@ func Compile(program *syntax.Program, options Options) (main *Function, err erro
 			functions:    map[syntax.Node]*function{},
 		},
 		globals: func(name string) (value.Value, bool) {
-			if v, found := options.Globals[name]; found {
-				return v, true
-			}
-			return javascript.Global(name)
+			v, found := options.Globals[name]
+			return v, found
 		},
 	}
 	top := &syntax.Block{Body: program.Body}
 	r.program = r.enterFunction(program)
 	imports := map[string]*binding{}
 	for _, imp := range program.Imports {
-		members, found := options.Modules[imp.From]
-		if !found {
-			names := make([]string, 0, len(options.Modules))
-			for name := range options.Modules {
-				names = append(names, `"`+name+`"`)
-			}
-			slices.Sort(names)
-			if strings.HasPrefix(imp.From, "kitwork/") {
-				r.fail(imp.Pos, "there is no module %q: libraries are imported by their name, without \"kitwork/\": %s", imp.From, strings.Join(names, ", "))
-			}
-			r.fail(imp.Pos, "there is no module %q: %s", imp.From, strings.Join(names, ", "))
+		if options.Imports == nil {
+			r.fail(imp.Pos, "there is no module %q: this file imports nothing", imp.From)
 		}
 		add := func(at syntax.Pos, local string, v value.Value) {
 			if previous, found := imports[local]; found {
@@ -75,20 +68,28 @@ func Compile(program *syntax.Program, options Options) (main *Function, err erro
 			}
 			imports[local] = &binding{name: local, kind: constantBinding, constant: true, declared: at, value: v}
 		}
-		if imp.Namespace != "" {
-			object := value.Object()
-			for _, key := range sortedKeys(members) {
-				object.Set(key, members[key])
+		if imp.Namespace == "" && len(imp.Names) == 0 { // import "m": module phải có, không gắn tên nào
+			if _, err := imported(options.Imports, options.Member, imp.From, ""); err != nil {
+				r.fail(imp.Pos, "import %q: %v", imp.From, err)
 			}
-			add(imp.Pos, imp.Namespace, object.Freeze())
 			continue
 		}
 		for _, name := range imp.Names {
-			v, found := members[name.Name]
-			if !found {
-				r.fail(name.Pos, "the module %q has no %s: %s", imp.From, name.Name, strings.Join(sortedKeys(members), ", "))
+			v, err := imported(options.Imports, options.Member, imp.From, name.Name)
+			if err != nil && name.Name == "default" {
+				r.fail(name.Pos, "import %s from %q: %v", name.Local, imp.From, err)
+			}
+			if err != nil {
+				r.fail(name.Pos, "import { %s } from %q: %v", name.Name, imp.From, err)
 			}
 			add(name.Pos, name.Local, v)
+		}
+		if imp.Namespace != "" {
+			v, err := imported(options.Imports, options.Member, imp.From, "")
+			if err != nil {
+				r.fail(imp.Pos, "import * as %s from %q: %v", imp.Namespace, imp.From, err)
+			}
+			add(imp.Pos, imp.Namespace, v)
 		}
 	}
 	for _, s := range program.Body {
@@ -129,15 +130,6 @@ func Compile(program *syntax.Program, options Options) (main *Function, err erro
 	})
 	main.File = program.File
 	return main, nil
-}
-
-func sortedKeys(m map[string]value.Value) []string {
-	keys := make([]string, 0, len(m))
-	for key := range m {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 // compiler sinh mã cho từng hàm, đọc kết quả của lượt phân giải.

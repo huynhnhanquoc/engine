@@ -4,13 +4,14 @@ import (
 	"testing"
 
 	"github.com/huynhnhanquoc/engine/core/compiler"
+	"github.com/huynhnhanquoc/engine/core/global"
 	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/syntax"
-	"github.com/huynhnhanquoc/engine/host"
 )
 
 // Đo VM: fib(20) là ~22 nghìn lời gọi hàm, phép so, phép cộng; cùng chương trình đo trên engine2 để đối chiếu (luật
-// "engine mới không chậm hơn"). Boot là biên dịch và chạy một application.work thật.
+// "engine mới không chậm hơn"). Boot (biên dịch và chạy một application.work thật) ở test/engine/boot_bench_test.go:
+// nó cần cả các module.
 
 const fibSource = `const fib = (n) => n < 2 ? n : fib(n - 1) + fib(n - 2); return fib(20);`
 
@@ -40,7 +41,7 @@ return JSON.stringify(rows).length + names.join(",").length;
 
 func BenchmarkMake(b *testing.B) { benchmark(b, makeSource, 11890) } // 11890: node cho cùng chương trình
 
-// textSource là các phép chuỗi ngắn đi bằng con trỏ (core/javascript/cursor.go): slice, startsWith, charCodeAt, length.
+// textSource là các phép chuỗi ngắn đi bằng con trỏ (TextMemo, core/runtime/property.go): slice, startsWith, charCodeAt, length.
 const textSource = `
 const words = [];
 for (let i = 0; i < 200; i++) { words.push("word-" + i); }
@@ -110,44 +111,14 @@ func benchmark(b *testing.B, source string, want float64) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	main, err := compiler.Compile(program, compiler.Options{})
+	main, err := compiler.Compile(program, compiler.Options{Globals: global.Table()})
 	if err != nil {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		if r := runtime.New(runtime.Options{}).Run(main); r.Number() != want {
+		if r := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Run(main); r.Number() != want {
 			b.Fatal(r, r.Error())
-		}
-	}
-}
-
-const bootSource = `import { website, application, database } from "application";
-
-const seen = {};
-const https = (context) => context.request.secure ? context.next() : context.redirect("https://" + context.request.hostname);
-
-const web = website()
-  .listen(443)
-  .port(80)
-  .certificates(".certificates")
-  .concurrency(16)
-  .guard(https)
-  .guard((context) => { seen[context.request.ip] = true; return context.next(); })
-  .routes((context) => ` + "`apps/${context.request.tenant.identity}/${context.request.hostname}`" + `)
-  .memory((context) => context.request.tenant.memory ?? "64mb")
-  .energy(10000000);
-
-const db = database(".database", { listen: "127.0.0.1:5445", password: "secret", timeout: "10s" });
-
-return application({ memory: "2gb", timezone: "Asia/Ho_Chi_Minh" }).run({ web, db });
-`
-
-func BenchmarkBoot(b *testing.B) {
-	b.ReportAllocs()
-	for b.Loop() {
-		if _, err := host.Boot("application.work", bootSource); err != nil {
-			b.Fatal(err)
 		}
 	}
 }

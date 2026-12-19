@@ -3,7 +3,8 @@ package javascript_test
 import (
 	"testing"
 
-	"github.com/huynhnhanquoc/engine/core/javascript"
+	globals "github.com/huynhnhanquoc/engine/core/global"
+	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
@@ -26,12 +27,12 @@ func TestHolesReadAsJavaScripts(t *testing.T) {
 
 func TestHolesRefuseWhatPassesOverThem(t *testing.T) {
 	global := func(name string) value.Value {
-		g, _ := javascript.Global(name)
+		g, _ := lookup(name)
 		return g
 	}
 	array, object, json := global("Array"), global("Object"), global("JSON")
 	holes := func(n int) value.Value {
-		return javascript.Invoke(nil, array, "call", []value.Value{value.Null(), value.Number(float64(n))})
+		return runtime.Invoke(newMachine(), array, "call", []value.Value{value.Null(), value.Number(float64(n))})
 	}
 	text := func(v value.Value) string {
 		if v.IsInvalid() {
@@ -39,7 +40,7 @@ func TestHolesRefuseWhatPassesOverThem(t *testing.T) {
 		}
 		return describe(v)
 	}
-	double, sum := value.Function(callbacks["double"]), value.Function(callbacks["sum"])
+	double, sum := callbacks["double"].native("double"), callbacks["sum"].native("sum")
 	const refusal = ": the array Array(n) made still has holes, which JavaScript passes over here and a Kitwork array does not have: " +
 		"fill it first, Array(n).fill(x), or write Array.from({ length: n }, (_, i) => …)"
 
@@ -49,38 +50,40 @@ func TestHolesRefuseWhatPassesOverThem(t *testing.T) {
 		"reduce": {sum}, "reduceRight": {sum}, "indexOf": {value.Undefined()}, "lastIndexOf": {value.Undefined()}, "flat": nil,
 		"hasOwnProperty": {value.String("0")},
 	} {
-		if got := text(javascript.Invoke(run{}, holes(2), name, arguments)); got != "error: a."+name+"(…)"+refusal {
+		if got := text(runtime.Invoke(newMachine(), holes(2), name, arguments)); got != "error: a."+name+"(…)"+refusal {
 			t.Errorf("%s: %s", name, got)
 		}
 	}
 
 	filled := holes(3)
-	javascript.Invoke(nil, filled, "fill", []value.Value{value.Number(1)})
+	runtime.Invoke(newMachine(), filled, "fill", []value.Value{value.Number(1)})
 	part := holes(3)
-	javascript.Invoke(nil, part, "fill", []value.Value{value.Number(1), value.Number(1)})
+	runtime.Invoke(newMachine(), part, "fill", []value.Value{value.Number(1), value.Number(1)})
 	written := holes(1)
 	written.SetIndex(0, value.Number(5)) // a[0] = 5: dấu còn, như engine2
 	nested := value.Array(value.Number(1), holes(2))
-	giveHoles := value.Function(&callback{fn: func(javascript.Run, []value.Value) value.Value { return holes(2) }})
-	dropped := javascript.Invoke(run{}, json, "parse", []value.Value{value.String("[1,2]"), value.Function(callbacks["dropNumbers"])})
-	kept := javascript.Invoke(run{}, json, "parse", []value.Value{value.String("[1,2]"), value.Function(callbacks["doubleNumbers"])})
+	giveHoles := runtime.NewNative("giveHoles", 0, func(*runtime.Machine, []value.Value) value.Value { return holes(2) })
+	// JSON nằm trên máy: reviver chạy trên máy thật
+	machine := runtime.New(runtime.Options{Prototypes: globals.Prototypes()})
+	dropped := runtime.Invoke(machine, json, "parse", []value.Value{value.String("[1,2]"), callbacks["dropNumbers"].native("dropNumbers")})
+	kept := runtime.Invoke(machine, json, "parse", []value.Value{value.String("[1,2]"), callbacks["doubleNumbers"].native("doubleNumbers")})
 
 	cases := []struct {
 		name, got, want string
 	}{
-		{"fill whole, then map", text(javascript.Invoke(run{}, filled, "map", []value.Value{double})), "[n:4000000000000000,n:4000000000000000,n:4000000000000000]"},
-		{"fill part, then map", text(javascript.Invoke(run{}, part, "map", []value.Value{double})), "error: a.map(…)" + refusal},
-		{"a[0] = 5 keeps the mark", text(javascript.Invoke(run{}, written, "map", []value.Value{double})), "error: a.map(…)" + refusal},
-		{"flat of a hole inside", text(javascript.Invoke(nil, nested, "flat", nil)), "error: a.flat(…)" + refusal},
-		{"flat 0 keeps it whole", text(javascript.Invoke(nil, nested, "flat", []value.Value{value.Number(0)})), "[n:3ff0000000000000,[undefined,undefined]]"},
-		{"flatMap giving holes", text(javascript.Invoke(run{}, value.Array(value.Number(1)), "flatMap", []value.Value{giveHoles})), "error: a.flatMap(…)" + refusal},
-		{"Object.keys", text(javascript.Invoke(nil, object, "keys", []value.Value{holes(2)})), "error: Object.keys(a), values, entries, assign" + refusal},
-		{"Object.entries", text(javascript.Invoke(nil, object, "entries", []value.Value{holes(2)})), "error: Object.keys(a), values, entries, assign" + refusal},
-		{"Object.assign from", text(javascript.Invoke(nil, object, "assign", []value.Value{value.Object(), holes(2)})),
+		{"fill whole, then map", text(runtime.Invoke(newMachine(), filled, "map", []value.Value{double})), "[n:4000000000000000,n:4000000000000000,n:4000000000000000]"},
+		{"fill part, then map", text(runtime.Invoke(newMachine(), part, "map", []value.Value{double})), "error: a.map(…)" + refusal},
+		{"a[0] = 5 keeps the mark", text(runtime.Invoke(newMachine(), written, "map", []value.Value{double})), "error: a.map(…)" + refusal},
+		{"flat of a hole inside", text(runtime.Invoke(newMachine(), nested, "flat", nil)), "error: a.flat(…)" + refusal},
+		{"flat 0 keeps it whole", text(runtime.Invoke(newMachine(), nested, "flat", []value.Value{value.Number(0)})), "[n:3ff0000000000000,[undefined,undefined]]"},
+		{"flatMap giving holes", text(runtime.Invoke(newMachine(), value.Array(value.Number(1)), "flatMap", []value.Value{giveHoles})), "error: a.flatMap(…)" + refusal},
+		{"Object.keys", text(runtime.Invoke(newMachine(), object, "keys", []value.Value{holes(2)})), "error: Object.keys(a), values, entries, assign" + refusal},
+		{"Object.entries", text(runtime.Invoke(newMachine(), object, "entries", []value.Value{holes(2)})), "error: Object.keys(a), values, entries, assign" + refusal},
+		{"Object.assign from", text(runtime.Invoke(newMachine(), object, "assign", []value.Value{value.Object(), holes(2)})),
 			"error: Object.keys(a), values, entries, assign" + refusal},
-		{"Object.hasOwn", text(javascript.Invoke(nil, object, "hasOwn", []value.Value{holes(2), value.String("0")})), "error: Object.hasOwn(a, i)" + refusal},
-		{"a reviver's undefined is a hole", text(javascript.Invoke(run{}, dropped, "map", []value.Value{double})), "error: a.map(…)" + refusal},
-		{"a reviver that keeps all", text(javascript.Invoke(run{}, kept, "map", []value.Value{double})), "[n:4010000000000000,n:4020000000000000]"},
+		{"Object.hasOwn", text(runtime.Invoke(newMachine(), object, "hasOwn", []value.Value{holes(2), value.String("0")})), "error: Object.hasOwn(a, i)" + refusal},
+		{"a reviver's undefined is a hole", text(runtime.Invoke(newMachine(), dropped, "map", []value.Value{double})), "error: a.map(…)" + refusal},
+		{"a reviver that keeps all", text(runtime.Invoke(newMachine(), kept, "map", []value.Value{double})), "[n:4010000000000000,n:4020000000000000]"},
 	}
 	for _, c := range cases {
 		if c.got != c.want {
@@ -90,22 +93,22 @@ func TestHolesRefuseWhatPassesOverThem(t *testing.T) {
 
 	// slice, concat, splice giữ lỗ như JavaScript; thứ đọc lỗ ra undefined dựng một mảng liền
 	for name, made := range map[string]value.Value{
-		"slice":  javascript.Invoke(nil, holes(3), "slice", []value.Value{value.Number(1)}),
-		"concat": javascript.Invoke(nil, value.Array(), "concat", []value.Value{holes(1)}),
-		"splice": javascript.Invoke(nil, holes(3), "splice", []value.Value{value.Number(0), value.Number(2)}),
+		"slice":  runtime.Invoke(newMachine(), holes(3), "slice", []value.Value{value.Number(1)}),
+		"concat": runtime.Invoke(newMachine(), value.Array(), "concat", []value.Value{holes(1)}),
+		"splice": runtime.Invoke(newMachine(), holes(3), "splice", []value.Value{value.Number(0), value.Number(2)}),
 	} {
 		if !made.HasHoles() {
 			t.Errorf("%s must keep the holes", name)
 		}
 	}
 	for name, made := range map[string]value.Value{
-		"toSpliced":  javascript.Invoke(nil, holes(3), "toSpliced", []value.Value{value.Number(0), value.Number(1)}),
-		"with":       javascript.Invoke(nil, holes(2), "with", []value.Value{value.Number(0), value.Number(1)}),
-		"toSorted":   javascript.Invoke(nil, holes(2), "toSorted", nil),
-		"toReversed": javascript.Invoke(nil, holes(2), "toReversed", nil),
-		"Array.from": javascript.Invoke(nil, array, "from", []value.Value{holes(2)}),
+		"toSpliced":  runtime.Invoke(newMachine(), holes(3), "toSpliced", []value.Value{value.Number(0), value.Number(1)}),
+		"with":       runtime.Invoke(newMachine(), holes(2), "with", []value.Value{value.Number(0), value.Number(1)}),
+		"toSorted":   runtime.Invoke(newMachine(), holes(2), "toSorted", nil),
+		"toReversed": runtime.Invoke(newMachine(), holes(2), "toReversed", nil),
+		"Array.from": runtime.Invoke(newMachine(), array, "from", []value.Value{holes(2)}),
 		"empty":      holes(0),
-		"of items":   javascript.Invoke(nil, array, "call", []value.Value{value.Null(), value.Number(1), value.Number(2)}),
+		"of items":   runtime.Invoke(newMachine(), array, "call", []value.Value{value.Null(), value.Number(1), value.Number(2)}),
 	} {
 		if made.IsInvalid() || made.HasHoles() {
 			t.Errorf("%s must be a whole array: %s", name, text(made))

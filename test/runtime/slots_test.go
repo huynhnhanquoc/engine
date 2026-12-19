@@ -3,6 +3,7 @@ package runtime_test
 import (
 	"testing"
 
+	"github.com/huynhnhanquoc/engine/core/global"
 	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
@@ -33,7 +34,7 @@ return three(1) + locals() + eight(1);`)
 	oneProcessor(t, func() {
 		reused := 0
 		for range 5 {
-			m := runtime.Take(runtime.Options{Energy: 1 << 30})
+			m := runtime.Take(runtime.Options{Prototypes: global.Prototypes(), Energy: 1 << 30})
 			if r := m.Run(deep); r.Number() != 300 {
 				t.Fatalf("the deep call: %v %v", r, r.Error())
 			}
@@ -42,7 +43,7 @@ return three(1) + locals() + eight(1);`)
 				t.Fatalf("the deep call: %v %v", r, r.Error())
 			}
 			m.Release()
-			n := runtime.Take(runtime.Options{Energy: 1 << 30})
+			n := runtime.Take(runtime.Options{Prototypes: global.Prototypes(), Energy: 1 << 30})
 			if n == m {
 				reused++
 			}

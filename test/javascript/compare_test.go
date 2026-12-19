@@ -9,11 +9,12 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/huynhnhanquoc/engine/core/javascript"
+	globals "github.com/huynhnhanquoc/engine/core/global"
+	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
-// So hai chuỗi bằng < (javascript.Relation, core/javascript/text.go compareTextWork): theo đơn vị UTF-16 như
+// So hai chuỗi bằng < (runtime.Relation, core/value/text.go CompareTextWork): theo đơn vị UTF-16 như
 // JavaScript, mà không dựng mảng đơn vị (10/12/2026). Đáp án là cách cũ: hai chuỗi thành mảng đơn vị rồi so.
 
 // comparePieces là mảnh để ghép chuỗi: chỗ hai chuỗi khác nhau rơi vào giữa những thứ khó nhất của thứ tự UTF-16.
@@ -25,7 +26,7 @@ var comparePieces = []string{
 	"\xff", "\x80", "\xe2\x82", "\xf0\x9f", // byte hỏng, chuỗi cụt: JavaScript thấy U+FFFD
 }
 
-// unitsOf là các đơn vị UTF-16 của s, theo luật của engine (core/javascript/text.go): một nửa cặp đứng một mình
+// unitsOf là các đơn vị UTF-16 của s, theo luật của engine (core/value/text.go): một nửa cặp đứng một mình
 // viết bằng ba byte ED A0..BF xx, một byte hỏng là U+FFFD.
 func unitsOf(s string) []uint16 {
 	out := []uint16{} // chuỗi rỗng là [] trong JSON cho node, không phải null
@@ -55,8 +56,8 @@ func randomText(r *rand.Rand) string {
 	return s
 }
 
-func relation(run javascript.Run, op, a, b string) value.Value {
-	return javascript.Relation(run, op, value.String(a), value.String(b))
+func relation(run *runtime.Machine, op, a, b string) value.Value {
+	return runtime.Relation(run, op, value.String(a), value.String(b))
 }
 
 func TestRelationMatchesUnits(t *testing.T) {
@@ -71,7 +72,7 @@ func TestRelationMatchesUnits(t *testing.T) {
 			op   string
 			want bool
 		}{{"<", want < 0}, {">", want > 0}, {"<=", want <= 0}, {">=", want >= 0}} {
-			if got := relation(run{}, c.op, a, b).Boolean(); got != c.want {
+			if got := relation(newMachine(), c.op, a, b).Boolean(); got != c.want {
 				t.Fatalf("%q %s %q = %v, want %v (units %v %v)", a, c.op, b, got, c.want, unitsOf(a), unitsOf(b))
 			}
 		}
@@ -116,9 +117,9 @@ func TestRelationMatchesNode(t *testing.T) {
 			a, b := fromUnits(x), fromUnits(y)
 			got := 0
 			switch {
-			case relation(run{}, "<", a, b).Boolean():
+			case relation(newMachine(), "<", a, b).Boolean():
 				got = -1
-			case relation(run{}, ">", a, b).Boolean():
+			case relation(newMachine(), ">", a, b).Boolean():
 				got = 1
 			}
 			if got != want[i] {
@@ -132,27 +133,16 @@ func TestRelationMatchesNode(t *testing.T) {
 func TestRelationAllocatesNothing(t *testing.T) {
 	a, b := value.String("khách-hàng-001"), value.String("khách-hàng-002")
 	long, longer := value.String(strings.Repeat("ệ", 1000)+"a"), value.String(strings.Repeat("ệ", 1000)+"b")
+	m := newMachine()
 	if n := testing.AllocsPerRun(1000, func() {
-		javascript.Relation(run{}, "<", a, b)
-		javascript.Relation(run{}, "<", long, longer)
+		runtime.Relation(m, "<", a, b)
+		runtime.Relation(m, "<", long, longer)
 	}); n != 0 {
 		t.Fatalf("%v allocations a comparison", n)
 	}
 }
 
-// spending là một Run đếm năng lượng code Go của engine tiêu (javascript.Meter), không có trần.
-type spending struct {
-	run
-	spent uint64
-}
-
-func (m *spending) Room(uint64) value.Value    { return value.Value{} }
-func (m *spending) Made(uint64) value.Value    { return value.Value{} }
-func (m *spending) Spend(n uint64) value.Value { m.spent += n; return value.Value{} }
-func (m *spending) Keep(javascript.Kept) int   { return 0 }
-func (m *spending) LetGo(int)                  {}
-
-// Năng lượng theo việc đọc (core/javascript/work.go): phần đầu chung tính trước theo chuỗi ngắn hơn, 64 byte một
+// Năng lượng theo việc đọc (bảng giá ở core/runtime/memory.go): phần đầu chung tính trước theo chuỗi ngắn hơn, 64 byte một
 // đơn vị như ===; từ chỗ khác, các byte đọc từng đơn vị tính sau, một byte một đơn vị. Chuỗi dưới 256 byte là giá
 // của lệnh.
 func TestRelationChargesWhatItReads(t *testing.T) {
@@ -167,12 +157,13 @@ func TestRelationChargesWhatItReads(t *testing.T) {
 		{"long prefix, one letter apart", viet + "a", viet + "b", 3001 / 64},
 		{"bad bytes all the way", strings.Repeat("\xff", 1000), strings.Repeat("\x80", 1000), 1000/64 + 2000},
 	} {
-		m := &spending{}
+		const energy = 1 << 40
+		m := runtime.New(runtime.Options{Prototypes: globals.Prototypes(), Energy: energy})
 		if r := relation(m, "<", c.a, c.b); r.IsInvalid() {
 			t.Fatalf("%s: %v", c.name, r.Error())
 		}
-		if m.spent != c.spent {
-			t.Errorf("%s: spent %d, want %d", c.name, m.spent, c.spent)
+		if spent := uint64(energy - m.Energy()); spent != c.spent {
+			t.Errorf("%s: spent %d, want %d", c.name, spent, c.spent)
 		}
 	}
 }

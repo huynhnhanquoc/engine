@@ -7,12 +7,13 @@ import (
 	"time"
 
 	"github.com/huynhnhanquoc/engine/core/compiler"
+	"github.com/huynhnhanquoc/engine/core/global"
 	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/syntax"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
-// Năng lượng cho việc của engine (core/javascript/work.go, 23/11/2026). Mỗi ca là một vòng lặp một phép nặng, chạy tới
+// Năng lượng cho việc của engine (bảng giá ở core/runtime/memory.go, 23/11/2026). Mỗi ca là một vòng lặp một phép nặng, chạy tới
 // khi hết workEnergy; thời gian của nó so với một vòng cộng tốn cùng năng lượng. Tỉ số gần 1 là phép ấy tốn năng lượng
 // đúng việc nó làm. Trên maxRatio là năng lượng không chặn được nó: một lượt chạy làm việc lâu hơn năng lượng của nó
 // hứa (trước lát này: hàng trăm lần). Dưới minRatio là nó tốn năng lượng quá việc nó làm: một chương trình bình thường
@@ -67,12 +68,12 @@ func spendAll(t *testing.T, body string) (time.Duration, value.Value) {
 	if err != nil {
 		t.Fatal(body, err)
 	}
-	main, err := compiler.Compile(program, compiler.Options{})
+	main, err := compiler.Compile(program, compiler.Options{Globals: global.Table()})
 	if err != nil {
 		t.Fatal(body, err)
 	}
 	inputs := workInputs()
-	m := runtime.New(runtime.Options{Energy: workEnergy})
+	m := runtime.New(runtime.Options{Prototypes: global.Prototypes(), Energy: workEnergy})
 	f := m.Run(main)
 	start := time.Now()
 	r := m.Call(f, inputs...)
@@ -130,11 +131,11 @@ func spent(t *testing.T, body string) int64 {
 	if err != nil {
 		t.Fatal(body, err)
 	}
-	main, err := compiler.Compile(program, compiler.Options{})
+	main, err := compiler.Compile(program, compiler.Options{Globals: global.Table()})
 	if err != nil {
 		t.Fatal(body, err)
 	}
-	m := runtime.New(runtime.Options{Energy: 1 << 40, Memory: 1 << 30})
+	m := runtime.New(runtime.Options{Prototypes: global.Prototypes(), Energy: 1 << 40, Memory: 1 << 30})
 	f := m.Run(main)
 	before := m.Energy()
 	if r := m.Call(f, workInputs()...); r.IsInvalid() {
@@ -153,6 +154,7 @@ func TestEnergyChargedForWork(t *testing.T) {
 		`n.indexOf(-1)`, `n.reverse()`, `n.fill(0)`, `n.join(",")`, `n.toSorted()`, `n.slice(0, 1000).map((x) => x)`,
 		`[n, n].flat()`, `n.slice()`, `n.concat(n)`, `JSON.stringify(n)`, `JSON.parse(text)`, `JSON.parse(rows)`,
 		`Object.keys(o)`, `Object.assign({}, o)`, `({ ...o })`, `Array.from({ length: 100000 })`,
+		`[...v].length`, // máy đi qua các ký tự của một chuỗi (characters, 18/12/2026)
 	} {
 		if used := spent(t, body); used < 1000 {
 			t.Errorf("%s: %d units, want at least 1000", body, used)
@@ -167,6 +169,23 @@ func TestEnergyChargedForWork(t *testing.T) {
 	for _, body := range []string{"({ ...o })", "Object.assign({}, o)"} {
 		if copied, written := spent(t, body), spent(t, "({ x: 1, ...o })"); copied >= written/2 || copied < 2000 {
 			t.Errorf("%s %d units, writing each key %d", body, copied, written)
+		}
+	}
+	// reviver, replacer của JSON là lời gọi lại của engine (m.Callback, 17/12/2026): mỗi lời gọi tốn thêm
+	// runtime.CallbackUnits ngoài các lệnh của hàm, như map gọi hàm của chương trình. 1000 phần tử và gốc: 1001 lời gọi.
+	for _, c := range []struct{ plain, called string }{
+		{"JSON.parse(JSON.stringify(n.slice(0, 1000)))", "JSON.parse(JSON.stringify(n.slice(0, 1000)), (k, v) => v)"},
+		{"JSON.stringify(n.slice(0, 1000))", "JSON.stringify(n.slice(0, 1000), (k, v) => v)"},
+	} {
+		if plain, called := spent(t, c.plain), spent(t, c.called); called-plain < 1001*runtime.CallbackUnits {
+			t.Errorf("%s: %d units, %d without the function: 1001 calls back cost less than %d each", c.called, called, plain, runtime.CallbackUnits)
+		}
+	}
+	// valueOf, toString của chương trình mà một phép đổi gọi (ToPrimitive: o * 2, `${o}`) là lời gọi lại của máy: tốn
+	// thêm runtime.CallbackUnits ngoài các lệnh của hàm (18/12/2026)
+	for _, body := range []string{"({ valueOf: () => 1 }) * 2", "`${({ toString: () => \"a\" })}`"} {
+		if used, plain := spent(t, body), spent(t, "1 * 2"); used-plain < runtime.CallbackUnits {
+			t.Errorf("%s: %d units, %d for 1 * 2: the conversion called back for less than %d", body, used, plain, runtime.CallbackUnits)
 		}
 	}
 	// Math.max, o.f(): chương trình gọi, như một lệnh CALL, không phải lời gọi lại của engine (callbackUnits)

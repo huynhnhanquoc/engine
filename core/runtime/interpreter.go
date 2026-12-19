@@ -2,9 +2,9 @@ package runtime
 
 import (
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/huynhnhanquoc/engine/core/compiler"
-	"github.com/huynhnhanquoc/engine/core/javascript"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
@@ -15,8 +15,8 @@ import (
 // base-1. Mỗi lệnh tốn một đơn vị năng lượng. Một lỗi dừng khung và đi ra, mang chỗ của lệnh sinh ra nó
 // (chỗ trong cùng thắng: lỗi từ một hàm được gọi giữ chỗ trong hàm ấy).
 func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) value.Value {
-	if m.depth >= MaxDepth {
-		return value.Fail(value.RangeCode, "maximum call stack size exceeded")
+	if m.depth >= maxDepth {
+		return value.RangeError("maximum call stack size exceeded")
 	}
 	m.depth++
 	defer func() { m.depth-- }()
@@ -59,12 +59,17 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 	push := func(v value.Value) { m.stack = append(m.stack, v) }
 
 	for {
-		if m.energy <= 0 {
-			pc++
-			if m.stopped.IsInvalid() {
-				return fail(m.stopped)
+		if m.energy <= m.watch { // watch là 0 khi không có context để xem: chỉ hết năng lượng, như trước
+			if m.energy > 0 {
+				m.look()
 			}
-			return fail(energyFailure())
+			if m.energy <= 0 {
+				pc++
+				if m.stopped.IsInvalid() {
+					return fail(m.stopped)
+				}
+				return fail(energyFailure())
+			}
 		}
 		m.energy--
 		in := code[pc]
@@ -106,7 +111,7 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 				m.stack[cellsAt+int(in.A)] = value.Function(c)
 			default:
 				if closure.shared {
-					return fail(value.Fail(value.TypeCode, "cannot assign to a variable this function holds: every run shares it "+
+					return fail(value.TypeError("cannot assign to a variable this function holds: every run shares it " +
 						"(made as the site booted) and only reads it; keep what a run writes in the run"))
 				}
 				closure.cells[in.A].value = pop()
@@ -138,7 +143,7 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			}
 			target := pop()
 			before := target.Count()
-			if r := javascript.Set(target, key, item); r.IsInvalid() {
+			if r := set(target, key, item); r.IsInvalid() {
 				return fail(r)
 			}
 			if target.Count() > before { // một khoá hay một phần tử mới
@@ -172,11 +177,11 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 				if !m.charge(uint64(n)) {
 					return fail(m.stopped)
 				}
-				if failure := m.Spend(javascript.ConcatWork(n)); failure.IsInvalid() {
+				if failure := m.Spend(concatWork(n)); failure.IsInvalid() {
 					return fail(failure)
 				}
 			}
-			r := javascript.Add(m, a, b)
+			r := add(m, a, b)
 			if r.IsInvalid() {
 				return fail(r)
 			}
@@ -197,15 +202,18 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 				case compiler.DIV:
 					push(value.Number(a.Number() / b.Number()))
 					continue
+				case compiler.MOD:
+					push(value.Number(remainder(a.Number(), b.Number())))
+					continue
 				}
 			}
-			r := javascript.Arithmetic(m, arithmetic[in.Op], a, b)
+			r := arithmetic(m, arithmeticSigns[in.Op], a, b)
 			if r.IsInvalid() {
 				return fail(r)
 			}
 			push(r)
 		case compiler.NOT:
-			push(value.Boolean(!javascript.ToBoolean(pop())))
+			push(value.Boolean(!ToBoolean(pop())))
 		case compiler.UNARY:
 			a := pop()
 			var r value.Value
@@ -215,9 +223,9 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 					push(value.Number(-a.Number()))
 					continue
 				}
-				r = javascript.Negate(m, a)
+				r = negate(m, a)
 			case compiler.Plus:
-				r = javascript.ToNumber(m, a)
+				r = ToNumber(m, a)
 			default:
 				r = value.String(a.Typeof())
 			}
@@ -228,8 +236,8 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 		case compiler.COMPARE:
 			b, a := pop(), pop()
 			if in.A == compiler.Same || in.A == compiler.Different {
-				// hai chuỗi dài cùng độ dài so từng byte: tốn năng lượng (core/javascript/work.go)
-				if work := javascript.EqualWork(a, b); work > 0 {
+				// hai chuỗi dài cùng độ dài so từng byte: tốn năng lượng (bảng giá ở memory.go)
+				if work := equalWork(a, b); work > 0 {
 					if failure := m.Spend(work); failure.IsInvalid() {
 						return fail(failure)
 					}
@@ -237,10 +245,10 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			}
 			switch in.A {
 			case compiler.Same:
-				push(value.Boolean(javascript.StrictEquals(a, b)))
+				push(value.Boolean(StrictEquals(a, b)))
 				continue
 			case compiler.Different:
-				push(value.Boolean(!javascript.StrictEquals(a, b)))
+				push(value.Boolean(!StrictEquals(a, b)))
 				continue
 			}
 			if a.IsNumber() && b.IsNumber() {
@@ -257,7 +265,7 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 				}
 				continue
 			}
-			r := javascript.Relation(m, relation[in.A], a, b)
+			r := Relation(m, relationSigns[in.A], a, b)
 			if r.IsInvalid() {
 				return fail(r)
 			}
@@ -269,11 +277,11 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 		case compiler.TRUE:
 			switch in.B {
 			case compiler.Pop:
-				if javascript.ToBoolean(pop()) {
+				if ToBoolean(pop()) {
 					pc = int(in.A)
 				}
 			case compiler.Keep:
-				if javascript.ToBoolean(m.stack[len(m.stack)-1]) {
+				if ToBoolean(m.stack[len(m.stack)-1]) {
 					pc = int(in.A)
 				} else {
 					m.stack = m.stack[:len(m.stack)-1]
@@ -295,7 +303,7 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 				m.stack[slot] = list
 			}
 			if !list.IsArray() {
-				return fail(value.Fail(value.TypeCode, "%s is not iterable: for…of takes an array or a string", kindName(list)))
+				return fail(value.TypeError("%s is not iterable: for…of takes an array or a string", kindPhrase(list)))
 			}
 			i := int(m.stack[slot+1].Number())
 			if i >= list.Length() {
@@ -306,10 +314,10 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			push(list.Index(i))
 		case compiler.FALSE:
 			if in.B == compiler.Pop {
-				if !javascript.ToBoolean(pop()) {
+				if !ToBoolean(pop()) {
 					pc = int(in.A)
 				}
-			} else if !javascript.ToBoolean(m.stack[len(m.stack)-1]) { // Keep
+			} else if !ToBoolean(m.stack[len(m.stack)-1]) { // Keep
 				pc = int(in.A)
 			} else {
 				m.stack = m.stack[:len(m.stack)-1]
@@ -396,7 +404,7 @@ func (m *Machine) join(segments []value.Value) value.Value {
 			segments[i] = segment
 		}
 		if !segment.IsArray() {
-			return value.Fail(value.TypeCode, "%s is not iterable: ... spreads an array or a string", kindName(segment))
+			return value.TypeError("%s is not iterable: ... spreads an array or a string", kindPhrase(segment))
 		}
 		total += segment.Length()
 	}
@@ -410,10 +418,19 @@ func (m *Machine) join(segments []value.Value) value.Value {
 	return value.ArrayOf(items)
 }
 
-// characters là các ký tự của một chuỗi, theo code point như JavaScript lặp nó: Array.from(s).
+// characters là các ký tự của một chuỗi, theo code point như JavaScript lặp nó: như Array.from(s), cùng giá (hỏi chỗ
+// trước, FromItemUnits mỗi ký tự, value.Count đếm). Không đi qua tên toàn cục Array: đi qua một chuỗi là của máy.
 func (m *Machine) characters(s value.Value) value.Value {
-	array, _ := javascript.Global("Array")
-	return javascript.Invoke(m, array, "from", []value.Value{s})
+	text := s.String()
+	if failure := m.Room(uint64(utf8.RuneCountInString(text)) * value.ItemBytes); failure.IsInvalid() {
+		return failure
+	}
+	points := CodePoints(text)
+	if failure := m.Spend(uint64(len(points)) * FromItemUnits); failure.IsInvalid() {
+		return failure
+	}
+	arguments := [1]value.Value{s}
+	return value.Count(m, value.ArrayOf(points), arguments[:])
 }
 
 // template nối các phần của một template thành chữ: ToString mỗi phần (tại chỗ: các phần nằm trên ngăn xếp), đếm
@@ -422,7 +439,7 @@ func (m *Machine) template(parts []value.Value) value.Value {
 	length := 0
 	for i, part := range parts {
 		if !part.IsString() {
-			if part = javascript.ToString(m, part); part.IsInvalid() {
+			if part = ToString(m, part); part.IsInvalid() {
 				return part
 			}
 			parts[i] = part
@@ -432,22 +449,22 @@ func (m *Machine) template(parts []value.Value) value.Value {
 	if !m.charge(uint64(length)) {
 		return m.stopped
 	}
-	if failure := m.Spend(javascript.ConcatWork(length)); failure.IsInvalid() {
+	if failure := m.Spend(concatWork(length)); failure.IsInvalid() {
 		return failure
 	}
 	text := value.String("")
 	for _, part := range parts {
-		if text = javascript.Add(m, text, part); text.IsInvalid() {
+		if text = add(m, text, part); text.IsInvalid() {
 			return text
 		}
 	}
 	return text
 }
 
-var arithmetic = map[compiler.Opcode]string{
+var arithmeticSigns = map[compiler.Opcode]string{
 	compiler.SUB: "-", compiler.MUL: "*", compiler.DIV: "/", compiler.MOD: "%", compiler.POW: "**",
 }
 
-var relation = map[int32]string{
+var relationSigns = map[int32]string{
 	compiler.Less: "<", compiler.Greater: ">", compiler.LessEqual: "<=", compiler.GreaterEqual: ">=",
 }

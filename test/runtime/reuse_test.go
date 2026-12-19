@@ -6,7 +6,7 @@ import (
 	"testing"
 	"weak"
 
-	"github.com/huynhnhanquoc/engine/core/javascript"
+	"github.com/huynhnhanquoc/engine/core/global"
 	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
@@ -39,12 +39,12 @@ return n;`)
 	oneProcessor(t, func() {
 		reused := 0
 		for range 10 {
-			m := runtime.Take(runtime.Options{Energy: 1000})
+			m := runtime.Take(runtime.Options{Prototypes: global.Prototypes(), Energy: 1000})
 			if r := m.Run(endless); r.Code() != value.EnergyCode {
 				t.Fatalf("the endless loop: %v", r.Error())
 			}
 			m.Release()
-			n := runtime.Take(runtime.Options{Memory: 64 << 10, Energy: 1 << 40})
+			n := runtime.Take(runtime.Options{Prototypes: global.Prototypes(), Memory: 64 << 10, Energy: 1 << 40})
 			if n == m {
 				reused++
 			}
@@ -52,7 +52,7 @@ return n;`)
 				t.Fatalf("the greedy loop: %v", r.Error())
 			}
 			n.Release()
-			o := runtime.Take(runtime.Options{Memory: 64 << 10, Energy: 5000})
+			o := runtime.Take(runtime.Options{Prototypes: global.Prototypes(), Memory: 64 << 10, Energy: 5000})
 			if o.Energy() != 5000 {
 				t.Errorf("a taken machine has %d energy, taken with 5000", o.Energy())
 			}
@@ -73,7 +73,7 @@ type big struct{ data [1 << 20]byte }
 //go:noinline
 func runWith(t *testing.T, f value.Value) weak.Pointer[big] {
 	p := &big{}
-	m := runtime.Take(runtime.Options{})
+	m := runtime.Take(runtime.Options{Prototypes: global.Prototypes()})
 	if r := m.Call(f, value.Struct(p)); r.Number() != 1 {
 		t.Fatal(r, r.Error())
 	}
@@ -82,14 +82,14 @@ func runWith(t *testing.T, f value.Value) weak.Pointer[big] {
 }
 
 func TestAReleasedMachineHoldsNothingOfItsRun(t *testing.T) {
-	f := runtime.New(runtime.Options{}).Run(compileSource(t, `return (x) => 1;`))
+	f := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Run(compileSource(t, `return (x) => 1;`))
 	oneProcessor(t, func() {
 		held := runWith(t, f)
 		goruntime.GC() // kho chuyển máy sang victim: máy còn sống, ngăn xếp của nó cũng vậy
 		if held.Value() != nil {
 			t.Error("the machine back in the pool still holds the argument of its last run")
 		}
-		m := runtime.Take(runtime.Options{}) // cho máy ấy một việc nữa: nó không bị GC lấy đi trước khi kiểm
+		m := runtime.Take(runtime.Options{Prototypes: global.Prototypes()}) // cho máy ấy một việc nữa: nó không bị GC lấy đi trước khi kiểm
 		m.Release()
 	})
 }
@@ -97,8 +97,8 @@ func TestAReleasedMachineHoldsNothingOfItsRun(t *testing.T) {
 // m.Call(f, x) từ Go: đối số không cấp phát (một closure chép nó lên ngăn xếp khi vào khung; một hàm có sẵn nhận bản
 // chép trên ngăn xếp). Trước 25/11: một mảng mỗi lời gọi, chín lần mỗi request qua chuỗi của host.
 func TestACallFromGoAllocatesNoArguments(t *testing.T) {
-	f := runtime.New(runtime.Options{}).Run(compileSource(t, `return (x) => x;`))
-	m := runtime.New(runtime.Options{Energy: 1 << 40})
+	f := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Run(compileSource(t, `return (x) => x;`))
+	m := runtime.New(runtime.Options{Prototypes: global.Prototypes(), Energy: 1 << 40})
 	allocs := testing.AllocsPerRun(100, func() {
 		if r := m.Call(f, value.Number(7)); r.Number() != 7 {
 			t.Fatal(r, r.Error())
@@ -112,10 +112,10 @@ func TestACallFromGoAllocatesNoArguments(t *testing.T) {
 // Một hàm có sẵn gọi từ Go nhận các đối số của nó trên ngăn xếp: một lời gọi lồng vào chương trình (đệ quy sâu, ngăn
 // xếp lớn quá chỗ đầu và được cấp lại) không đổi chúng, và ngăn xếp về như cũ sau lời gọi.
 func TestANativeCalledFromGoKeepsItsArguments(t *testing.T) {
-	m := runtime.New(runtime.Options{Energy: 1 << 40})
+	m := runtime.New(runtime.Options{Prototypes: global.Prototypes(), Energy: 1 << 40})
 	deep := m.Run(compileSource(t, `const down = (n) => n === 0 ? 0 : 1 + down(n - 1);
 return down;`))
-	probe := javascript.NewNative("probe", 2, func(run javascript.Run, arguments []value.Value) value.Value {
+	probe := runtime.NewNative("probe", 2, func(run *runtime.Machine, arguments []value.Value) value.Value {
 		first, second := arguments[0].Number(), arguments[1].Number()
 		depth := run.Call(deep, value.Number(400))
 		if depth.IsInvalid() {
@@ -142,12 +142,12 @@ return down(900, 0, 0, 0);`)
 	oneProcessor(t, func() {
 		kept := 0
 		for range 10 {
-			m := runtime.Take(runtime.Options{Energy: 1 << 30})
+			m := runtime.Take(runtime.Options{Prototypes: global.Prototypes(), Energy: 1 << 30})
 			if r := m.Run(deep); r.Number() != 900 {
 				t.Fatalf("the deep call: %v %v", r, r.Error())
 			}
 			m.Release()
-			n := runtime.Take(runtime.Options{})
+			n := runtime.Take(runtime.Options{Prototypes: global.Prototypes()})
 			if n == m {
 				t.Fatal("the pool gave back a machine whose run went 900 calls deep: its stack stays as large as that run made it")
 			}
@@ -155,7 +155,7 @@ return down(900, 0, 0, 0);`)
 				t.Fatalf("the shallow run: %v %v", r, r.Error())
 			}
 			n.Release()
-			if o := runtime.Take(runtime.Options{}); o == n {
+			if o := runtime.Take(runtime.Options{Prototypes: global.Prototypes()}); o == n {
 				kept++
 			} // o không trả về kho: vòng sau bắt đầu với kho rỗng
 		}

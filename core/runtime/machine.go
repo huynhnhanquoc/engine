@@ -435,7 +435,7 @@ func (c *Closure) Captured(name string) (value.Value, bool) {
 	return value.Value{}, false
 }
 
-// Lỗi của các luật JavaScript, mỗi loại một mã của value (core/value/failure.go): TypeError là TYPE, RangeError là
+// Lỗi của các luật JavaScript, mỗi loại một mã của value (core/value/error.go): TypeError là TYPE, RangeError là
 // RANGE, SyntaxError của JSON.parse và URIError là INVALID_INPUT. Bộ đối chiếu với node (test/javascript) so mã ấy với
 // loại lỗi node ném. Lỗi dựng bằng value.TypeError, value.RangeError; code trả error của Go thì dùng value.Errorf cùng
 // mã.

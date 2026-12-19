@@ -6,10 +6,17 @@ import (
 	"strings"
 )
 
-// Lỗi có cấu trúc (owner 23/11): ngoài lời báo, một Value loại invalid mang được một mã cho chương trình so
-// (error.code: "TIMEOUT", "REFUSED"…) và một chỗ (error.at: đường dẫn trường của bản thiết kế,
-// "application.database.timeout"). Không có type lỗi xuất ra: lỗi vẫn là một Value, đọc bằng Code, Message, At;
-// Error() trả một error của Go như trước, nên errors.Is, errors.As vẫn thấy lỗi gốc. Invalid và Error không có mã.
+// Lỗi: mọi thứ về lỗi của value ở file này. Một lỗi là một Value loại invalid, cất một error của Go (lời báo tiếng
+// Anh), nên errors.Is, errors.As vẫn thấy lỗi gốc. Bốn cách tạo, theo hai câu hỏi: trả Value hay error của Go, có mã
+// hay không:
+//
+//	                 không mã                  có mã
+//	Value            Invalid(…), Error(err)    Fail(code, …), TypeError(…), RangeError(…)
+//	error của Go     fmt.Errorf(…)             Errorf(code, …)
+//
+// Lỗi có cấu trúc (owner 23/11): ngoài lời báo, một lỗi mang được một mã cho chương trình so (error.code: "TIMEOUT",
+// "REFUSED"…) và một chỗ (error.at: đường dẫn trường của bản thiết kế, "application.database.timeout"). Không có type
+// lỗi xuất ra: đọc bằng Code, Message, At; Within gắn chỗ; v.Error() trả error của Go.
 
 // Tập mã đóng (owner 23/11: chỉ các mã engine3 đang sinh, thêm một mã khi một việc thật cần, như TIMEOUT khi http tới;
 // tên theo engine đầu tiên). test/value/codes_test.go giữ mọi Fail và Errorf của engine3 trong tập này.
@@ -38,6 +45,22 @@ const (
 	// thêm), lỗi của SQLite. Tên của engine2 (24/11 thêm khi database của engine3 tới).
 	DatabaseCode = "DATABASE"
 )
+
+// Invalid là một lỗi, lời báo tiếng Anh dựng bằng fmt.Errorf. Chuỗi định dạng luôn là hằng: %q cho chữ người viết,
+// %s cho Typeof, %d cho số nguyên, %w để bọc một lỗi của Go (value.Invalid("listen: %w", err)).
+func Invalid(format string, arguments ...any) Value {
+	return Error(fmt.Errorf(format, arguments...))
+}
+
+// Error là lỗi err của Go mang nguyên trong một Value, không viết lại lời báo: lỗi của os, net… đi thẳng ra chương
+// trình. Cần thêm ngữ cảnh thì dùng Invalid với %w. nil là không có lỗi: Error(nil) là undefined, nên
+// return value.Error(err) viết được ngay sau một lời gọi Go mà không cần if err != nil.
+func Error(err error) Value {
+	if err == nil {
+		return Value{}
+	}
+	return Value{kind: invalid, data: err}
+}
 
 // fault là lỗi Fail tạo và Within gắn chỗ. Lời báo của nó trong Go có chỗ đứng trước ("at: message"); Message thì không.
 type fault struct {
@@ -71,6 +94,16 @@ func Errorf(code, format string, arguments ...any) error {
 // value dùng chung; 18/12/2026).
 func TypeError(format string, arguments ...any) Value  { return Fail(TypeCode, format, arguments...) }
 func RangeError(format string, arguments ...any) Value { return Fail(RangeCode, format, arguments...) }
+
+// Error là lỗi v mang, đúng error mà Invalid hay Error đã cất (errors.Is, errors.As vẫn thấy lỗi gốc); nil khi v
+// không phải lỗi. Trả error chứ không phải string: một phương thức Error() string sẽ biến mọi Value thành một error
+// của Go, và fmt sẽ in mọi Value bằng nó.
+func (v Value) Error() error {
+	if v.kind != invalid {
+		return nil
+	}
+	return v.data.(error)
+}
 
 // Within gắn chỗ của lỗi v, đặt trước chỗ nó đã có: lỗi ở "timeout" Within("application.database") là ở
 // "application.database.timeout", lỗi ở "listen[1]" Within("application.website") là ở

@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-// Tập mã đóng (core/value/failure.go): mọi value.Fail và value.Errorf trong code của engine3 (không kể test) mang một
-// trong các hằng của tập, viết bằng tên, không bằng chuỗi. Thêm một mã là thêm một hằng ở failure.go, cùng lý do.
+// Tập mã đóng (core/value/error.go): mọi value.Fail và value.Errorf trong code của engine3 (không kể test) mang một
+// trong các hằng của tập, viết bằng tên, không bằng chuỗi. Thêm một mã là thêm một hằng ở error.go, cùng lý do.
 func TestEveryCodeIsInTheSet(t *testing.T) {
 	problems, seen, err := outsideTheSet(filepath.Join("..", ".."))
 	if err != nil {

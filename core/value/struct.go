@@ -109,7 +109,7 @@ type Metered interface {
 
 // StructFor là Struct cho một struct có chữ nhận máy M ở tham số đầu (17/12/2026: thư viện nằm trên máy, như
 // Starlark). value không biết kiểu của máy (runtime import value, không ngược lại), nên máy nói nó qua M:
-// runtime.Struct(&Math{}) là StructFor[*runtime.Metered]. Máy đưa chính nó (một Run) vào chữ; lớp bọc ép Run về M, một
+// runtime.Struct(&Math{}) là StructFor[*runtime.Machine]. Máy đưa chính nó (một Run) vào chữ; lớp bọc ép Run về M, một
 // phép so kiểu.
 //
 // Chữ khai đúng các đối số của nó như hàm JavaScript khai (17/12/2026): sau máy là từ 0 tới 4 tham số Value, hay một
@@ -117,10 +117,10 @@ type Metered interface {
 // JavaScript; f.length là số tham số Value khai (Words.Length):
 //
 //	func (*Math) Random(m *runtime.Machine) value.Value                                   // Math.random()
-//	func (*Math) Abs(m *runtime.Metered, x value.Value) value.Value                       // Math.abs(x)
-//	func (*Math) Pow(m *runtime.Metered, x, y value.Value) value.Value                    // Math.pow(x, y)
-//	func (*JSON) Stringify(m *runtime.Metered, item, replacer, space value.Value) value.Value
-//	func (*Math) Max(m *runtime.Metered, arguments ...value.Value) value.Value
+//	func (*Math) Abs(m *runtime.Machine, x value.Value) value.Value                       // Math.abs(x)
+//	func (*Math) Pow(m *runtime.Machine, x, y value.Value) value.Value                    // Math.pow(x, y)
+//	func (*JSON) Stringify(m *runtime.Machine, item, replacer, space value.Value) value.Value
+//	func (*Math) Max(m *runtime.Machine, arguments ...value.Value) value.Value
 //
 // Một chữ thư viện luôn chạy trên một máy: gọi nó không có máy (Run nil, hay không phải M) là lỗi nói rõ, nên chữ không
 // bao giờ phải hỏi máy có không.
@@ -312,7 +312,7 @@ func buildWords(pointer reflect.Type, direct func(reflect.Method) Word, directKe
 				call = direct(method)
 			}
 			if call == nil {
-				call = reflected(structName, "call", method)
+				call = needsMachine(structName, "call")
 			}
 			callLength = wordLength(method.Type)
 			continue
@@ -332,7 +332,11 @@ func buildWords(pointer reflect.Type, direct func(reflect.Method) Word, directKe
 			if direct != nil {
 				word = direct(method)
 			}
-			if word == nil {
+			switch {
+			case word != nil:
+			case takesMetered(method.Type):
+				word = needsMachine(structName, name)
+			default:
 				word = reflected(structName, name, method)
 			}
 			if sealed {
@@ -522,6 +526,15 @@ func reflectedKey(method reflect.Method) Key {
 	}
 }
 
+// needsMachine là chữ nhận máy (StructFor) trong một bảng không phải StructFor dựng: bảng của một loại dựng một lần, và
+// loại ấy lần đầu được gói bằng Struct, hay đọc qua WordsOf. Đường reflect sẽ coi máy là một đối số của chương trình
+// ("takes 2 arguments, got 1"): lời báo nói thẳng chỗ sai thay vào đó.
+func needsMachine(structName, wordName string) Word {
+	return func(any, Run, []Value) Value {
+		return Invalid("%s.%s takes the machine: wrap %s with runtime.Struct (value.StructFor) the first time, not value.Struct", structName, wordName, structName)
+	}
+}
+
 // reflected là chữ gọi qua reflect. Chữ chỉ nhận Value (và chữ có tham số) không đòi đủ đối số, như hàm JavaScript:
 // thiếu là undefined; chữ có tham số kiểu Go, hay không có tham số nào, đòi đúng số.
 func reflected(structName, wordName string, method reflect.Method) Word {
@@ -581,7 +594,7 @@ func reflected(structName, wordName string, method reflect.Method) Word {
 	}
 }
 
-// reflectedArgument là x đã đọc (readString, readInt… của read.go, luật của Scan) gói cho reflect (19/12/2026: đường
+// reflectedArgument là x đã đọc (readString, readInt… của helper.go, luật của Scan) gói cho reflect (19/12/2026: đường
 // reflect từng có bản chép riêng của luật ấy).
 func reflectedArgument[T any](x T, err error) (reflect.Value, error) {
 	if err != nil {

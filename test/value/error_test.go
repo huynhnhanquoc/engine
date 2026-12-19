@@ -9,7 +9,7 @@ import (
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
-// Lỗi có cấu trúc (core/value/failure.go): mã, lời báo, chỗ; Within gắn chỗ từ trong ra ngoài; Error() vẫn là error
+// Lỗi có cấu trúc (core/value/error.go): mã, lời báo, chỗ; Within gắn chỗ từ trong ra ngoài; Error() vẫn là error
 // của Go, errors.Is thấy lỗi gốc.
 
 func TestFail(t *testing.T) {

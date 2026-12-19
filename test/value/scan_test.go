@@ -7,7 +7,7 @@ import (
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
-// Scan vào *int và *int64 (core/value/read.go, 26/11/2026): một số nguyên ngoài khoảng nói khoảng nó phải nằm
+// Scan vào *int và *int64 (core/value/helper.go, 26/11/2026): một số nguyên ngoài khoảng nói khoảng nó phải nằm
 // trong, viết đủ chữ số; trước đó 3000000000 vào *int báo "3e+09 is not an integer", sai về một số nguyên. *int64 nhận
 // tới Number.MAX_SAFE_INTEGER, 2^53 − 1: từ 2^53 hai số nguyên liền nhau là cùng một float64.
 func TestScanIntegersOutOfRange(t *testing.T) {

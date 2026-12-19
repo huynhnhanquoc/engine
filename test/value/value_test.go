@@ -328,3 +328,15 @@ func object(pairs ...any) value.Value {
 	}
 	return o
 }
+
+// ItemsBetween kẹp cả hai đầu vào trong mảng: một đầu âm không làm Go hoảng (end âm từng cắt slice ngoài biên).
+func TestItemsBetweenClampsBothEnds(t *testing.T) {
+	a := value.Array(value.Number(1), value.Number(2), value.Number(3))
+	for _, c := range []struct{ start, end, want int }{
+		{0, 3, 3}, {1, 2, 1}, {-5, 2, 2}, {2, 99, 1}, {0, -1, 0}, {-3, -1, 0}, {3, 1, 0},
+	} {
+		if got := len(a.ItemsBetween(c.start, c.end)); got != c.want {
+			t.Errorf("ItemsBetween(%d, %d): %d items, want %d", c.start, c.end, got, c.want)
+		}
+	}
+}

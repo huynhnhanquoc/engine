@@ -90,3 +90,39 @@ func TestMachineWordsTakeTheirArguments(t *testing.T) {
 		t.Errorf("one without a machine: %v", got)
 	}
 }
+
+// Bảng của một loại dựng một lần, và lần đầu thắng: loại có chữ nhận máy mà lần đầu được gói bằng value.Struct thì
+// bảng không biết dạng nhận máy. Chữ ấy không rơi xuống đường reflect (nơi máy thành một đối số của chương trình và lời
+// báo là "takes 2 arguments, got 1"): nó nói thẳng phải gói bằng StructFor từ lần đầu.
+
+type wrappedFirst struct{}
+
+func (*wrappedFirst) Library() string                                   { return "wrappedFirst" }
+func (*wrappedFirst) One(_ *countingMachine, a value.Value) value.Value { return a }
+
+// Call của một tên toàn cục (Number(x)) theo cùng luật.
+type calledFirst struct{}
+
+func (*calledFirst) Library() string                                    { return "calledFirst" }
+func (*calledFirst) Call(_ *countingMachine, a value.Value) value.Value { return a }
+
+func TestMachineWordsInATableStructBuilt(t *testing.T) {
+	_ = value.Struct(&calledFirst{})
+	call, _ := value.WordsOfValue(value.StructFor[*countingMachine](&calledFirst{})).Call()
+	if got := call(&calledFirst{}, &countingMachine{}, []value.Value{value.Number(7)}); !got.IsInvalid() ||
+		got.Error().Error() != "calledFirst.call takes the machine: wrap calledFirst with runtime.Struct (value.StructFor) the first time, not value.Struct" {
+		t.Errorf("calledFirst(7) in a table Struct built: %v %v", got.Number(), got.Error())
+	}
+
+	_ = value.Struct(&wrappedFirst{}) // lần đầu: Struct, không phải StructFor
+	library := value.StructFor[*countingMachine](&wrappedFirst{})
+	word, found := value.WordsOfValue(library).Word("one")
+	if !found {
+		t.Fatal("one is no word")
+	}
+	got := word(library.Struct(), &countingMachine{}, []value.Value{value.Number(7)})
+	want := "wrappedFirst.one takes the machine: wrap wrappedFirst with runtime.Struct (value.StructFor) the first time, not value.Struct"
+	if !got.IsInvalid() || got.Error().Error() != want {
+		t.Errorf("one(7) in a table Struct built: %v %v", got.Number(), got.Error())
+	}
+}

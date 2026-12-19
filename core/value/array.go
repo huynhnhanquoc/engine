@@ -7,7 +7,7 @@ import (
 
 // Chỉ file này chạm vào bên trong một mảng. Bên ngoài dùng Length, Index, Items, Push, SetIndex, Splice, dấu lỗ
 // (WithHoles, WithoutHoles, HasHoles), và Freeze, IsFrozen (freeze.go). Ba phép ghi ấy đủ cho mọi phương thức sửa mảng
-// của JavaScript (pop, shift, sort, reverse, fill…), dựng ở core/runtime; cả ba từ chối một mảng đã đóng băng.
+// của JavaScript (pop, shift, sort, reverse, fill…), dựng ở core/global; cả ba từ chối một mảng đã đóng băng.
 
 // list là thứ một mảng giữ, sau con trỏ: mọi bản chép của Value cùng trỏ tới nó, nên push vào một bản thấy ở mọi
 // bản, và dấu cạnh các phần tử (holes, frozen) cũng vậy.
@@ -82,14 +82,14 @@ func (v Value) ReadItems() []Value {
 	return l.items
 }
 
-// ItemsBetween là bản chép các phần tử [start, end) của mảng v, kẹp vào độ dài: slice chép đúng khúc nó cần, không
-// cả mảng.
+// ItemsBetween là bản chép các phần tử [start, end) của mảng v, hai đầu kẹp vào trong mảng (một end âm là khúc rỗng,
+// không làm Go hoảng): slice chép đúng khúc nó cần, không cả mảng.
 func (v Value) ItemsBetween(start, end int) []Value {
 	l := v.list()
 	if l == nil {
 		return nil
 	}
-	end = min(end, len(l.items))
+	end = max(min(end, len(l.items)), 0)
 	start = min(max(start, 0), end)
 	return slices.Clone(l.items[start:end])
 }
@@ -147,7 +147,7 @@ func (v Value) SetIndex(i int, item Value) Value {
 // WithHoles đánh dấu mảng v (không rỗng) là mảng JavaScript có lỗ, như Array(n) của n > 0 dựng, rồi trả v. Mảng
 // Kitwork giữ undefined ở đó, đọc ra như JavaScript đọc một lỗ (a[i], length, join, JSON, for…of, [...a],
 // Array.from, find, includes); thứ JavaScript bỏ qua lỗ (map, forEach, filter, every, indexOf, Object.keys, { ...a }…)
-// thì không bỏ qua undefined, nên core/runtime và runtime từ chối chúng trên mảng có dấu này. Dấu không gỡ khi một
+// thì không bỏ qua undefined, nên core/global và core/runtime từ chối chúng trên mảng có dấu này. Dấu không gỡ khi một
 // chỗ được ghi (a[i] = x): chỉ fill cả mảng gỡ nó (WithoutHoles). Một lời từ chối thừa còn hơn một kết quả khác
 // JavaScript.
 func (v Value) WithHoles() Value {

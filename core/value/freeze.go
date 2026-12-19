@@ -13,7 +13,7 @@ import (
 // Dữ liệu dùng chung (FreezeShared) là thứ engine đóng băng, không phải chương trình: phần cấp cao nhất của mỗi file một
 // site chạy một lần lúc boot, rồi mọi request, của mọi người dùng, cùng lúc đọc thứ nó dựng (engine2/docs/language.md
 // mục 1.7). Engine đóng băng sâu nó sau boot: một request ghi vào nó là lỗi nói vì sao và cách viết thay (ghi vào một
-// bản chép), không phải lời của JavaScript, vì ở JavaScript nó mở; Object.isFrozen của nó cũng vậy (core/runtime).
+// bản chép), không phải lời của JavaScript, vì ở JavaScript nó mở; Object.isFrozen của nó cũng vậy (core/global).
 
 // Freeze đóng băng v rồi trả v: object và mảng mang dấu từ đây; loại khác không có gì để ghi, trả nguyên. Đóng băng lại
 // một thứ đã đóng băng không ghi gì: thứ ấy có thể đang được nhiều lượt chạy đọc cùng lúc, ghi lại dấu là một cuộc đua

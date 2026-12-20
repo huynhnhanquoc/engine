@@ -914,7 +914,7 @@ func arrayWith(m *runtime.Machine, this, index, item value.Value) value.Value {
 		n += length
 	}
 	if n < 0 || n >= length {
-		return value.RangeError("invalid index: %s", runtime.NumberText(n))
+		return value.RangeError("invalid index: %s", value.NumericOf(n).String())
 	}
 	out := value.ArrayOf(this.Items())
 	out.SetIndex(int(n), item)
@@ -1016,7 +1016,7 @@ func arrayLength(length float64) error {
 	case length > math.MaxUint32:
 		return value.Errorf(value.RangeCode, "invalid array length")
 	case length > maxArrayLength:
-		return value.Errorf(value.RangeCode, "an array of %s items is more than the %d Kitwork makes at once", runtime.NumberText(length), maxArrayLength)
+		return value.Errorf(value.RangeCode, "an array of %s items is more than the %d Kitwork makes at once", value.NumericOf(length).String(), maxArrayLength)
 	}
 	return nil
 }

@@ -13,9 +13,6 @@ func Undefined() Value { return Value{} }
 // Null là null.
 func Null() Value { return Value{kind: null} }
 
-// Number là một số: float64, NaN và Infinity gồm cả.
-func Number(f float64) Value { return Value{kind: number, number: math.Float64bits(f)} }
-
 // Boolean là true hoặc false.
 func Boolean(b bool) Value {
 	if b {

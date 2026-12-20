@@ -1,7 +1,6 @@
 package value
 
 import (
-	"math"
 	"slices"
 	"time"
 	"unsafe"
@@ -9,14 +8,6 @@ import (
 
 // Mỗi hàm đọc trả đúng thứ Go mà một loại mang, cùng tên với hàm tạo ra nó (Number và v.Number()), và giá trị rỗng
 // của Go khi v là loại khác: hỏi loại trước bằng Is….
-
-// Number là số của v; 0 khi v không phải số.
-func (v Value) Number() float64 {
-	if v.kind != number {
-		return 0
-	}
-	return math.Float64frombits(v.number)
-}
 
 // Boolean là bool của v; false khi v không phải boolean.
 func (v Value) Boolean() bool { return v.kind == boolean && v.number == 1 }

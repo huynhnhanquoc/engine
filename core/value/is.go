@@ -4,7 +4,6 @@ package value
 
 func (v Value) IsUndefined() bool { return v.kind == undefined }
 func (v Value) IsNull() bool      { return v.kind == null }
-func (v Value) IsNumber() bool    { return v.kind == number }
 func (v Value) IsBoolean() bool   { return v.kind == boolean }
 func (v Value) IsString() bool    { return v.kind == text }
 func (v Value) IsBytes() bool     { return v.kind == bytes }

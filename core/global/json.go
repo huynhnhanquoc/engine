@@ -389,7 +389,7 @@ func (p *jsonParser) hex4(at int) (uint16, bool) {
 	}
 	var unit uint16
 	for i := range 4 {
-		d := runtime.DigitValue(p.text[at+i])
+		d := hexDigit(p.text[at+i])
 		if d >= 16 {
 			return 0, false
 		}
@@ -558,7 +558,7 @@ func stringify(m *runtime.Machine, item, replacer, space value.Value) value.Valu
 func jsonIndent(space value.Value) string {
 	switch {
 	case space.IsNumber():
-		n := toIntegerOrInfinity(space.Number())
+		n := space.Numeric().Integer()
 		if n < 1 {
 			return ""
 		}
@@ -581,7 +581,7 @@ func listedKeys(replacer value.Value) []string {
 		case item.IsString():
 			key = item.String()
 		case item.IsNumber():
-			key = runtime.NumberText(item.Number())
+			key = item.Numeric().String()
 		default:
 			continue
 		}
@@ -649,7 +649,7 @@ func (w *jsonWriter) property(key jsonKey, item value.Value) (bool, error) {
 		if n := item.Number(); n != n || math.IsInf(n, 0) {
 			w.b = append(w.b, "null"...)
 		} else {
-			w.b = runtime.AppendNumber(w.b, n)
+			w.b = value.NumericOf(n).Append(w.b)
 		}
 	case item.IsString():
 		return true, w.quote(item.String())

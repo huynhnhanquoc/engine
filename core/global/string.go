@@ -36,7 +36,7 @@ func (*String) FromCharCode(m *runtime.Machine, arguments ...value.Value) value.
 		if err != nil {
 			return value.Error(err)
 		}
-		units[i] = uint16(toUint32(n))
+		units[i] = uint16(value.NumericOf(n).Uint32())
 	}
 	return builtText(value.FromUnits(units))
 }
@@ -52,7 +52,7 @@ func (*String) FromCodePoint(m *runtime.Machine, arguments ...value.Value) value
 			return value.Error(err)
 		}
 		if n != math.Trunc(n) || n < 0 || n > 0x10FFFF { // NaN khác chính nó; vô cực ngoài khoảng
-			return value.RangeError("invalid code point %s", runtime.NumberText(n))
+			return value.RangeError("invalid code point %s", value.NumericOf(n).String())
 		}
 		if point := rune(n); point < 0x10000 {
 			units = append(units, uint16(point))
@@ -298,7 +298,7 @@ func (*StringPrototype) Repeat(m *runtime.Machine, this, count value.Value) valu
 		return value.Error(err)
 	}
 	if n < 0 || math.IsInf(n, 1) {
-		return value.RangeError("invalid count value: %s", runtime.NumberText(n))
+		return value.RangeError("invalid count value: %s", value.NumericOf(n).String())
 	}
 	if n == 0 || s == "" {
 		return making(m, value.String(""), this, count)
@@ -693,7 +693,7 @@ func split(m *runtime.Machine, this, separatorValue, limitValue value.Value) val
 		if err != nil {
 			return value.Error(err)
 		}
-		limit = toUint32(n)
+		limit = value.NumericOf(n).Uint32()
 	}
 	separator, err := runtime.Text(m, separatorValue)
 	if err != nil {

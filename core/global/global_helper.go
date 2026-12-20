@@ -42,12 +42,12 @@ func integer(m *runtime.Machine, v value.Value) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return toIntegerOrInfinity(n), nil
+	return value.NumericOf(n).Integer(), nil
 }
 
 // relativeIndex là chỉ số tương đối của slice và at (chuỗi và mảng): số âm đếm từ cuối, kết quả kẹp vào 0..length.
 func relativeIndex(n float64, length int) int {
-	i := toIntegerOrInfinity(n)
+	i := value.NumericOf(n).Integer()
 	if i < 0 {
 		i += float64(length)
 		if i < 0 {
@@ -62,7 +62,7 @@ func relativeIndex(n float64, length int) int {
 
 // clampIndex là của substring: số âm là 0, quá cuối là cuối.
 func clampIndex(n float64, length int) int {
-	i := toIntegerOrInfinity(n)
+	i := value.NumericOf(n).Integer()
 	if i < 0 {
 		return 0
 	}
@@ -119,29 +119,15 @@ func sameValue(a, b value.Value) bool {
 	return a.Identical(b)
 }
 
-// Ba phép số của JavaScript chỉ chữ dùng (dời từ core/runtime/convert.go, 19/12/2026; máy không có phép bit).
-
-// toUint32 là ToUint32 của một số: NaN và vô cực là 0, số khác bỏ phần lẻ rồi quấn vào 0 tới 2^32 − 1.
-func toUint32(n float64) uint32 { return uint32(toInt32(n)) }
-
-// toIntegerOrInfinity is JavaScript's ToIntegerOrInfinity of a number: NaN is 0, an infinity itself,
-// any other number without its fraction (-0 is 0).
-func toIntegerOrInfinity(n float64) float64 {
-	if n != n {
-		return 0
+// hexDigit là giá trị của một chữ hex (0-9, a-f, A-F), 99 với byte khác: %XX của URI, \uXXXX của JSON.
+func hexDigit(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'f':
+		return int(c-'a') + 10
+	case c >= 'A' && c <= 'F':
+		return int(c-'A') + 10
 	}
-	return math.Trunc(n) + 0
-}
-
-// toInt32 is JavaScript's ToInt32 of a number: NaN and the infinities are 0, any other number loses its
-// fraction and wraps into -2^31 to 2^31 - 1 (16.9 is 16, 2^32 + 16 is 16, -1 is -1).
-func toInt32(n float64) int32 {
-	if n != n || math.IsInf(n, 0) {
-		return 0
-	}
-	n = math.Mod(math.Trunc(n), 1<<32)
-	if n < 0 {
-		n += 1 << 32
-	}
-	return int32(uint32(n))
+	return 99
 }

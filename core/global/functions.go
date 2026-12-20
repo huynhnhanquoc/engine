@@ -2,7 +2,6 @@ package global
 
 import (
 	"math"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -43,7 +42,7 @@ type IsFinite struct{}
 
 func (*IsFinite) Library() string { return "isFinite" }
 func (*IsFinite) Call(m *runtime.Machine, x value.Value) value.Value {
-	return numberThen(m, x, finite)
+	return numberThen(m, x, func(n float64) bool { return value.NumericOf(n).IsFinite() })
 }
 
 // EncodeURIComponent là encodeURIComponent(text).
@@ -104,52 +103,7 @@ func parseInt(run *runtime.Machine, textValue, radixValue value.Value) value.Val
 	if err != nil {
 		return value.Error(err)
 	}
-	n, base := parseIntText(text, radix)
-	if math.Abs(n) >= 1<<53 && base != 10 && base&(base-1) != 0 {
-		return value.RangeError("parseInt: a number past 2^53 in base %d is not exact, JavaScript leaves its last digits to each engine: read it in base 10 or a power of 2", base)
-	}
-	return value.Number(n)
-}
-
-// parseIntText là parseInt và cơ số nó đọc các chữ số: khoảng trắng đầu bỏ đi, một dấu, 0x khi radix là 0 hay 16, rồi
-// các chữ số của cơ số. radix đổi bằng ToInt32: NaN và undefined là 0, nghĩa là 10; ngoài 2 tới 36 là NaN.
-func parseIntText(text string, radix float64) (float64, int) {
-	text = value.TextOf(text).TrimSpaceLeft().String()
-	negative := false
-	if text != "" && (text[0] == '+' || text[0] == '-') {
-		negative = text[0] == '-'
-		text = text[1:]
-	}
-	base := int(toInt32(radix))
-	prefixed := true // 0x được đứng trước các chữ số
-	switch {
-	case base == 0:
-		base = 10
-	case base < 2 || base > 36:
-		return math.NaN(), base
-	default:
-		prefixed = base == 16
-	}
-	if prefixed && len(text) >= 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X') {
-		text, base = text[2:], 16
-	}
-	end := 0
-	for end < len(text) && runtime.DigitValue(text[end]) < base {
-		end++
-	}
-	if end == 0 {
-		return math.NaN(), base
-	}
-	var n float64
-	if base == 10 {
-		n, _ = strconv.ParseFloat(text[:end], 64) // làm tròn đúng, như V8; quá lớn là vô cực
-	} else {
-		n = runtime.IntegerText(text[:end], base)
-	}
-	if negative {
-		n = -n
-	}
-	return n, base
+	return value.TextOf(text).ParseInt(radix)
 }
 
 // parseFloat là parseFloat(text): text đổi thành chữ trước; số thập phân dài nhất ở đầu chữ (khoảng trắng đầu bỏ đi),
@@ -159,27 +113,7 @@ func parseFloat(run *runtime.Machine, textValue value.Value) value.Value {
 	if err != nil {
 		return value.Error(err)
 	}
-	return value.Number(parseFloatText(text))
-}
-
-func parseFloatText(text string) float64 {
-	text = value.TextOf(text).TrimSpaceLeft().String()
-	unsigned := text
-	if unsigned != "" && (unsigned[0] == '+' || unsigned[0] == '-') {
-		unsigned = unsigned[1:]
-	}
-	if strings.HasPrefix(unsigned, "Infinity") {
-		if text[0] == '-' {
-			return math.Inf(-1)
-		}
-		return math.Inf(1)
-	}
-	end := runtime.DecimalPrefix(text)
-	if end == 0 {
-		return math.NaN()
-	}
-	n, _ := strconv.ParseFloat(text[:end], 64)
-	return n
+	return value.TextOf(text).ParseFloat()
 }
 
 // encodeURIComponent, decodeURIComponent, encodeURI, decodeURI theo Encode và Decode của ECMAScript (19.2.6), đối chiếu
@@ -336,6 +270,6 @@ func hexOctet(text string, i int) (byte, bool) {
 	if i+2 >= len(text) || text[i] != '%' {
 		return 0, false
 	}
-	high, low := runtime.DigitValue(text[i+1]), runtime.DigitValue(text[i+2])
+	high, low := hexDigit(text[i+1]), hexDigit(text[i+2])
 	return byte(high<<4 | low), high < 16 && low < 16
 }

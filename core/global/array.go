@@ -157,7 +157,7 @@ func (*ArrayPrototype) Every(m *runtime.Machine, this, callback value.Value) val
 	}
 	all := true
 	if failure := each(m, this, callback, false, func(_ value.Value, _ int, result value.Value) bool {
-		all = runtime.ToBoolean(result)
+		all = result.Truthy()
 		return all
 	}); failure.IsInvalid() {
 		return failure
@@ -175,7 +175,7 @@ func (*ArrayPrototype) Filter(m *runtime.Machine, this, callback value.Value) va
 	}
 	var out []value.Value // chỉ các phần tử của this: không cần Keep, this giữ chúng
 	if failure := each(m, this, callback, false, func(item value.Value, _ int, result value.Value) bool {
-		if runtime.ToBoolean(result) {
+		if result.Truthy() {
 			out = append(out, item)
 		}
 		return true
@@ -319,7 +319,7 @@ func (*ArrayPrototype) Some(m *runtime.Machine, this, callback value.Value) valu
 	}
 	found := false
 	if failure := each(m, this, callback, false, func(_ value.Value, _ int, result value.Value) bool {
-		found = runtime.ToBoolean(result)
+		found = result.Truthy()
 		return !found
 	}); failure.IsInvalid() {
 		return failure
@@ -589,7 +589,7 @@ func arrayFind(m *runtime.Machine, this, callback value.Value, backward, wantInd
 		if result.IsInvalid() {
 			return result
 		}
-		if runtime.ToBoolean(result) {
+		if result.Truthy() {
 			if wantIndex {
 				return value.Number(float64(i))
 			}

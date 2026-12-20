@@ -14,7 +14,7 @@ func (*Boolean) Library() string { return "Boolean" }
 
 // Call là Boolean(x).
 func (*Boolean) Call(_ *runtime.Machine, x value.Value) value.Value {
-	return value.Boolean(runtime.ToBoolean(x))
+	return value.Boolean(x.Truthy())
 }
 
 // BooleanPrototype là chữ của một boolean, như Boolean.prototype của JavaScript (18/12/2026).

@@ -1,6 +1,6 @@
 // Package runtime chạy bytecode của core/compiler trên value.Value: một Machine là một lượt chạy (thân application.work
 // lúc boot, sau này một request, một job), với năng lượng, trần byte (memory.go) và độ sâu gọi của riêng nó. Ở đây chỉ
-// có luật của JavaScript mà máy cần: phép đổi (convert.go: ToString, ToNumber, ToBoolean), phép toán và ===
+// có luật của JavaScript mà máy cần: phép đổi (convert.go: ToString, ToNumber; đúng sai là value.Truthy), phép toán và ===
 // (convert.go), đọc và ghi khoá (property.go), lời gọi this.name(…), hàm Go và chữ của struct engine (invoke.go), số
 // thành chữ và chữ thành số (convert.go). Máy, closure và lỗi ở đây; trần byte và bảng giá năng lượng ở memory.go;
 // vòng lệnh ở interpreter.go.

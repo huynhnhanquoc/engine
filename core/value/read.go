@@ -9,9 +9,6 @@ import (
 // Mỗi hàm đọc trả đúng thứ Go mà một loại mang, cùng tên với hàm tạo ra nó (Number và v.Number()), và giá trị rỗng
 // của Go khi v là loại khác: hỏi loại trước bằng Is….
 
-// Boolean là bool của v; false khi v không phải boolean.
-func (v Value) Boolean() bool { return v.kind == boolean && v.number == 1 }
-
 // String là chuỗi của v; "" khi v không phải chuỗi. Vì tên là String nên Value là một fmt.Stringer: fmt in một Value
 // (%v, %s) bằng hàm này, nên một số in ra "". Trong lời báo, in v.Number() hay v.Typeof(), đừng in thẳng v.
 func (v Value) String() string {

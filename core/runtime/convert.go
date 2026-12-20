@@ -7,26 +7,10 @@ import (
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
-// Phép chuyển đổi của JavaScript. Hàm viết hoa (ToBoolean, ToNumber, ToString) là cho runtime, trả value.Value (một lỗi
+// Phép chuyển đổi của JavaScript. Hàm viết hoa (ToNumber, ToString) là cho runtime, trả value.Value (một lỗi
 // khi valueOf hay toString riêng của một object ném); hàm viết thường trả kiểu Go và một error, cho các phương thức ở
 // đây. Loại JavaScript không có theo luật engine2 đã chốt: thời điểm là số mili giây (như valueOf của Date) nhưng không
 // có chữ của riêng nó (JavaScript viết nó theo múi giờ của máy chạy), bytes là chữ của các byte, hàm không có chữ (JavaScript viết mã nguồn, Kitwork không giữ).
-
-// ToBoolean là giá trị đúng sai của v: undefined, null, false, 0, -0, NaN và "" là false; mọi thứ khác là true.
-func ToBoolean(v value.Value) bool {
-	switch {
-	case v.IsNullish(), v.IsInvalid():
-		return false
-	case v.IsBoolean():
-		return v.Boolean()
-	case v.IsNumber():
-		n := v.Number()
-		return n == n && n != 0
-	case v.IsString():
-		return v.String() != ""
-	}
-	return true
-}
 
 // ToNumber là Number(v).
 func ToNumber(run *Machine, v value.Value) value.Value {

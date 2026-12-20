@@ -7,20 +7,6 @@ import (
 	"unsafe"
 )
 
-// Undefined là Value{}.
-func Undefined() Value { return Value{} }
-
-// Null là null.
-func Null() Value { return Value{kind: null} }
-
-// Boolean là true hoặc false.
-func Boolean(b bool) Value {
-	if b {
-		return Value{kind: boolean, number: 1}
-	}
-	return Value{kind: boolean}
-}
-
 // Time là một thời điểm, giữ bằng nanosecond từ 1970 UTC: múi giờ và đồng hồ đơn điệu của t không đi theo, đọc lại
 // là UTC (múi giờ là việc của application). Ngoài khoảng int64 nanosecond chứa được, năm 1678 tới 2262, là lỗi.
 func Time(t time.Time) Value {

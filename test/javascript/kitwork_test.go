@@ -130,16 +130,16 @@ func TestEqualityAndTruth(t *testing.T) {
 	for v, want := range map[*value.Value]bool{
 		{}: false, &nan: false, &zero: false, &negative: false,
 	} {
-		if runtime.ToBoolean(*v) != want {
-			t.Errorf("ToBoolean(%s)", describe(*v))
+		if v.Truthy() != want {
+			t.Errorf("Truthy(%s)", describe(*v))
 		}
 	}
 	for _, truthy := range []value.Value{value.String("0"), value.Array(), value.Object(), value.Number(-1)} {
-		if !runtime.ToBoolean(truthy) {
-			t.Errorf("ToBoolean(%s) must be true", describe(truthy))
+		if !truthy.Truthy() {
+			t.Errorf("Truthy(%s) must be true", describe(truthy))
 		}
 	}
-	if runtime.ToBoolean(value.String("")) || runtime.ToBoolean(value.Null()) || runtime.ToBoolean(value.Boolean(false)) {
+	if value.String("").Truthy() || value.Null().Truthy() || value.Boolean(false).Truthy() {
 		t.Error(`"", null and false must be false`)
 	}
 }

@@ -213,7 +213,7 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			}
 			push(r)
 		case compiler.NOT:
-			push(value.Boolean(!ToBoolean(pop())))
+			push(value.Boolean(!pop().Truthy()))
 		case compiler.UNARY:
 			a := pop()
 			var r value.Value
@@ -277,11 +277,11 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 		case compiler.TRUE:
 			switch in.B {
 			case compiler.Pop:
-				if ToBoolean(pop()) {
+				if pop().Truthy() {
 					pc = int(in.A)
 				}
 			case compiler.Keep:
-				if ToBoolean(m.stack[len(m.stack)-1]) {
+				if m.stack[len(m.stack)-1].Truthy() {
 					pc = int(in.A)
 				} else {
 					m.stack = m.stack[:len(m.stack)-1]
@@ -314,10 +314,10 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			push(list.Index(i))
 		case compiler.FALSE:
 			if in.B == compiler.Pop {
-				if !ToBoolean(pop()) {
+				if !pop().Truthy() {
 					pc = int(in.A)
 				}
-			} else if !ToBoolean(m.stack[len(m.stack)-1]) { // Keep
+			} else if !m.stack[len(m.stack)-1].Truthy() { // Keep
 				pc = int(in.A)
 			} else {
 				m.stack = m.stack[:len(m.stack)-1]

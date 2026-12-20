@@ -49,7 +49,7 @@ func (*Object) FromEntries(m *runtime.Machine, entries value.Value) value.Value 
 		return value.TypeError("%s is not iterable", entries.Describe())
 	}
 	out := value.Object()
-	for i := 0; i < entries.Length(); i++ {
+	for i := 0; i < entries.Len(); i++ {
 		var k, v value.Value
 		switch entry := entries.Index(i); {
 		case entry.IsArray():
@@ -160,7 +160,7 @@ func (*Object) GroupBy(m *runtime.Machine, items, callback value.Value) value.Va
 	for i := 0; ; i++ {
 		var item value.Value
 		if items.IsArray() {
-			if i >= items.Length() {
+			if i >= items.Len() {
 				return groups
 			}
 			item = items.Index(i)

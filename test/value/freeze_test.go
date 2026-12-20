@@ -40,15 +40,15 @@ func TestFrozenRefusesEveryWrite(t *testing.T) {
 	if !copied.IsFrozen() || !a.IsFrozen() {
 		t.Error("every copy sees the mark")
 	}
-	if item, _ := o.Get("a"); item.Number() != 1 || len(o.Keys()) != 1 || a.Length() != 2 || a.Index(0).Number() != 1 {
+	if item, _ := o.Get("a"); item.Number() != 1 || len(o.Keys()) != 1 || a.Len() != 2 || a.Index(0).Number() != 1 {
 		t.Error("a refused write must change nothing")
 	}
 	if value.Array(a.Items()...).IsFrozen() || o.Freeze().Freeze() != o || !o.IsFrozen() {
 		t.Error("a copy of the items is open; freezing twice is freezing once")
 	}
 	open := value.Array(value.Number(1))
-	if removed := open.Splice(0, 1); removed.IsInvalid() || removed.Length() != 1 || open.Length() != 0 {
-		t.Errorf("Splice of an open array gives the removed items as an array: %d", removed.Length())
+	if removed := open.Splice(0, 1); removed.IsInvalid() || removed.Len() != 1 || open.Len() != 0 {
+		t.Errorf("Splice of an open array gives the removed items as an array: %d", removed.Len())
 	}
 	for _, v := range []value.Value{value.Number(1), value.String("x"), value.Undefined(), value.Function("f")} {
 		if v.Freeze().IsFrozen() {

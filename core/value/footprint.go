@@ -31,18 +31,18 @@ func (v Value) Count() int {
 // Value giữ tại chỗ.
 func (v Value) Shallow() uint64 {
 	switch v.kind {
-	case text:
+	case _text_:
 		return v.number // độ dài chuỗi
-	case bytes:
+	case _bytes_:
 		return uint64(len(v.data.([]byte)))
-	case array:
+	case _array_:
 		return MadeBytes + uint64(v.Count())*ItemBytes
-	case object:
+	case _object_:
 		if o := v.properties(); o.borrowed != nil { // khoá mượn của một Shape: chỉ các giá trị là của nó
 			return MadeBytes + uint64(len(o.items))*ItemBytes
 		}
 		return MadeBytes + uint64(v.Count())*KeyBytes
-	case function, structure:
+	case _function_, _structure_:
 		return MadeBytes
 	}
 	return 0
@@ -52,19 +52,19 @@ func (v Value) Shallow() uint64 {
 // làm ra byte nào. Runtime đọc nó để không đếm kết quả một lời gọi trả lại một phần của cái nó được đưa.
 func (v Value) sharesWith(of Value) bool {
 	switch v.kind {
-	case text:
-		if of.kind != text {
+	case _text_:
+		if of.kind != _text_ {
 			return false
 		}
 		s, whole := v.rawText(), of.rawText()
 		return len(s) > 0 && inside(unsafe.Pointer(unsafe.StringData(s)), len(s), unsafe.Pointer(unsafe.StringData(whole)), len(whole))
-	case bytes:
-		if of.kind != bytes {
+	case _bytes_:
+		if of.kind != _bytes_ {
 			return false
 		}
 		b, whole := v.data.([]byte), of.data.([]byte)
 		return len(b) > 0 && inside(unsafe.Pointer(unsafe.SliceData(b)), len(b), unsafe.Pointer(unsafe.SliceData(whole)), len(whole))
-	case object, array, function, structure:
+	case _object_, _array_, _function_, _structure_:
 		return v.kind == of.kind && v.data == of.data
 	}
 	return false
@@ -118,7 +118,7 @@ func (h *Holding) Bytes(n uint64) { h.Total += n }
 
 // Add xếp v và mọi thứ trong nó để Walk đếm.
 func (h *Holding) Add(v Value) {
-	if v.kind >= text {
+	if v.kind >= _text_ {
 		h.pending = append(h.pending, v)
 	}
 }
@@ -168,7 +168,7 @@ func (h *Holding) Walk() {
 				h.Add(item)
 			}
 		default:
-			if v.kind != function && v.kind != structure {
+			if v.kind != _function_ && v.kind != _structure_ {
 				continue
 			}
 			// struct của bản thiết kế (sealedStruct) hay closure đã khoá: của mọi lượt chạy, không đếm, như object và mảng

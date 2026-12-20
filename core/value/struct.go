@@ -85,7 +85,7 @@ func WordsOf(receiver any) *Words {
 
 // WordsOfValue trả bảng chữ O(1) theo chỉ số đã gắn trong Value.
 func WordsOfValue(v Value) *Words {
-	if v.kind == structure && v.number != 0 {
+	if v.kind == _structure_ && v.number != 0 {
 		if list := tables.Load(); list != nil && v.number <= uint64(len(*list)) {
 			return (*list)[v.number-1]
 		}
@@ -207,7 +207,7 @@ func noRun(word string) Value {
 // counted là Count, trừ một nguyên thuỷ 64-bit (số, boolean, thời điểm, null, undefined): nó không giữ byte nào, nên
 // so kind ở đây, gọn để inline, chữ trả số (Math) không đi qua Count.
 func counted[M Metered](m M, result Value, arguments []Value) Value {
-	if result.kind <= datetime {
+	if result.kind <= _datetime_ {
 		return result
 	}
 	return Count(m, result, arguments)
@@ -217,7 +217,7 @@ func counted[M Metered](m M, result Value, arguments []Value) Value {
 // việc lớp bọc của StructFor làm cho mỗi chữ, và cửa Go của một thư viện (global.Stringify) gọi thẳng. Kết quả, hay lỗi
 // MEMORY_LIMIT của máy.
 func Count[M Metered](m M, result Value, arguments []Value) Value {
-	if result.kind == invalid {
+	if result.kind == _invalid_ {
 		return result
 	}
 	size := result.Shallow()
@@ -229,7 +229,7 @@ func Count[M Metered](m M, result Value, arguments []Value) Value {
 			return result
 		}
 	}
-	if failure := m.Made(size); failure.kind == invalid {
+	if failure := m.Made(size); failure.kind == _invalid_ {
 		return failure
 	}
 	return result
@@ -608,11 +608,11 @@ func unpackReflectArg(structName, wordName string, target reflect.Type, v Value)
 		return reflect.ValueOf(v), Value{}
 	}
 	if isStructPtr(target) {
-		if v.kind == structure && reflect.TypeOf(v.data) == target {
+		if v.kind == _structure_ && reflect.TypeOf(v.data) == target {
 			return reflect.ValueOf(v.data), Value{}
 		}
 		got := v.Typeof()
-		if v.kind == structure && v.data != nil {
+		if v.kind == _structure_ && v.data != nil {
 			got = lowerName(reflect.TypeOf(v.data).Elem().Name())
 		}
 		return reflect.Value{}, TypeError("%s.%s takes %s, got %s", structName, wordName, lowerName(target.Elem().Name()), got)
@@ -682,9 +682,9 @@ func packReflectValue(outType reflect.Type, out reflect.Value) Value {
 
 func wrapDynamicStruct(ptr any) Value {
 	if words, found := wordTables.Load(reflect.TypeOf(ptr)); found {
-		return Value{kind: structure, number: words.(*Words).index, data: ptr}
+		return Value{kind: _structure_, number: words.(*Words).index, data: ptr}
 	}
-	return Value{kind: structure, data: ptr}
+	return Value{kind: _structure_, data: ptr}
 }
 
 // lowerName là tên JavaScript của một tên Go (luật tên, 13/12/2026): tên có chữ thường thì hạ chữ đầu (RunAt → runAt,

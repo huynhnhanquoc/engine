@@ -7,13 +7,13 @@ import "math"
 // (gọi valueOf, tính năng lượng) là việc của core/runtime; phép toán (+, %, <) cũng vậy.
 
 // Number là một số: float64, NaN và Infinity gồm cả.
-func Number(f float64) Value { return Value{kind: number, number: math.Float64bits(f)} }
+func Number(f float64) Value { return Value{kind: _number_, number: math.Float64bits(f)} }
 
-func (v Value) IsNumber() bool { return v.kind == number }
+func (v Value) IsNumber() bool { return v.kind == _number_ }
 
 // Number là số của v; 0 khi v không phải số.
 func (v Value) Number() float64 {
-	if v.kind != number {
+	if v.kind != _number_ {
 		return 0
 	}
 	return math.Float64frombits(v.number)

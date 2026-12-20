@@ -47,10 +47,10 @@ func own(v value.Value, key string) (value.Value, bool) {
 		}
 	case v.IsArray():
 		if key == "length" {
-			return value.Number(float64(v.Length())), true
+			return v.Length(), true
 		}
 		if i, ok := arrayIndex(key); ok {
-			if i < v.Length() {
+			if i < v.Len() {
 				return v.Index(i), true
 			}
 			return value.Undefined(), true
@@ -58,7 +58,7 @@ func own(v value.Value, key string) (value.Value, bool) {
 	case v.IsString():
 		s := v.String()
 		if key == "length" {
-			return value.Number(float64(v.Text().Length())), true
+			return v.Length(), true
 		}
 		if i, ok := arrayIndex(key); ok {
 			t := remember(s)
@@ -89,7 +89,7 @@ func set(v value.Value, key string, item value.Value) value.Value {
 			return value.TypeError("cannot set the length of an array: write a.splice(n) to shorten it")
 		}
 		if i, ok := arrayIndex(key); ok {
-			if i == v.Length() {
+			if i == v.Len() {
 				return v.Push(item)
 			}
 			return v.SetIndex(i, item)
@@ -126,7 +126,7 @@ func HasOwn(v value.Value, key string) bool {
 		_, found := v.Get(key)
 		return found
 	case v.IsArray():
-		return key == "length" || isIndexBelow(key, v.Length())
+		return key == "length" || isIndexBelow(key, v.Len())
 	case v.IsString():
 		return key == "length" || isIndexBelow(key, v.Text().Length())
 	}

@@ -13,7 +13,7 @@ func Time(t time.Time) Value {
 	if t.Before(earliest) || t.After(latest) {
 		return RangeError("time %s is outside the years 1678 to 2262", t.UTC().Format(time.RFC3339))
 	}
-	return Value{kind: datetime, number: uint64(t.UnixNano())}
+	return Value{kind: _datetime_, number: uint64(t.UnixNano())}
 }
 
 // earliest và latest là hai đầu của khoảng Time giữ được.
@@ -23,17 +23,17 @@ var earliest, latest = time.Unix(0, math.MinInt64), time.Unix(0, math.MaxInt64)
 // phát, và vẫn giữ byte của s sống như chính s.
 func String(s string) Value {
 	if s == "" {
-		return Value{kind: text, data: (*byte)(nil)}
+		return Value{kind: _text_, data: (*byte)(nil)}
 	}
-	return Value{kind: text, number: uint64(len(s)), data: unsafe.StringData(s)}
+	return Value{kind: _text_, number: uint64(len(s)), data: unsafe.StringData(s)}
 }
 
 // Bytes là một dãy byte, giữ bản chép của b: sửa b sau đó không sửa Value. Không phép nào ghi vào nó tại chỗ (đọc ra
 // cũng là bản chép), nên dùng chung giữa các request mà không cần cờ đóng băng.
-func Bytes(b []byte) Value { return Value{kind: bytes, data: slices.Clone(b)} }
+func Bytes(b []byte) Value { return Value{kind: _bytes_, data: slices.Clone(b)} }
 
 // Function là một hàm: callable là thứ runtime chạy; value chỉ mang nó.
-func Function(callable any) Value { return Value{kind: function, data: callable} }
+func Function(callable any) Value { return Value{kind: _function_, data: callable} }
 
 // Struct là một struct của engine (Website, Application, Context…), mang bằng con trỏ: chương trình đọc khoá và gọi chữ
 // của nó. Lần đầu gặp một loại *T, nó dựng các chữ JS của loại ấy (Words, struct.go), một lần cho cả engine: Go biết *T
@@ -41,5 +41,5 @@ func Function(callable any) Value { return Value{kind: function, data: callable}
 // vào giá trị, nên runtime tra bảng của nó bằng một phép lấy phần tử. Gói một lần tốn một lần tra kiểu (~10 ns): giá
 // trị của một struct đọc nhiều lần mỗi request (context) nên được gói một lần rồi giữ.
 func Struct[T any](pointer *T) Value {
-	return Value{kind: structure, number: wordsFor[T]().index, data: pointer}
+	return Value{kind: _structure_, number: wordsFor[T]().index, data: pointer}
 }

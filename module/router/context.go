@@ -261,7 +261,7 @@ func plainCopy(run *runtime.Machine, v value.Value, path string, depth int) valu
 		if v.HasHoles() {
 			return value.Fail(value.TypeCode, "context.next({ %s }): %s has holes: fill it first", rootOf(path), path)
 		}
-		items := make([]value.Value, v.Length())
+		items := make([]value.Value, v.Len())
 		for i := range items {
 			if items[i] = plainCopy(run, v.Index(i), path+"["+strconv.Itoa(i)+"]", depth+1); items[i].IsInvalid() {
 				return items[i]

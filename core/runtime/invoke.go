@@ -157,8 +157,16 @@ func (p *Prototypes) of(k int) (value.Value, bool) {
 	return v, v.IsStruct()
 }
 
-// word là chữ name của loại k ở p, nil khi không có.
+// word là chữ name của loại k ở p, nil khi không có: chữ thuần của value trước (textWords), rồi struct của loại.
 func (p *Prototypes) word(k int, name string) value.Word {
+	if p == nil {
+		return nil
+	}
+	if k == kindString {
+		if word := textWords[name]; word != nil {
+			return word
+		}
+	}
 	v, ok := p.of(k)
 	if !ok {
 		return nil
@@ -422,3 +430,44 @@ func readWord(this value.Value, name string) value.Value {
 // các đối số như hàm JavaScript khai, func(*T, *Machine, x, y Value) Value (0 tới 4 Value, hay ...Value; value.StructFor),
 // và gọi m.Callback, m.Made, m.Room, m.Spend, m.Keep không qua gì. Chữ luôn có máy.
 func Struct[T any](p *T) value.Value { return value.StructFor[*Machine](p) }
+
+// Chữ thuần (20/12/2026, như engine1): chữ của một loại viết trên value.Value (value.TextWords), không nhận máy chạy.
+// Cửa gọi tính cho nó: năng lượng theo chuỗi được đưa (như đọc chúng, từ SmallText), byte theo kết quả (value.Count).
+
+// textWords là value.TextWords bọc cửa, dựng một lần.
+var textWords = doors(value.TextWords)
+
+// doors bọc mỗi chữ thuần bằng cửa của máy chạy.
+func doors(words map[string]func(this value.Value, arguments []value.Value) value.Value) map[string]value.Word {
+	out := make(map[string]value.Word, len(words))
+	for name, word := range words {
+		out[name] = func(_ any, run value.Run, all []value.Value) value.Value {
+			m := run.(*Machine)
+			result := word(all[0], all[1:])
+			if result.IsInvalid() {
+				return result
+			}
+			if units := handed(all); units > 0 {
+				if failure := m.Spend(units); failure.IsInvalid() {
+					return failure
+				}
+			}
+			return value.Count(m, result, all)
+		}
+	}
+	return out
+}
+
+// handed là năng lượng đọc các chuỗi một chữ được đưa (this và đối số): dưới SmallText byte là giá của lệnh.
+func handed(all []value.Value) uint64 {
+	n := 0
+	for _, v := range all {
+		if v.IsString() {
+			n += len(v.String())
+		}
+	}
+	if n < SmallText {
+		return 0
+	}
+	return TextReading(n, all[0].Text().IsASCII())
+}

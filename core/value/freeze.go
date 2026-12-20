@@ -20,9 +20,9 @@ import (
 // dữ liệu (engine2, 05/11/2026).
 func (v Value) Freeze() Value {
 	switch v.kind {
-	case object:
+	case _object_:
 		v.freezeObject()
-	case array:
+	case _array_:
 		v.freezeArray()
 	}
 	return v
@@ -31,9 +31,9 @@ func (v Value) Freeze() Value {
 // IsFrozen là v là object hay mảng đã đóng băng, bởi chương trình hay bởi engine.
 func (v Value) IsFrozen() bool {
 	switch v.kind {
-	case object:
+	case _object_:
 		return v.objectFrozen()
-	case array:
+	case _array_:
 		return v.arrayFrozen()
 	}
 	return false
@@ -62,16 +62,16 @@ func (v Value) FreezeShared() Value {
 		item := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
 		switch item.kind {
-		case object:
+		case _object_:
 			pending = item.shareObject(pending)
-		case array:
+		case _array_:
 			pending = item.shareArray(pending)
-		case function, structure:
+		case _function_, _structure_:
 			sharer, ok := item.data.(Sharer)
 			if !ok {
 				continue
 			}
-			if item.kind == structure {
+			if item.kind == _structure_ {
 				if seen == nil {
 					seen = map[any]bool{}
 				}
@@ -89,9 +89,9 @@ func (v Value) FreezeShared() Value {
 // IsShared là v là object hay mảng dùng chung (FreezeShared): engine đóng băng nó, không phải chương trình.
 func (v Value) IsShared() bool {
 	switch v.kind {
-	case object:
+	case _object_:
 		return v.objectShared()
-	case array:
+	case _array_:
 		return v.arrayShared()
 	}
 	return false

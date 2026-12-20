@@ -32,7 +32,7 @@ type properties struct {
 }
 
 // Object là một object rỗng.
-func Object() Value { return Value{kind: object, data: &properties{}} }
+func Object() Value { return Value{kind: _object_, data: &properties{}} }
 
 // Shape là các khoá của một object, theo thứ tự thêm vào, không trùng nhau (23/11/2026), mà nhiều object mượn chung
 // thay vì mỗi object một mảng khoá: một lần cấp phát ít hơn mỗi object, và JSON.stringify đọc khoá không chép
@@ -92,7 +92,7 @@ func (s *Shape) Keys() []string { return s.keys }
 // ObjectFrom là một object có các khoá của shape (mượn) và items (theo thứ tự khoá, giữ chính slice ấy, không chép:
 // bên gọi vừa dựng nó).
 func ObjectFrom(shape *Shape, items []Value) Value {
-	return Value{kind: object, data: &properties{keys: shape.keys, items: items, index: shape.index, borrowed: shape}}
+	return Value{kind: _object_, data: &properties{keys: shape.keys, items: items, index: shape.index, borrowed: shape}}
 }
 
 // ObjectOf là một object có keys và items (keys[i] là khoá của items[i]), giữ chính hai slice ấy, không chép (bên gọi
@@ -115,7 +115,7 @@ func ObjectOf(keys []string, items []Value) (Value, bool) {
 			}
 		}
 	}
-	return Value{kind: object, data: &properties{keys: keys, items: items, index: index}}, true
+	return Value{kind: _object_, data: &properties{keys: keys, items: items, index: index}}, true
 }
 
 // Shape là Shape các khoá của object v, v mượn nó từ đây: Shape v đang mượn, hay khoá của riêng v thành một Shape của
@@ -159,7 +159,7 @@ func (o *properties) own(adding bool) {
 
 // properties là thứ object v giữ; nil khi v không phải object.
 func (v Value) properties() *properties {
-	if o, ok := v.data.(*properties); ok && v.kind == object {
+	if o, ok := v.data.(*properties); ok && v.kind == _object_ {
 		return o
 	}
 	return nil

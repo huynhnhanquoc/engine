@@ -12,13 +12,13 @@ import (
 // String là chuỗi của v; "" khi v không phải chuỗi. Vì tên là String nên Value là một fmt.Stringer: fmt in một Value
 // (%v, %s) bằng hàm này, nên một số in ra "". Trong lời báo, in v.Number() hay v.Typeof(), đừng in thẳng v.
 func (v Value) String() string {
-	if v.kind != text {
+	if v.kind != _text_ {
 		return ""
 	}
 	return v.rawText()
 }
 
-// rawText là chuỗi v giữ (v.kind là text): byte đầu ở data, độ dài ở number. Đọc thẳng word dữ liệu của interface (với
+// rawText là chuỗi v giữ (v.kind là _text_): byte đầu ở data, độ dài ở number. Đọc thẳng word dữ liệu của interface (với
 // một con trỏ, word ấy là chính con trỏ), không ép kiểu, không rẽ nhánh: mỗi lần đọc thuộc tính dựng lại tên khoá qua
 // đây, và một phép ép kiểu ở đó làm guard chậm 4% (đo 23/11/2026). Chuỗi rỗng là (nil, 0).
 func (v Value) rawText() string {
@@ -27,7 +27,7 @@ func (v Value) rawText() string {
 
 // Time là thời điểm v mang, ở UTC; time.Time{} khi v không phải thời điểm.
 func (v Value) Time() time.Time {
-	if v.kind != datetime {
+	if v.kind != _datetime_ {
 		return time.Time{}
 	}
 	return time.Unix(0, int64(v.number)).UTC()
@@ -35,7 +35,7 @@ func (v Value) Time() time.Time {
 
 // Bytes là bản chép dãy byte v mang: sửa nó không sửa v. nil khi v không phải bytes.
 func (v Value) Bytes() []byte {
-	if v.kind != bytes {
+	if v.kind != _bytes_ {
 		return nil
 	}
 	return slices.Clone(v.data.([]byte))
@@ -43,7 +43,7 @@ func (v Value) Bytes() []byte {
 
 // Function là thứ runtime chạy mà v mang, như Function đã nhận; nil khi v không phải hàm.
 func (v Value) Function() any {
-	if v.kind != function {
+	if v.kind != _function_ {
 		return nil
 	}
 	return v.data
@@ -51,7 +51,7 @@ func (v Value) Function() any {
 
 // Struct là con trỏ v mang; nil khi v không phải struct của engine.
 func (v Value) Struct() any {
-	if v.kind != structure {
+	if v.kind != _structure_ {
 		return nil
 	}
 	return v.data
@@ -60,7 +60,7 @@ func (v Value) Struct() any {
 // As là con trỏ *T mà v mang, và v có mang một *T hay không; nil, false khi v không phải struct hoặc là struct loại
 // khác (website: db hỏi As[website.Website] được nil, false).
 func As[T any](v Value) (*T, bool) {
-	if v.kind != structure {
+	if v.kind != _structure_ {
 		return nil, false
 	}
 	pointer, ok := v.data.(*T)

@@ -76,7 +76,7 @@ func TestFreezeSharedIsDeep(t *testing.T) {
 			t.Errorf("%s: %q, want %q", c.name, c.got, c.want)
 		}
 	}
-	if len(deep.Keys()) != 0 || list.Length() != 2 {
+	if len(deep.Keys()) != 0 || list.Len() != 2 {
 		t.Error("a refused write changes nothing")
 	}
 

@@ -95,7 +95,7 @@ func TestFreezeIsKitworks(t *testing.T) {
 			t.Errorf("%s of a frozen array must be open", method)
 		}
 	}
-	if len := frozenArray.Length(); len != 1 {
+	if len := frozenArray.Len(); len != 1 {
 		t.Errorf("a refused push must leave the array as it was: %d items", len)
 	}
 }

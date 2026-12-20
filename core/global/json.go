@@ -84,7 +84,7 @@ func parse(m *runtime.Machine, source, reviver value.Value) value.Value {
 func revive(m *runtime.Machine, reviver value.Value, key string, item value.Value) value.Value {
 	switch {
 	case item.IsArray():
-		length := item.Length()
+		length := item.Len()
 		for i := 0; i < length; i++ {
 			revived := revive(m, reviver, strconv.Itoa(i), item.Index(i))
 			if revived.IsInvalid() {
@@ -575,7 +575,7 @@ func jsonIndent(space value.Value) string {
 func listedKeys(replacer value.Value) []string {
 	keys := []string{}
 	seen := map[string]bool{}
-	for i := range replacer.Length() {
+	for i := range replacer.Len() {
 		var key string
 		switch item := replacer.Index(i); {
 		case item.IsString():
@@ -736,7 +736,7 @@ func (w *jsonWriter) array(a value.Value) error {
 		return err
 	}
 	defer w.leave()
-	length := a.Length()
+	length := a.Len()
 	if length == 0 {
 		w.b = append(w.b, "[]"...)
 		return nil

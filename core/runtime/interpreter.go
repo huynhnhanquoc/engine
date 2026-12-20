@@ -306,7 +306,7 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 				return fail(value.TypeError("%s is not iterable: for…of takes an array or a string", kindPhrase(list)))
 			}
 			i := int(m.stack[slot+1].Number())
-			if i >= list.Length() {
+			if i >= list.Len() {
 				pc = int(in.A)
 				continue
 			}
@@ -378,7 +378,7 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 func (m *Machine) getKeyed(object, k value.Value) value.Value {
 	if object.IsArray() && k.IsNumber() {
 		if n := k.Number(); n >= 0 && n == float64(int(n)) {
-			if i := int(n); i < object.Length() {
+			if i := int(n); i < object.Len() {
 				return object.Index(i)
 			}
 			return value.Value{}
@@ -406,7 +406,7 @@ func (m *Machine) join(segments []value.Value) value.Value {
 		if !segment.IsArray() {
 			return value.TypeError("%s is not iterable: ... spreads an array or a string", kindPhrase(segment))
 		}
-		total += segment.Length()
+		total += segment.Len()
 	}
 	if !m.charge(value.MadeBytes + uint64(total)*value.ItemBytes) {
 		return m.stopped

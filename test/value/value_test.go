@@ -91,7 +91,7 @@ func TestReadersOfAnotherKindGiveZero(t *testing.T) {
 		n.Bytes() != nil || n.Function() != nil || n.Struct() != nil || n.Error() != nil {
 		t.Error("a reader of another kind must give the zero value")
 	}
-	if value.Object().Length() != 0 || !value.Object().Index(0).IsUndefined() || value.Object().Items() != nil {
+	if value.Object().Len() != 0 || !value.Object().Index(0).IsUndefined() || value.Object().Items() != nil {
 		t.Error("array readers on an object must give zero")
 	}
 	if _, found := value.Array().Get("x"); found || value.Array().Keys() != nil {
@@ -196,8 +196,8 @@ func TestArrayIsSharedAndCopiesAtItsEdges(t *testing.T) {
 	}
 	b := a
 	b.Push(value.Number(3), value.Number(4))
-	if a.Length() != 4 || a.Index(3).Number() != 4 {
-		t.Errorf("a Push through a copy must be seen by the original: length %d", a.Length())
+	if a.Len() != 4 || a.Index(3).Number() != 4 {
+		t.Errorf("a Push through a copy must be seen by the original: length %d", a.Len())
 	}
 	items := a.Items()
 	items[0] = value.Number(77)

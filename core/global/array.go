@@ -65,7 +65,7 @@ func (*Array) From(m *runtime.Machine, items, mapper value.Value) value.Value {
 	case items.IsFunction():
 		return value.TypeError("Array.from cannot read a function as a list of items")
 	case items.IsArray():
-		length, at = items.Length, items.Index
+		length, at = items.Len, items.Index
 	case items.IsString():
 		if failure := m.Room(uint64(utf8.RuneCountInString(items.String())) * value.ItemBytes); failure.IsInvalid() {
 			return failure
@@ -132,7 +132,7 @@ func (*ArrayPrototype) At(m *runtime.Machine, this, index value.Value) value.Val
 	if err != nil {
 		return value.Error(err)
 	}
-	length := float64(this.Length())
+	length := float64(this.Len())
 	if n < 0 {
 		n += length
 	}
@@ -148,7 +148,7 @@ func (*ArrayPrototype) Concat(m *runtime.Machine, all ...value.Value) value.Valu
 }
 
 func (*ArrayPrototype) CopyWithin(m *runtime.Machine, this, target, start, end value.Value) value.Value {
-	return items(m, this, this.Length(), arrayCopyWithin(m, this, target, start, end))
+	return items(m, this, this.Len(), arrayCopyWithin(m, this, target, start, end))
 }
 
 func (*ArrayPrototype) Every(m *runtime.Machine, this, callback value.Value) value.Value {
@@ -166,7 +166,7 @@ func (*ArrayPrototype) Every(m *runtime.Machine, this, callback value.Value) val
 }
 
 func (*ArrayPrototype) Fill(m *runtime.Machine, this, item, start, end value.Value) value.Value {
-	return items(m, this, this.Length(), arrayFill(m, this, item, start, end))
+	return items(m, this, this.Len(), arrayFill(m, this, item, start, end))
 }
 
 func (*ArrayPrototype) Filter(m *runtime.Machine, this, callback value.Value) value.Value {
@@ -248,7 +248,7 @@ func (*ArrayPrototype) IndexOf(m *runtime.Machine, this, search, from value.Valu
 }
 
 func (*ArrayPrototype) Join(m *runtime.Machine, this, separator value.Value) value.Value {
-	return spend(m, uint64(this.Length())*joinItemUnits, arrayJoin(m, this, separator))
+	return spend(m, uint64(this.Len())*joinItemUnits, arrayJoin(m, this, separator))
 }
 
 // LastIndexOf là a.lastIndexOf(x, from): all[0] là a; from có mặt (kể cả undefined, là 0) thì tìm ngược từ đó.
@@ -261,7 +261,7 @@ func (*ArrayPrototype) Map(m *runtime.Machine, this, callback value.Value) value
 	if refused := refusesHoles(this, "map"); refused.IsInvalid() {
 		return refused
 	}
-	out := make([]value.Value, this.Length())
+	out := make([]value.Value, this.Len())
 	defer m.LetGo(m.Keep(runtime.Kept{Items: &out}))
 	if failure := each(m, this, callback, false, func(_ value.Value, i int, result value.Value) bool {
 		out[i] = result
@@ -275,7 +275,7 @@ func (*ArrayPrototype) Map(m *runtime.Machine, this, callback value.Value) value
 // Pop, Shift, Push, Unshift ghi length cả khi mảng rỗng hay không có gì để thêm, như JavaScript: trên một
 // mảng đã đóng băng chúng luôn là lỗi (value.Splice, value.Push).
 func (*ArrayPrototype) Pop(m *runtime.Machine, this value.Value) value.Value {
-	removed := this.Splice(this.Length()-1, 1)
+	removed := this.Splice(this.Len()-1, 1)
 	if removed.IsInvalid() {
 		return removed
 	}
@@ -284,11 +284,11 @@ func (*ArrayPrototype) Pop(m *runtime.Machine, this value.Value) value.Value {
 
 // Push là a.push(…items): all[0] là a.
 func (*ArrayPrototype) Push(m *runtime.Machine, all ...value.Value) value.Value {
-	this, before := all[0], all[0].Length()
+	this, before := all[0], all[0].Len()
 	if pushed := this.Push(all[1:]...); pushed.IsInvalid() {
 		return pushed
 	}
-	return grown(m, this, before, value.Number(float64(this.Length())))
+	return grown(m, this, before, value.Number(float64(this.Len())))
 }
 
 // Reduce là a.reduce(f, initial): all[0] là a; không có initial thì phần tử đầu là giá trị đầu.
@@ -302,11 +302,11 @@ func (*ArrayPrototype) ReduceRight(m *runtime.Machine, all ...value.Value) value
 }
 
 func (*ArrayPrototype) Reverse(m *runtime.Machine, this value.Value) value.Value {
-	return spend(m, uint64(this.Length())*reverseItemUnits, arrayReverse(this))
+	return spend(m, uint64(this.Len())*reverseItemUnits, arrayReverse(this))
 }
 
 func (*ArrayPrototype) Shift(m *runtime.Machine, this value.Value) value.Value {
-	return items(m, this, this.Length(), arrayShift(this))
+	return items(m, this, this.Len(), arrayShift(this))
 }
 
 func (*ArrayPrototype) Slice(m *runtime.Machine, this, start, end value.Value) value.Value {
@@ -333,16 +333,16 @@ func (*ArrayPrototype) Sort(m *runtime.Machine, this, compare value.Value) value
 
 // Splice là a.splice(start, deleteCount, …items): all[0] là a; vắng deleteCount thì gỡ tới cuối.
 func (*ArrayPrototype) Splice(m *runtime.Machine, all ...value.Value) value.Value {
-	this, before := all[0], all[0].Length()
+	this, before := all[0], all[0].Len()
 	result := arraySplice(m, this, all[1:], true)
 	if result.IsInvalid() {
 		return result
 	}
-	return grown(m, this, before, spend(m, uint64(max(before, this.Length()))*itemUnits, result))
+	return grown(m, this, before, spend(m, uint64(max(before, this.Len()))*itemUnits, result))
 }
 
 func (*ArrayPrototype) ToReversed(m *runtime.Machine, this value.Value) value.Value {
-	return spend(m, uint64(this.Length())*reverseItemUnits, arrayToReversed(this))
+	return spend(m, uint64(this.Len())*reverseItemUnits, arrayToReversed(this))
 }
 
 func (*ArrayPrototype) ToSorted(m *runtime.Machine, this, compare value.Value) value.Value {
@@ -360,11 +360,11 @@ func (*ArrayPrototype) ToString(m *runtime.Machine, this value.Value) value.Valu
 
 // Unshift là a.unshift(…items): all[0] là a.
 func (*ArrayPrototype) Unshift(m *runtime.Machine, all ...value.Value) value.Value {
-	this, before := all[0], all[0].Length()
+	this, before := all[0], all[0].Len()
 	if spliced := this.Splice(0, 0, all[1:]...); spliced.IsInvalid() {
 		return spliced
 	}
-	result := spend(m, uint64(this.Length())*itemUnits, value.Number(float64(this.Length())))
+	result := spend(m, uint64(this.Len())*itemUnits, value.Number(float64(this.Len())))
 	return grown(m, this, before, result)
 }
 
@@ -404,12 +404,12 @@ const maxArrayLength = 1 << 24
 // items là result của một chữ dời hay ghi các phần tử của this (fill, copyWithin, shift): một itemUnits mỗi phần tử,
 // trên độ dài lớn hơn của trước (before) và sau.
 func items(m *runtime.Machine, this value.Value, before int, result value.Value) value.Value {
-	return spend(m, uint64(max(before, this.Length()))*itemUnits, result)
+	return spend(m, uint64(max(before, this.Len()))*itemUnits, result)
 }
 
 // copied là result của một chữ chép sang mảng mới (slice, concat, with, toSpliced): copyItemUnits mỗi phần tử chép.
 func copied(m *runtime.Machine, result value.Value) value.Value {
-	return spend(m, uint64(result.Length())*copyItemUnits, result)
+	return spend(m, uint64(result.Len())*copyItemUnits, result)
 }
 
 // searched là result của indexOf, includes, lastIndexOf: một itemUnits mỗi phần tử đã so, tới chỗ tìm thấy; một chuỗi
@@ -418,7 +418,7 @@ func searched(m *runtime.Machine, this, search, result value.Value, last bool) v
 	if result.IsInvalid() {
 		return result
 	}
-	n := uint64(this.Length())
+	n := uint64(this.Len())
 	compared := n
 	if at := result.Number(); result.IsNumber() && at >= 0 && at < float64(n) {
 		if last {
@@ -439,7 +439,7 @@ func grown(m *runtime.Machine, this value.Value, before int, result value.Value)
 	if result.IsInvalid() {
 		return result
 	}
-	if n := this.Length(); n > before {
+	if n := this.Len(); n > before {
 		if failure := m.Made(uint64(n-before) * value.ItemBytes); failure.IsInvalid() {
 			return failure
 		}
@@ -470,9 +470,9 @@ func relative(m *runtime.Machine, a value.Value, length, whenAbsent int) (int, e
 // arrayConcat là a.concat(…items): một mảng trải các phần tử của nó ra, giá trị khác thêm nguyên. Lỗ của a và của
 // mảng được trải giữ nguyên trong kết quả, như JavaScript: kết quả mang dấu lỗ.
 func arrayConcat(m *runtime.Machine, this value.Value, arguments []value.Value) value.Value {
-	total := this.Length()
+	total := this.Len()
 	for _, item := range arguments {
-		total += max(item.Length(), 1)
+		total += max(item.Len(), 1)
 	}
 	if failure := m.Room(uint64(total) * value.ItemBytes); failure.IsInvalid() {
 		return failure
@@ -497,7 +497,7 @@ func arrayConcat(m *runtime.Machine, this value.Value, arguments []value.Value) 
 // arrayCopyWithin là a.copyWithin(target, start, end): chép một khúc của mảng đè lên chính nó, đọc từ bản chép trước
 // khi ghi nên hai khúc chồng nhau vẫn đúng.
 func arrayCopyWithin(m *runtime.Machine, this, target, start, end value.Value) value.Value {
-	length := this.Length()
+	length := this.Len()
 	to, err := relative(m, target, length, 0)
 	if err != nil {
 		return value.Error(err)
@@ -520,7 +520,7 @@ func arrayCopyWithin(m *runtime.Machine, this, target, start, end value.Value) v
 }
 
 func arrayFill(m *runtime.Machine, this, item, startValue, endValue value.Value) value.Value {
-	length := this.Length()
+	length := this.Len()
 	start, err := relative(m, startValue, length, 0)
 	if err != nil {
 		return value.Error(err)
@@ -547,14 +547,14 @@ func each(m *runtime.Machine, this value.Value, callback value.Value, backward b
 	if !callback.IsFunction() {
 		return value.Error(notAFunction(callback))
 	}
-	length := this.Length()
+	length := this.Len()
 	var buffer [3]value.Value // một mảng cho cả vòng: bên được gọi chép đối số, không giữ mảng
 	for step := range length {
 		i := step
 		if backward {
 			i = length - 1 - step
 		}
-		if i >= this.Length() {
+		if i >= this.Len() {
 			continue
 		}
 		item := this.Index(i)
@@ -576,7 +576,7 @@ func arrayFind(m *runtime.Machine, this, callback value.Value, backward, wantInd
 	if !callback.IsFunction() {
 		return value.Error(notAFunction(callback))
 	}
-	length := this.Length()
+	length := this.Len()
 	var buffer [3]value.Value
 	for step := range length {
 		i := step
@@ -612,7 +612,7 @@ func arrayReduce(m *runtime.Machine, this value.Value, arguments []value.Value, 
 	if !callback.IsFunction() {
 		return value.Error(notAFunction(callback))
 	}
-	length := this.Length()
+	length := this.Len()
 	step := 0
 	var accumulator value.Value
 	if len(arguments) > 1 {
@@ -627,7 +627,7 @@ func arrayReduce(m *runtime.Machine, this value.Value, arguments []value.Value, 
 	var buffer [4]value.Value
 	for ; step < length; step++ {
 		i := position(step, length, backward)
-		if i >= this.Length() {
+		if i >= this.Len() {
 			continue
 		}
 		buffer[0], buffer[1], buffer[2], buffer[3] = accumulator, this.Index(i), value.Number(float64(i)), this
@@ -683,7 +683,7 @@ func hasHolesWithin(v value.Value, depth float64, path []value.Value) bool {
 		return true
 	}
 	path = append(path, v)
-	for i := range v.Length() {
+	for i := range v.Len() {
 		if item := v.Index(i); item.IsArray() && depth > 0 && hasHolesWithin(item, depth-1, path) {
 			return true
 		}
@@ -700,7 +700,7 @@ func flatten(g *runtime.Grower, out []value.Value, v value.Value, depth float64,
 		}
 	}
 	path = append(path, v)
-	for i := range v.Length() {
+	for i := range v.Len() {
 		item := v.Index(i)
 		if item.IsArray() && depth > 0 {
 			var failure value.Value
@@ -734,7 +734,7 @@ func fromIndex(m *runtime.Machine, from value.Value, length int) (int, bool, err
 
 // arrayIncludes là a.includes(x, from): so như SameValueZero (NaN thấy NaN). Mảng rỗng trả false trước khi đổi from.
 func arrayIncludes(m *runtime.Machine, this, search, from value.Value) value.Value {
-	length := this.Length()
+	length := this.Len()
 	if length == 0 {
 		return value.Boolean(false)
 	}
@@ -755,7 +755,7 @@ func arrayIndexOf(m *runtime.Machine, this, search, from value.Value) value.Valu
 	if refused := refusesHoles(this, "indexOf"); refused.IsInvalid() {
 		return refused
 	}
-	length := this.Length()
+	length := this.Len()
 	if length == 0 {
 		return value.Number(-1)
 	}
@@ -777,7 +777,7 @@ func arrayLastIndexOf(m *runtime.Machine, this, search value.Value, rest []value
 	if refused := refusesHoles(this, "lastIndexOf"); refused.IsInvalid() {
 		return refused
 	}
-	length := this.Length()
+	length := this.Len()
 	if length == 0 {
 		return value.Number(-1)
 	}
@@ -846,7 +846,7 @@ func arrayToReversed(this value.Value) value.Value {
 }
 
 func arraySlice(m *runtime.Machine, this, startValue, endValue value.Value) value.Value {
-	length := this.Length()
+	length := this.Len()
 	start, err := relative(m, startValue, length, 0)
 	if err != nil {
 		return value.Error(err)
@@ -868,7 +868,7 @@ func arraySlice(m *runtime.Machine, this, startValue, endValue value.Value) valu
 // arraySplice là a.splice(start, deleteCount, …items) (inPlace) và a.toSpliced: vắng deleteCount thì gỡ tới cuối,
 // không đối số nào thì không gỡ gì. splice trả các phần tử đã gỡ, toSpliced trả mảng mới.
 func arraySplice(m *runtime.Machine, this value.Value, arguments []value.Value, inPlace bool) value.Value {
-	length := this.Length()
+	length := this.Len()
 	start, err := relative(m, argument(arguments, 0), length, 0)
 	if err != nil {
 		return value.Error(err)
@@ -909,7 +909,7 @@ func arrayWith(m *runtime.Machine, this, index, item value.Value) value.Value {
 	if err != nil {
 		return value.Error(err)
 	}
-	length := float64(this.Length())
+	length := float64(this.Len())
 	if n < 0 {
 		n += length
 	}
@@ -927,7 +927,7 @@ func arrayWith(m *runtime.Machine, this, index, item value.Value) value.Value {
 // phần tử) để mảng như cũ.
 func arraySort(m *runtime.Machine, this, compare value.Value, inPlace bool) value.Value {
 	if !compare.IsFunction() {
-		if n := uint64(this.Length()); n >= 2 {
+		if n := uint64(this.Len()); n >= 2 {
 			if failure := m.Spend(n * uint64(bits.Len64(n)) * sortUnits); failure.IsInvalid() {
 				return failure
 			}

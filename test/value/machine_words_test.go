@@ -58,10 +58,10 @@ func TestMachineWordsTakeTheirArguments(t *testing.T) {
 		return word(library.Struct(), m, arguments)
 	}
 	one, two := value.Number(1), value.Number(2)
-	if got := call("four", one); got.Length() != 4 || got.Index(0).Number() != 1 || !got.Index(1).IsUndefined() || !got.Index(3).IsUndefined() {
+	if got := call("four", one); got.Len() != 4 || got.Index(0).Number() != 1 || !got.Index(1).IsUndefined() || !got.Index(3).IsUndefined() {
 		t.Errorf("four(1): %v, want [1, undefined, undefined, undefined]", got)
 	}
-	if got := call("two", one, two, value.Number(3)); got.Length() != 2 || got.Index(1).Number() != 2 {
+	if got := call("two", one, two, value.Number(3)); got.Len() != 2 || got.Index(1).Number() != 2 {
 		t.Errorf("two(1, 2, 3): %v, want [1, 2]", got)
 	}
 	if got := call("many", one, two, one); got.Number() != 3 {

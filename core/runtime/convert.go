@@ -163,7 +163,7 @@ func join(run *Machine, v value.Value, separator string, seen []value.Value) (st
 	seen = append(seen, v)
 	var b strings.Builder
 	g := Grower{run: run}
-	for i := range v.Length() {
+	for i := range v.Len() {
 		if i > 0 {
 			b.WriteString(separator)
 		}

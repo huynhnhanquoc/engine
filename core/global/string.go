@@ -356,7 +356,7 @@ func (*StringPrototype) Split(m *runtime.Machine, this, separator, limit value.V
 	result := split(m, this, separator, limit)
 	pieces := uint64(0)
 	if !result.IsInvalid() {
-		pieces = uint64(result.Length()) * pieceUnits
+		pieces = uint64(result.Len()) * pieceUnits
 	}
 	return reading(m, result, 0, pieces, this, separator, limit)
 }
@@ -420,29 +420,6 @@ func (*StringPrototype) ToString(m *runtime.Machine, this value.Value) value.Val
 // ValueOf là s.valueOf(): chính s.
 func (*StringPrototype) ValueOf(m *runtime.Machine, this value.Value) value.Value {
 	return making(m, this, this)
-}
-
-// Trim là s.trim(): bỏ khoảng trắng hai đầu.
-func (*StringPrototype) Trim(m *runtime.Machine, this value.Value) value.Value {
-	return reading(m, this.TrimSpace(), 0, 0, this)
-}
-
-// TrimStart là s.trimStart(); TrimLeft là tên cũ của nó.
-func (*StringPrototype) TrimStart(m *runtime.Machine, this value.Value) value.Value {
-	return reading(m, this.TrimSpaceLeft(), 0, 0, this)
-}
-
-func (p *StringPrototype) TrimLeft(m *runtime.Machine, this value.Value) value.Value {
-	return p.TrimStart(m, this)
-}
-
-// TrimEnd là s.trimEnd(); TrimRight là tên cũ của nó.
-func (*StringPrototype) TrimEnd(m *runtime.Machine, this value.Value) value.Value {
-	return reading(m, this.TrimSpaceRight(), 0, 0, this)
-}
-
-func (p *StringPrototype) TrimRight(m *runtime.Machine, this value.Value) value.Value {
-	return p.TrimEnd(m, this)
 }
 
 // Cách làm của các chữ của chuỗi (string.go): năng lượng, và phần chung của các chữ.

@@ -131,7 +131,7 @@ func TestParseArraysExact(t *testing.T) {
 	json, _ := lookup("JSON")
 	arguments := []value.Value{value.String(text)}
 	allocs := testing.AllocsPerRun(20, func() {
-		if v := runtime.Invoke(newMachine(), json, "parse", arguments); v.Length() != 100 {
+		if v := runtime.Invoke(newMachine(), json, "parse", arguments); v.Len() != 100 {
 			t.Fatal(v, v.Error())
 		}
 	})
@@ -140,8 +140,8 @@ func TestParseArraysExact(t *testing.T) {
 	}
 	v := parse(t, newMachine(), text)
 	inner := v.Index(99)
-	if r := inner.Push(value.Number(1)); r.IsInvalid() || inner.Length() != 4 || v.Index(98).Length() != 3 {
-		t.Errorf("a parsed array takes no item: %v, lengths %d %d", r.Error(), inner.Length(), v.Index(98).Length())
+	if r := inner.Push(value.Number(1)); r.IsInvalid() || inner.Len() != 4 || v.Index(98).Len() != 3 {
+		t.Errorf("a parsed array takes no item: %v, lengths %d %d", r.Error(), inner.Len(), v.Index(98).Len())
 	}
 }
 

@@ -535,7 +535,7 @@ func describe(v value.Value) string {
 	case v.IsTime():
 		return "date:" + strconv.FormatInt(v.Time().UnixMilli(), 10)
 	case v.IsArray():
-		parts := make([]string, v.Length())
+		parts := make([]string, v.Len())
 		for i := range parts {
 			parts[i] = describe(v.Index(i))
 		}

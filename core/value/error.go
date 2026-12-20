@@ -59,7 +59,7 @@ func Error(err error) Value {
 	if err == nil {
 		return Value{}
 	}
-	return Value{kind: invalid, data: err}
+	return Value{kind: _invalid_, data: err}
 }
 
 // fault là lỗi Fail tạo và Within gắn chỗ. Lời báo của nó trong Go có chỗ đứng trước ("at: message"); Message thì không.
@@ -80,7 +80,7 @@ func (f *fault) Unwrap() error { return f.cause }
 // Fail là một lỗi có mã: value.Fail(value.RangeCode, "invalid count value: %s", n). %w trong format giữ lỗi gốc cho
 // errors.Is như Invalid.
 func Fail(code, format string, arguments ...any) Value {
-	return Value{kind: invalid, data: Errorf(code, format, arguments...)}
+	return Value{kind: _invalid_, data: Errorf(code, format, arguments...)}
 }
 
 // Errorf là lỗi có mã cho code Go trả error chứ không phải Value (một bước đọc, một hàm chuyển): khi nó thành Value
@@ -99,7 +99,7 @@ func RangeError(format string, arguments ...any) Value { return Fail(RangeCode, 
 // không phải lỗi. Trả error chứ không phải string: một phương thức Error() string sẽ biến mọi Value thành một error
 // của Go, và fmt sẽ in mọi Value bằng nó.
 func (v Value) Error() error {
-	if v.kind != invalid {
+	if v.kind != _invalid_ {
 		return nil
 	}
 	return v.data.(error)
@@ -110,7 +110,7 @@ func (v Value) Error() error {
 // "application.website.listen[1]". Mỗi tầng chỉ nói tên của nó, tầng ngoài thêm phần của mình. v không phải lỗi, hay
 // path rỗng, thì trả nguyên v; v không bị đổi.
 func (v Value) Within(path string) Value {
-	if v.kind != invalid || path == "" {
+	if v.kind != _invalid_ || path == "" {
 		return v
 	}
 	f := *v.fault()
@@ -122,7 +122,7 @@ func (v Value) Within(path string) Value {
 	default:
 		f.at = path + "." + f.at
 	}
-	return Value{kind: invalid, data: &f}
+	return Value{kind: _invalid_, data: &f}
 }
 
 // Code, Message, At đọc thẳng lỗi v mang, không dựng một fault để đọc một trường của nó (26/11/2026): với một lỗi của
@@ -132,7 +132,7 @@ func (v Value) Within(path string) Value {
 // Code là mã của lỗi v: "" khi lỗi không có mã (Invalid, Error), hay v không phải lỗi. Một lỗi của Invalid hay Error bọc
 // một lỗi có mã (%w) mang mã ấy.
 func (v Value) Code() string {
-	if v.kind != invalid {
+	if v.kind != _invalid_ {
 		return ""
 	}
 	err := v.data.(error)
@@ -154,7 +154,7 @@ func wrappedCode(err error) string {
 
 // Message là lời báo của lỗi v, không có chỗ (error.message); "" khi v không phải lỗi.
 func (v Value) Message() string {
-	if v.kind != invalid {
+	if v.kind != _invalid_ {
 		return ""
 	}
 	err := v.data.(error)
@@ -166,7 +166,7 @@ func (v Value) Message() string {
 
 // At là chỗ của lỗi v (error.at): "" khi chưa gắn, hay v không phải lỗi. Chỉ Within gắn chỗ, và nó luôn cất một fault.
 func (v Value) At() string {
-	if v.kind != invalid {
+	if v.kind != _invalid_ {
 		return ""
 	}
 	if f, ok := v.data.(*fault); ok {

@@ -2,31 +2,11 @@ package value
 
 // Mỗi Is… hỏi v có phải một loại không; Go hỏi bằng chúng, chương trình JS hỏi bằng Typeof.
 
-func (v Value) IsString() bool   { return v.kind == text }
-func (v Value) IsBytes() bool    { return v.kind == bytes }
-func (v Value) IsTime() bool     { return v.kind == datetime }
-func (v Value) IsObject() bool   { return v.kind == object }
-func (v Value) IsArray() bool    { return v.kind == array }
-func (v Value) IsStruct() bool   { return v.kind == structure }
-func (v Value) IsFunction() bool { return v.kind == function }
-func (v Value) IsInvalid() bool  { return v.kind == invalid }
-
-// Identical là v và w là cùng một thứ: cùng loại; cùng bit số (0 và -0 khác nhau, NaN cùng bit thì giống); cùng chuỗi;
-// cùng chỗ sau con trỏ với object, mảng, struct, hàm, lỗi; cùng dãy byte trong bộ nhớ với bytes. Các luật bằng nhau
-// của JavaScript (===, Object.is, includes) dựng trên nó, ở core/runtime. Hàm so bằng ==, nên thứ Function mang
-// phải so được (một con trỏ), không phải một func của Go.
-func (v Value) Identical(w Value) bool {
-	if v.kind != w.kind || v.number != w.number {
-		return false
-	}
-	switch v.kind {
-	case text:
-		return v.rawText() == w.rawText()
-	case bytes:
-		a, b := v.data.([]byte), w.data.([]byte)
-		return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
-	case object, array, structure, function, invalid:
-		return v.data == w.data
-	}
-	return true
-}
+func (v Value) IsString() bool   { return v.kind == _text_ }
+func (v Value) IsBytes() bool    { return v.kind == _bytes_ }
+func (v Value) IsTime() bool     { return v.kind == _datetime_ }
+func (v Value) IsObject() bool   { return v.kind == _object_ }
+func (v Value) IsArray() bool    { return v.kind == _array_ }
+func (v Value) IsStruct() bool   { return v.kind == _structure_ }
+func (v Value) IsFunction() bool { return v.kind == _function_ }
+func (v Value) IsInvalid() bool  { return v.kind == _invalid_ }

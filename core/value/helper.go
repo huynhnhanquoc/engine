@@ -48,21 +48,21 @@ func store[T any](dst *T, v Value, read func(Value) (T, error)) error {
 // any thoát ra heap). Lỗi thì giá trị trả về là giá trị rỗng của kiểu ấy.
 
 func readString(v Value) (string, error) {
-	if v.kind != text {
+	if v.kind != _text_ {
 		return "", Errorf(TypeCode, "takes a string, got %s", v.Typeof())
 	}
 	return v.rawText(), nil
 }
 
 func readBool(v Value) (bool, error) {
-	if v.kind != boolean {
+	if v.kind != _boolean_ {
 		return false, Errorf(TypeCode, "takes a boolean, got %s", v.Typeof())
 	}
 	return v.number == 1, nil
 }
 
 func readInt(v Value) (int, error) {
-	if v.kind != number {
+	if v.kind != _number_ {
 		return 0, Errorf(TypeCode, "takes an integer, got %s", v.Typeof())
 	}
 	n := v.Number()
@@ -76,7 +76,7 @@ func readInt(v Value) (int, error) {
 }
 
 func readInt64(v Value) (int64, error) {
-	if v.kind != number {
+	if v.kind != _number_ {
 		return 0, Errorf(TypeCode, "takes an integer, got %s", v.Typeof())
 	}
 	n := v.Number()
@@ -90,21 +90,21 @@ func readInt64(v Value) (int64, error) {
 }
 
 func readFloat(v Value) (float64, error) {
-	if v.kind != number {
+	if v.kind != _number_ {
 		return 0, Errorf(TypeCode, "takes a number, got %s", v.Typeof())
 	}
 	return v.Number(), nil
 }
 
 func readTime(v Value) (time.Time, error) {
-	if v.kind != datetime {
+	if v.kind != _datetime_ {
 		return time.Time{}, Errorf(TypeCode, "takes a time, got %s", v.Typeof())
 	}
 	return v.Time(), nil
 }
 
 func readBytes(v Value) ([]byte, error) {
-	if v.kind != bytes {
+	if v.kind != _bytes_ {
 		return nil, Errorf(TypeCode, "takes bytes, got %s", v.Typeof())
 	}
 	return v.Bytes(), nil
@@ -138,13 +138,13 @@ func whole(n float64) string {
 // (listen của website hay của database): chỗ gọi thêm vào, value.Invalid("listen: %w", err).
 func (v Value) HostPort() (string, error) {
 	switch v.kind {
-	case number:
+	case _number_:
 		n := v.Number()
 		if n < 1 || n > 65535 || n != math.Trunc(n) {
 			return "", fmt.Errorf("port %v is not an integer from 1 to 65535", n)
 		}
 		return net.JoinHostPort("", strconv.Itoa(int(n))), nil
-	case text:
+	case _text_:
 		address := v.String()
 		host, port, err := net.SplitHostPort(address)
 		if err != nil {
@@ -162,7 +162,7 @@ func (v Value) HostPort() (string, error) {
 // ByteSize là số byte v viết, ở dạng số nguyên dương ghép ngay với đơn vị chữ thường kb, mb hay gb ("512kb", "64mb",
 // "2gb"; 1 kb = 1024 byte). Dùng chung cho memory của application, website, schedule, desktop và mobile.
 func (v Value) ByteSize() (int64, error) {
-	if v.kind != text {
+	if v.kind != _text_ {
 		return 0, fmt.Errorf(`a size is a string like "512kb", "64mb" or "2gb", got %s`, v.Typeof())
 	}
 	s := v.String()
@@ -190,7 +190,7 @@ func (v Value) ByteSize() (int64, error) {
 // cache, persist, timeout của http, queue, lịch khi engine làm tới (owner 23/11). Chặt hơn time.ParseDuration của Go:
 // một đơn vị ("1h30m" là lỗi), không số lẻ, không số âm, và có d, mà Go không có.
 func (v Value) TimeSpan() (time.Duration, error) {
-	if v.kind != text {
+	if v.kind != _text_ {
 		return 0, fmt.Errorf(`a time is a string like "500ms", "30s" or "2m", got %s`, v.Typeof())
 	}
 	s := v.String()

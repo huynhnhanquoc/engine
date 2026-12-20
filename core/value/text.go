@@ -166,9 +166,9 @@ func asciiUnits(u []uint16, s string) bool {
 
 func (v Value) TrimSpace() Value {
 	switch v.kind {
-	case invalid:
+	case _invalid_:
 		return v
-	case text:
+	case _text_:
 		return v.Text().TrimSpace()
 	}
 	return notText("TrimSpace", v)
@@ -176,9 +176,9 @@ func (v Value) TrimSpace() Value {
 
 func (v Value) TrimSpaceLeft() Value {
 	switch v.kind {
-	case invalid:
+	case _invalid_:
 		return v
-	case text:
+	case _text_:
 		return v.Text().TrimSpaceLeft()
 	}
 	return notText("TrimSpaceLeft", v)
@@ -186,9 +186,9 @@ func (v Value) TrimSpaceLeft() Value {
 
 func (v Value) TrimSpaceRight() Value {
 	switch v.kind {
-	case invalid:
+	case _invalid_:
 		return v
-	case text:
+	case _text_:
 		return v.Text().TrimSpaceRight()
 	}
 	return notText("TrimSpaceRight", v)
@@ -196,12 +196,22 @@ func (v Value) TrimSpaceRight() Value {
 
 func (v Value) MergeSurrogates() Value {
 	switch v.kind {
-	case invalid:
+	case _invalid_:
 		return v
-	case text:
+	case _text_:
 		return v.Text().MergeSurrogates()
 	}
 	return notText("MergeSurrogates", v)
+}
+
+// TextWords là chữ JavaScript của một chuỗi viết thuần trên Value (20/12/2026, như engine1): tên → chữ, this là
+// chuỗi. Không gọi gì của chương trình; năng lượng và byte tính ở cửa gọi (core/runtime).
+var TextWords = map[string]func(this Value, arguments []Value) Value{
+	"trim":      func(this Value, _ []Value) Value { return this.TrimSpace() },
+	"trimStart": func(this Value, _ []Value) Value { return this.TrimSpaceLeft() },
+	"trimLeft":  func(this Value, _ []Value) Value { return this.TrimSpaceLeft() },
+	"trimEnd":   func(this Value, _ []Value) Value { return this.TrimSpaceRight() },
+	"trimRight": func(this Value, _ []Value) Value { return this.TrimSpaceRight() },
 }
 
 // notText là lỗi của một chữ chuỗi gặp v không phải chuỗi.

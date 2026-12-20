@@ -24,31 +24,22 @@ type list struct {
 
 // Array là một mảng giữ bản chép của items: sửa items sau đó không sửa mảng.
 func Array(items ...Value) Value {
-	return Value{kind: array, data: &list{items: slices.Clone(items)}}
+	return Value{kind: _array_, data: &list{items: slices.Clone(items)}}
 }
 
 // ArrayOf là một mảng giữ chính items, không chép: cho một slice bên gọi vừa dựng và không dùng nữa (lệnh MAKE, kết
 // quả của map, filter, split…), nơi Array chép một lần thừa. Một slice bên gọi còn giữ (đối số của một hàm có sẵn là
 // một khúc ngăn xếp) phải qua Array.
 func ArrayOf(items []Value) Value {
-	return Value{kind: array, data: &list{items: items}}
+	return Value{kind: _array_, data: &list{items: items}}
 }
 
 // list là thứ mảng v giữ; nil khi v không phải mảng.
 func (v Value) list() *list {
-	if l, ok := v.data.(*list); ok && v.kind == array {
+	if l, ok := v.data.(*list); ok && v.kind == _array_ {
 		return l
 	}
 	return nil
-}
-
-// Length là số phần tử của mảng v; 0 khi v không phải mảng.
-func (v Value) Length() int {
-	l := v.list()
-	if l == nil {
-		return 0
-	}
-	return len(l.items)
 }
 
 // Index là phần tử thứ i của mảng v; undefined ngoài mảng hay khi v không phải mảng.
@@ -191,7 +182,7 @@ func (v Value) Splice(start, count int, items ...Value) Value {
 	count = max(0, min(count, len(l.items)-start))
 	removed := slices.Clone(l.items[start : start+count])
 	l.items = slices.Replace(l.items, start, start+count, items...)
-	return Value{kind: array, data: &list{items: removed}}
+	return Value{kind: _array_, data: &list{items: removed}}
 }
 
 // frozenLength là lỗi của một phép ghi length lên mảng đã đóng băng.

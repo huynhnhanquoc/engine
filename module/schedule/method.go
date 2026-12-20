@@ -15,10 +15,10 @@ func (s *Schedule) Run(folders value.Value) value.Value {
 			return value.Fail(value.TypeCode, "schedule.run: the folder cannot be empty")
 		}
 	case folders.IsArray():
-		if folders.Length() == 0 {
+		if folders.Len() == 0 {
 			return value.Fail(value.TypeCode, "schedule.run takes at least one folder")
 		}
-		for i := range folders.Length() {
+		for i := range folders.Len() {
 			if f := folders.Index(i); !f.IsString() || f.String() == "" {
 				return value.Fail(value.TypeCode, "schedule.run[%d] takes a folder as a string, got %s", i, f.Typeof())
 			}

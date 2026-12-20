@@ -58,12 +58,12 @@ func own(v value.Value, key string) (value.Value, bool) {
 	case v.IsString():
 		s := v.String()
 		if key == "length" {
-			return value.Number(float64(value.UnitLength(s))), true
+			return value.Number(float64(v.Text().Length())), true
 		}
 		if i, ok := arrayIndex(key); ok {
 			t := remember(s)
 			if unit, found := t.UnitAt(i); found {
-				return value.String(value.UnitString(unit)), true
+				return value.FromUnit(unit), true
 			}
 			return value.Undefined(), true
 		}
@@ -128,7 +128,7 @@ func HasOwn(v value.Value, key string) bool {
 	case v.IsArray():
 		return key == "length" || isIndexBelow(key, v.Length())
 	case v.IsString():
-		return key == "length" || isIndexBelow(key, value.UnitLength(v.String()))
+		return key == "length" || isIndexBelow(key, v.Text().Length())
 	}
 	if library, ok := libraryOf(v); ok {
 		if has, _ := libraryHas(library, key); has {
@@ -195,10 +195,10 @@ func OwnEntries(run *Machine, v value.Value) ([]string, []value.Value, error) {
 		}
 		return keys, items, nil
 	case v.IsString():
-		us := value.Units(v.String())
+		us := v.Text().Units()
 		keys, items := make([]string, len(us)), make([]value.Value, len(us))
 		for i, unit := range us {
-			keys[i], items[i] = strconv.Itoa(i), value.String(value.UnitString(unit))
+			keys[i], items[i] = strconv.Itoa(i), value.FromUnit(unit)
 		}
 		return keys, items, nil
 	}
@@ -247,7 +247,7 @@ func CodePoints(s string) []value.Value {
 	var out []value.Value
 	for i := 0; i < len(s); {
 		size := 3
-		if _, lone := value.LoneSurrogateAt(s, i); !lone {
+		if _, lone := value.TextOf(s).LoneSurrogateAt(i); !lone {
 			_, size = utf8.DecodeRuneInString(s[i:])
 		}
 		out = append(out, value.String(s[i:i+size]))
@@ -278,7 +278,7 @@ func read(run *Machine, v value.Value, key string) value.Value {
 	} else if i, ok := arrayIndex(key); ok {
 		result = value.Undefined()
 		if unit, ok := t.UnitAt(i); ok {
-			result = value.String(value.UnitString(unit))
+			result = value.FromUnit(unit)
 		}
 	} else {
 		return Get(run, v, key)
@@ -392,7 +392,7 @@ func (t *TextMemo) UnitAt(i int) (uint16, bool) {
 	if reached < i || at >= len(t.text) {
 		return 0, false
 	}
-	r := value.ReadUnits(t.text, at)
+	r := value.TextOf(t.text).Reader(at)
 	unit, _ := r.Next()
 	if mid {
 		unit, _ = r.Next()
@@ -401,7 +401,7 @@ func (t *TextMemo) UnitAt(i int) (uint16, bool) {
 }
 
 // slice là các đơn vị [start, end) (0 ≤ start, kẹp ở độ dài): byte của chuỗi khi hai đầu rơi đúng ranh giới ký tự,
-// không thì viết lại các đơn vị (cắt giữa một cặp, hiếm), như value.UnitSlice. Con trỏ dừng ở start, không ở end: đoạn
+// không thì viết lại các đơn vị (cắt giữa một cặp, hiếm), như Text.Slice. Con trỏ dừng ở start, không ở end: đoạn
 // start..end đi riêng, nên s.slice(-3) hay s.endsWith(x) lần sau bắt đầu ngay ở chỗ con trỏ, không đi lại từ đầu.
 func (t *TextMemo) Slice(start, end int) string {
 	if start >= end {
@@ -412,14 +412,14 @@ func (t *TextMemo) Slice(start, end int) string {
 	case reached < start:
 		return ""
 	case cut:
-		return value.EncodeUnits(value.Units(t.text)[start:min(end, t.Length())])
+		return value.TextOf(t.text).Slice(start, min(end, t.Length())).String()
 	case t.length >= 0 && t.ascii:
 		return t.text[from:min(end, t.length)]
 	}
 	to, _, cut, ascii, other := advance(t.text, from, end-start)
 	t.walked(ascii, other)
 	if cut {
-		return value.EncodeUnits(value.Units(t.text)[start:min(end, t.Length())])
+		return value.TextOf(t.text).Slice(start, min(end, t.Length())).String()
 	}
 	return t.text[from:to]
 }
@@ -466,7 +466,7 @@ func step(s string, at int) (size, units int) {
 			return 3, 1
 		}
 	}
-	if _, ok := value.LoneSurrogateAt(s, at); ok {
+	if _, ok := value.TextOf(s).LoneSurrogateAt(at); ok {
 		return 3, 1
 	}
 	c, size := utf8.DecodeRuneInString(s[at:])

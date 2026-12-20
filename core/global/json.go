@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/huynhnhanquoc/engine/core/runtime"
@@ -330,7 +331,7 @@ func (p *jsonParser) string() (string, error) {
 			}
 			b = append(b, p.text[start:p.at]...)
 			p.at++
-			return value.MergeSurrogates(string(b)), nil
+			return value.TextOf(string(b)).MergeSurrogates().String(), nil
 		case c < 0x20:
 			return "", p.fail("control character in a string")
 		case c == '\\':
@@ -360,12 +361,16 @@ func (p *jsonParser) string() (string, error) {
 				p.at += 4
 				if unit >= 0xD800 && unit < 0xDC00 && p.at+6 < len(p.text) && p.text[p.at+1] == '\\' && p.text[p.at+2] == 'u' {
 					if low, ok := p.hex4(p.at + 3); ok && low >= 0xDC00 && low < 0xE000 {
-						b = append(b, value.EncodeUnits([]uint16{unit, low})...)
+						b = utf8.AppendRune(b, utf16.DecodeRune(rune(unit), rune(low)))
 						p.at += 6
 						break
 					}
 				}
-				b = value.AppendUnit(b, unit)
+				if unit >= 0xD800 && unit < 0xE000 {
+					b = append(b, value.FromUnit(unit).String()...) // một nửa cặp: dạng ba byte của value
+				} else {
+					b = utf8.AppendRune(b, rune(unit))
+				}
 			default:
 				return "", p.fail("bad escape")
 			}
@@ -560,7 +565,7 @@ func jsonIndent(space value.Value) string {
 		return strings.Repeat(" ", int(min(10, n)))
 	case space.IsString():
 		s := space.String()
-		return value.UnitSlice(s, 0, min(10, value.UnitLength(s)))
+		return value.TextOf(s).Slice(0, 10).String()
 	}
 	return ""
 }
@@ -841,7 +846,7 @@ func (w *jsonWriter) quote(s string) error {
 		case c < utf8.RuneSelf:
 			b = append(b, c)
 		default:
-			if unit, ok := value.LoneSurrogateAt(s, i); ok {
+			if unit, ok := value.TextOf(s).LoneSurrogateAt(i); ok {
 				b = append(b, '\\', 'u', hexDigits[unit>>12], hexDigits[unit>>8&0xF], hexDigits[unit>>4&0xF], hexDigits[unit&0xF])
 				i += 3
 				continue

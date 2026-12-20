@@ -38,7 +38,7 @@ func (*String) FromCharCode(m *runtime.Machine, arguments ...value.Value) value.
 		}
 		units[i] = uint16(toUint32(n))
 	}
-	return builtText(value.EncodeUnits(units))
+	return builtText(value.FromUnits(units))
 }
 
 // FromCodePoint là String.fromCodePoint(…): mỗi đối số đổi thành số rồi kiểm, trước khi tới đối số sau, như JavaScript:
@@ -61,7 +61,7 @@ func (*String) FromCodePoint(m *runtime.Machine, arguments ...value.Value) value
 			units = append(units, uint16(0xD800+point>>10), uint16(0xDC00+point&0x3FF))
 		}
 	}
-	return builtText(value.EncodeUnits(units))
+	return builtText(value.FromUnits(units))
 }
 
 // StringPrototype là chữ của một giá trị chuỗi, như String.prototype của JavaScript (18/12/2026, dời từ bảng
@@ -88,7 +88,7 @@ func (*StringPrototype) At(m *runtime.Machine, this, index value.Value) value.Va
 	}
 	result := value.Undefined()
 	if unit, _, ok := unitAtNumber(t, n); ok {
-		result = value.String(value.UnitString(unit))
+		result = value.FromUnit(unit)
 	}
 	return spend(m, t.Take(), result)
 }
@@ -103,7 +103,7 @@ func (*StringPrototype) CharAt(m *runtime.Machine, this, index value.Value) valu
 	t := m.Text(this.String(), &local)
 	result := value.String("")
 	if unit, _, ok := unitAtNumber(t, n); ok {
-		result = value.String(value.UnitString(unit))
+		result = value.FromUnit(unit)
 	}
 	return spend(m, t.Take(), result)
 }
@@ -158,9 +158,9 @@ func (*StringPrototype) Concat(m *runtime.Machine, all ...value.Value) value.Val
 		if failure := m.Room(uint64(len(s) + len(piece))); failure.IsInvalid() {
 			return failure
 		}
-		s = value.ConcatText(s, piece)
+		s += piece
 	}
-	return making(m, value.String(s), this, pieces...)
+	return making(m, value.String(s).MergeSurrogates(), this, pieces...)
 }
 
 // Includes là s.includes(search, position).
@@ -170,7 +170,7 @@ func (*StringPrototype) Includes(m *runtime.Machine, this, search, position valu
 	if err != nil {
 		return value.Error(err)
 	}
-	return reading(m, value.Boolean(value.UnitIndex(s, needle, from) >= 0), 0, 0, this, search, position)
+	return reading(m, value.Boolean(value.TextOf(s).Index(value.TextOf(needle), from) >= 0), 0, 0, this, search, position)
 }
 
 // IndexOf là s.indexOf(search, position).
@@ -180,7 +180,7 @@ func (*StringPrototype) IndexOf(m *runtime.Machine, this, search, position value
 	if err != nil {
 		return value.Error(err)
 	}
-	return reading(m, value.Number(float64(value.UnitIndex(s, needle, from))), 0, 0, this, search, position)
+	return reading(m, value.Number(float64(value.TextOf(s).Index(value.TextOf(needle), from))), 0, 0, this, search, position)
 }
 
 // StartsWith là s.startsWith(search, position): chỉ đi tới position rồi bằng độ dài của search (con trỏ), không đếm
@@ -247,29 +247,29 @@ func (*StringPrototype) LastIndexOf(m *runtime.Machine, this, search, position v
 	if err != nil {
 		return value.Error(err)
 	}
-	length := value.UnitLength(s)
+	length := value.TextOf(s).Length()
 	from := length
 	if n == n {
 		from = clampIndex(n, length)
 	}
-	return reading(m, value.Number(float64(value.UnitLastIndex(s, needle, from))), 1, 0, this, search, position)
+	return reading(m, value.Number(float64(value.TextOf(s).LastIndex(value.TextOf(needle), from))), 1, 0, this, search, position)
 }
 
 // IsWellFormed là s.isWellFormed(): không có nửa cặp nào đứng một mình.
 func (*StringPrototype) IsWellFormed(m *runtime.Machine, this value.Value) value.Value {
-	return reading(m, value.Boolean(!value.HasLoneSurrogate(this.String())), 0, 0, this)
+	return reading(m, value.Boolean(!this.Text().HasLoneSurrogate()), 0, 0, this)
 }
 
 // ToWellFormed là s.toWellFormed(): mỗi nửa cặp đứng một mình thành U+FFFD.
 func (*StringPrototype) ToWellFormed(m *runtime.Machine, this value.Value) value.Value {
 	s := this.String()
-	if !value.HasLoneSurrogate(s) {
+	if !value.TextOf(s).HasLoneSurrogate() {
 		return reading(m, this, 0, 0, this)
 	}
 	var b strings.Builder
 	b.Grow(len(s))
 	for i := 0; i < len(s); {
-		if _, ok := value.LoneSurrogateAt(s, i); ok {
+		if _, ok := value.TextOf(s).LoneSurrogateAt(i); ok {
 			b.WriteString("\uFFFD")
 			i += 3
 			continue
@@ -364,7 +364,7 @@ func (*StringPrototype) Split(m *runtime.Machine, this, separator, limit value.V
 // Substr là s.substr(start, length): start âm đếm từ cuối.
 func (*StringPrototype) Substr(m *runtime.Machine, this, start, length value.Value) value.Value {
 	s := this.String()
-	size := value.UnitLength(s)
+	size := value.TextOf(s).Length()
 	n, err := integer(m, start)
 	if err != nil {
 		return value.Error(err)
@@ -378,7 +378,7 @@ func (*StringPrototype) Substr(m *runtime.Machine, this, start, length value.Val
 	}
 	count = math.Max(0, math.Min(count, float64(size)))
 	to := min(from+int(count), size)
-	return reading(m, value.String(value.UnitSlice(s, from, to)), 0, 0, this, start, length)
+	return reading(m, value.TextOf(s).Slice(from, to), 0, 0, this, start, length)
 }
 
 // Substring là s.substring(start, end): âm là 0, hai đầu đổi chỗ khi start lớn hơn.
@@ -473,7 +473,7 @@ func sliceFrom(t *runtime.TextMemo, start int) string {
 	case reached < start:
 		return ""
 	case cut:
-		return value.EncodeUnits(value.Units(text)[start:])
+		return value.TextOf(text).Slice(start, len(text)).String()
 	}
 	return text[from:]
 }
@@ -497,7 +497,7 @@ func reading(m *runtime.Machine, result value.Value, slow int, pieces uint64, th
 	if n < runtime.SmallText {
 		return spend(m, pieces, result)
 	}
-	ascii := value.IsASCII(this.String())
+	ascii := this.Text().IsASCII()
 	if slow > 0 && ascii {
 		return spend(m, pieces+uint64(n/slow), result)
 	}
@@ -526,7 +526,7 @@ func searchAndPosition(m *runtime.Machine, s string, search, position value.Valu
 	if err != nil {
 		return "", 0, err
 	}
-	length := value.UnitLength(s)
+	length := value.TextOf(s).Length()
 	from := whenAbsent
 	if !position.IsUndefined() {
 		n, err := integer(m, position)
@@ -555,7 +555,7 @@ func pad(m *runtime.Machine, this, maxLength, fillValue value.Value, atStart boo
 	if err != nil {
 		return value.Error(err)
 	}
-	length := value.UnitLength(s)
+	length := value.TextOf(s).Length()
 	if n <= float64(length) {
 		return this
 	}
@@ -572,11 +572,11 @@ func pad(m *runtime.Machine, this, maxLength, fillValue value.Value, atStart boo
 		return runtime.TooLong()
 	}
 	missing := int(n) - length
-	fillLength := value.UnitLength(fill)
+	fillLength := value.TextOf(fill).Length()
 	if failure := m.Room(uint64(len(s)) + uint64(missing/fillLength+1)*uint64(len(fill))); failure.IsInvalid() {
 		return failure
 	}
-	filler := strings.Repeat(fill, missing/fillLength) + value.UnitSlice(fill, 0, missing%fillLength)
+	filler := strings.Repeat(fill, missing/fillLength) + value.TextOf(fill).Slice(0, missing%fillLength).String()
 	if len(filler)+len(s) > runtime.MaxStringLength {
 		return runtime.TooLong()
 	}
@@ -739,11 +739,11 @@ func split(m *runtime.Machine, this, separatorValue, limitValue value.Value) val
 }
 
 // builtText là s đã dựng, hay lỗi khi nó dài quá runtime.MaxStringLength.
-func builtText(s string) value.Value {
-	if len(s) > runtime.MaxStringLength {
+func builtText(s value.Value) value.Value {
+	if len(s.String()) > runtime.MaxStringLength {
 		return runtime.TooLong()
 	}
-	return value.String(s)
+	return s
 }
 
 // toUpperCase and toLowerCase as JavaScript gives them (from engine2, 18/11/2026; checked against node): Unicode's full case
@@ -755,7 +755,7 @@ func builtText(s string) value.Value {
 
 // upperText is s.toUpperCase().
 func upperText(s string) string {
-	if value.IsASCII(s) {
+	if value.TextOf(s).IsASCII() {
 		return strings.ToUpper(s)
 	}
 	var b strings.Builder
@@ -786,7 +786,7 @@ func upperText(s string) string {
 // lowerText is s.toLowerCase(): Σ is ς where it ends a word, a cased letter before it and none after it, the
 // characters case ignores passed over both ways (Unicode's Final_Sigma), σ anywhere else.
 func lowerText(s string) string {
-	if value.IsASCII(s) {
+	if value.TextOf(s).IsASCII() {
 		return strings.ToLower(s)
 	}
 	var b strings.Builder

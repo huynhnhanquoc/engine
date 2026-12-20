@@ -51,7 +51,7 @@ func readString(v Value) (string, error) {
 	if v.kind != text {
 		return "", Errorf(TypeCode, "takes a string, got %s", v.Typeof())
 	}
-	return v.text(), nil
+	return v.rawText(), nil
 }
 
 func readBool(v Value) (bool, error) {

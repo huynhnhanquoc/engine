@@ -255,7 +255,7 @@ func grownBy(v value.Value, before int) uint64 {
 const (
 	// SmallText là độ dài từ đó việc đọc một chuỗi được tính: dưới nó, đọc tốn ít hơn vài đơn vị.
 	SmallText = 256
-	// asciiBytesPerUnit là số byte ASCII một phương thức đọc một đơn vị: value.IsASCII, tìm, chép (0,07–0,25 ns/B).
+	// asciiBytesPerUnit là số byte ASCII một phương thức đọc một đơn vị: Text.IsASCII, tìm, chép (0,07–0,25 ns/B).
 	asciiBytesPerUnit = 16
 	// textBytesPerUnit là số byte của một chuỗi có chữ ngoài ASCII đọc một đơn vị: đi từng ký tự (1,0–3,1 ns/B;
 	// endsWith 6).

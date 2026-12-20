@@ -71,19 +71,19 @@ func TestTextOfMatchesValue(t *testing.T) {
 	}
 }
 
-// Text đọc sẵn (Indexed) cho cùng độ dài, cùng lát cắt, cùng chỗ tìm thấy như các hàm UnitLength,
-// UnitSlice, UnitIndex: mọi cặp chuỗi ở những chỗ khó (ASCII, chữ có dấu, emoji, nửa cặp đứng một mình).
+// Text đọc sẵn (Indexed) cho cùng độ dài, cùng lát cắt, cùng chỗ tìm thấy như Text: mọi cặp chuỗi ở những chỗ khó
+// (ASCII, chữ có dấu, emoji, nửa cặp đứng một mình).
 func TestTextReadsMatchTheFunctions(t *testing.T) {
 	pieces := []string{"", "a", "ab", "-", "ờ", "Phường", "😀", "a😀b", "\xed\xa0\xbd", "\xed\xb8\x80", "x-y-z", "ờ-ờ", "😀-😀"}
 	for _, s := range pieces {
 		for _, form := range []value.IndexedText{value.TextOf(s).Indexed()} {
-			n := value.UnitLength(s)
+			n := value.TextOf(s).Length()
 			if got := form.Length(); got != n {
 				t.Errorf("Indexed(%q).Length() = %d, want %d", s, got, n)
 			}
 			for a := 0; a <= n; a++ {
 				for b := a; b <= n; b++ {
-					if got, want := form.Slice(a, b), value.UnitSlice(s, a, b); got != want {
+					if got, want := form.Slice(a, b), value.TextOf(s).Slice(a, b).String(); got != want {
 						t.Errorf("Indexed(%q).Slice(%d, %d) = %q, want %q", s, a, b, got, want)
 					}
 				}
@@ -91,12 +91,77 @@ func TestTextReadsMatchTheFunctions(t *testing.T) {
 			for _, needle := range pieces {
 				for _, other := range []value.IndexedText{value.TextOf(needle).Indexed()} {
 					for from := 0; from <= n+1; from++ {
-						if got, want := form.Index(other, from), value.UnitIndex(s, needle, from); got != want {
+						if got, want := form.Index(other, from), value.TextOf(s).Index(value.TextOf(needle), from); got != want {
 							t.Errorf("Indexed(%q).Index(%q, %d) = %d, want %d", s, needle, from, got, want)
 						}
 					}
 				}
 			}
 		}
+	}
+}
+
+// Slice nhận một đầu quá cuối là cuối, cả khi cắt giữa một cặp.
+func TestTextSlicePastTheEnd(t *testing.T) {
+	cases := []struct {
+		s          string
+		start, end int
+		want       string
+	}{
+		{"ab", 1, 100, "b"},
+		{"ab", 5, 100, ""},
+		{"ờa", 1, 100, "a"},
+		{"a😀", 2, 100, "\xed\xb8\x80"}, // nửa thấp của 😀
+		{"😀b", 0, 1, "\xed\xa0\xbd"},   // nửa cao
+		{"😀", 3, 100, ""},
+	}
+	for _, c := range cases {
+		if got := value.TextOf(c.s).Slice(c.start, c.end).String(); got != c.want {
+			t.Errorf("TextOf(%q).Slice(%d, %d) = %q, want %q", c.s, c.start, c.end, got, c.want)
+		}
+	}
+}
+
+// Concat ghép hai nửa ở chỗ nối, không đụng chữ Hàn (0xED mở đầu U+D000–U+D7FF, không phải nửa cặp).
+func TestTextConcat(t *testing.T) {
+	high, low := value.TextOf("😀").Slice(0, 1).Text(), value.TextOf("😀").Slice(1, 2).Text()
+	if got := high.Concat(low).String(); got != "😀" {
+		t.Errorf("high + low = %q, want the emoji", got)
+	}
+	if got := low.Concat(high).String(); got != "\xed\xb8\x80\xed\xa0\xbd" {
+		t.Errorf("low + high = %q, want the two halves as they are", got)
+	}
+	if got := value.TextOf("한").Concat(value.TextOf("국")).String(); got != "한국" {
+		t.Errorf("한 + 국 = %q", got)
+	}
+}
+
+// MergeSurrogates không chép một chuỗi không có cặp nào để ghép, kể cả chữ Hàn có byte 0xED.
+func TestMergeSurrogatesDoesNotCopy(t *testing.T) {
+	for _, s := range []string{"abc", "Phường", "힣한국어", "\xed\xb8\x80\xed\xa0\xbd"} {
+		text := value.TextOf(s)
+		var got value.Value
+		if n := testing.AllocsPerRun(10, func() { got = text.MergeSurrogates() }); n != 0 {
+			t.Errorf("MergeSurrogates(%q) made %v allocations, want 0", s, n)
+		}
+		if got.String() != s {
+			t.Errorf("MergeSurrogates(%q) = %q", s, got.String())
+		}
+	}
+	if got := value.TextOf("힣\xed\xa0\xbd\xed\xb8\x80힣").MergeSurrogates().String(); got != "힣😀힣" {
+		t.Errorf("merge after Hangul = %q, want 힣😀힣", got)
+	}
+}
+
+// FromUnit và FromUnits: một nửa cặp giữ dạng ba byte, hai nửa đứng cạnh nhau là một ký tự.
+func TestFromUnits(t *testing.T) {
+	if got := value.FromUnit('a').String(); got != "a" {
+		t.Errorf("FromUnit('a') = %q", got)
+	}
+	if got := value.FromUnit(0xD83D).String(); got != "\xed\xa0\xbd" {
+		t.Errorf("FromUnit(0xD83D) = %q", got)
+	}
+	if got := value.FromUnits([]uint16{0xD83D, 0xDE00}).String(); got != "😀" {
+		t.Errorf("FromUnits(D83D DE00) = %q", got)
 	}
 }

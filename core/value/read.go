@@ -27,13 +27,13 @@ func (v Value) String() string {
 	if v.kind != text {
 		return ""
 	}
-	return v.text()
+	return v.rawText()
 }
 
-// text là chuỗi v giữ (v.kind là text): byte đầu ở data, độ dài ở number. Đọc thẳng word dữ liệu của interface (với
+// rawText là chuỗi v giữ (v.kind là text): byte đầu ở data, độ dài ở number. Đọc thẳng word dữ liệu của interface (với
 // một con trỏ, word ấy là chính con trỏ), không ép kiểu, không rẽ nhánh: mỗi lần đọc thuộc tính dựng lại tên khoá qua
 // đây, và một phép ép kiểu ở đó làm guard chậm 4% (đo 23/11/2026). Chuỗi rỗng là (nil, 0).
-func (v Value) text() string {
+func (v Value) rawText() string {
 	return unsafe.String((*byte)((*[2]unsafe.Pointer)(unsafe.Pointer(&v.data))[1]), int(v.number))
 }
 

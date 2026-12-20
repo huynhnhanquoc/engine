@@ -56,7 +56,7 @@ func (v Value) sharesWith(of Value) bool {
 		if of.kind != text {
 			return false
 		}
-		s, whole := v.text(), of.text()
+		s, whole := v.rawText(), of.rawText()
 		return len(s) > 0 && inside(unsafe.Pointer(unsafe.StringData(s)), len(s), unsafe.Pointer(unsafe.StringData(whole)), len(whole))
 	case bytes:
 		if of.kind != bytes {

@@ -966,7 +966,10 @@ func arraySort(m *runtime.Machine, this, compare value.Value, inPlace bool) valu
 			}
 			keys[i] = keyed{key, item}
 		}
-		slices.SortStableFunc(keys, func(a, b keyed) int { return value.CompareText(a.key, b.key) })
+		slices.SortStableFunc(keys, func(a, b keyed) int {
+			order, _ := value.TextOf(a.key).Compare(value.TextOf(b.key))
+			return order
+		})
 		for i := range keys {
 			defined[i] = keys[i].item
 		}

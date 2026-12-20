@@ -24,3 +24,12 @@ return "" + (e.slice(1).padStart(2, e.slice(0, 1)) === e) + " " + (e.slice(0, 1)
 		t.Fatalf("halves joined by padStart, padEnd: %q %q", result.String(), failed(result))
 	}
 }
+
+// concat ghép nửa cuối của một mảnh với nửa đầu của mảnh sau, cả khi this là một nửa: bằng (===) chuỗi viết sẵn.
+func TestConcatJoinsTwoHalves(t *testing.T) {
+	result := vm.New().Eval(`const e = "😀";
+return "" + (e.slice(0, 1).concat(e.slice(1)) === e) + " " + ("a".concat(e.slice(0, 1), e.slice(1), "b") === "a" + e + "b");`)
+	if result.IsInvalid() || result.String() != "true true" {
+		t.Fatalf("halves joined by concat: %q %q", result.String(), failed(result))
+	}
+}

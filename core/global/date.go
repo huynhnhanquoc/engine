@@ -836,7 +836,7 @@ func (s *dateScanner) character() (rune, int) {
 	if c := s.text[s.at]; c < utf8.RuneSelf {
 		return rune(c), 1
 	}
-	if _, lone := value.LoneSurrogateAt(s.text, s.at); lone {
+	if _, lone := value.TextOf(s.text).LoneSurrogateAt(s.at); lone {
 		return 0xD800, 3 // a surrogate: a letter to the scanner, as any unit past 'A' is
 	}
 	return utf8.DecodeRuneInString(s.text[s.at:])

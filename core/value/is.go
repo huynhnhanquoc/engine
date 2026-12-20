@@ -28,7 +28,7 @@ func (v Value) Identical(w Value) bool {
 	}
 	switch v.kind {
 	case text:
-		return v.text() == w.text()
+		return v.rawText() == w.rawText()
 	case bytes:
 		a, b := v.data.([]byte), w.data.([]byte)
 		return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])

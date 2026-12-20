@@ -114,7 +114,7 @@ func parseInt(run *runtime.Machine, textValue, radixValue value.Value) value.Val
 // parseIntText là parseInt và cơ số nó đọc các chữ số: khoảng trắng đầu bỏ đi, một dấu, 0x khi radix là 0 hay 16, rồi
 // các chữ số của cơ số. radix đổi bằng ToInt32: NaN và undefined là 0, nghĩa là 10; ngoài 2 tới 36 là NaN.
 func parseIntText(text string, radix float64) (float64, int) {
-	text = value.TrimSpaceLeft(text)
+	text = value.TextOf(text).TrimSpaceLeft().String()
 	negative := false
 	if text != "" && (text[0] == '+' || text[0] == '-') {
 		negative = text[0] == '-'
@@ -163,7 +163,7 @@ func parseFloat(run *runtime.Machine, textValue value.Value) value.Value {
 }
 
 func parseFloatText(text string) float64 {
-	text = value.TrimSpaceLeft(text)
+	text = value.TextOf(text).TrimSpaceLeft().String()
 	unsigned := text
 	if unsigned != "" && (unsigned[0] == '+' || unsigned[0] == '-') {
 		unsigned = unsigned[1:]
@@ -254,7 +254,7 @@ func encodeURIText(text, extra string) (string, error) {
 			i++
 			continue
 		}
-		if _, lone := value.LoneSurrogateAt(text, i); lone {
+		if _, lone := value.TextOf(text).LoneSurrogateAt(i); lone {
 			return "", malformedURI("a lone surrogate cannot be encoded")
 		}
 		r, size := utf8.DecodeRuneInString(text[i:])

@@ -206,7 +206,7 @@ func join(run *Machine, v value.Value, separator string, seen []value.Value) (st
 		}
 		b.WriteString(piece)
 	}
-	return value.MergeSurrogates(b.String()), nil
+	return value.TextOf(b.String()).MergeSurrogates().String(), nil
 }
 
 // What a number is as text and what text is as a number, as JavaScript says. Carried over from engine2 (number.go,
@@ -312,7 +312,7 @@ func NonFiniteText(n float64) (string, bool) {
 // stringToNumber is JavaScript's StringToNumber: white space around the text dropped, "" is 0,
 // "Infinity" with or without a sign, 0x 0o 0b integers, else a decimal literal or NaN.
 func stringToNumber(text string) float64 {
-	text = value.TrimSpace(text)
+	text = value.TextOf(text).TrimSpace().String()
 	if text == "" {
 		return 0
 	}
@@ -468,7 +468,7 @@ func concatenate(a, b string) value.Value {
 	if len(a)+len(b) > MaxStringLength {
 		return TooLong()
 	}
-	return value.String(a + b).MergeSurrogates()
+	return value.TextOf(a).Concat(value.TextOf(b))
 }
 
 // arithmetic là a - b, a * b, a / b, a % b, a ** b (op là "-", "*", "/", "%", "**"): ToNumber của hai vế, rồi phép số
@@ -535,7 +535,7 @@ func Relation(run *Machine, op string, a, b value.Value) value.Value {
 			}
 		}
 		var walked int
-		order, walked = value.CompareTextWork(sa, sb)
+		order, walked = value.TextOf(sa).Compare(value.TextOf(sb))
 		if walked >= SmallText {
 			if failure := run.Spend(uint64(walked) / textBytesPerUnit); failure.IsInvalid() {
 				return failure

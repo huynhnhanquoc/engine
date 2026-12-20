@@ -411,3 +411,162 @@ func isSpace(c rune) bool {
 	}
 	return c >= 0x2000 && c <= 0x200A
 }
+
+// ---- Text: chữ của chuỗi ----
+
+// Text là một chuỗi của chương trình, nhìn như một struct: chữ của chuỗi là phương thức của nó, và mỗi chữ trả về một
+// Value, như mọi chữ của engine. Text luôn là chuỗi, nên chữ của nó không hỏi loại và không có lỗi loại; Value hỏi
+// loại trước rồi giao xuống (chữ cùng tên trên Value, bên dưới). Luật đơn vị vẫn nằm ở các hàm phía trên: Text gọi
+// chúng, nên mỗi luật chỉ viết một lần.
+type Text struct{ s string }
+
+// TextOf là Text của s.
+func TextOf(s string) Text { return Text{s} }
+
+// Text là Text của v; Text rỗng khi v không phải chuỗi, như v.String(). Chữ trên Value hỏi loại trước khi gọi nó.
+func (v Value) Text() Text { return Text{v.String()} }
+
+// String là chuỗi Text giữ.
+func (t Text) String() string { return t.s }
+
+// Indexed là t đọc sẵn để đọc nhiều lần theo đơn vị (split, replace tìm rồi cắt từng chỗ): ASCII thì đọc thẳng byte,
+// chuỗi khác đổi ra đơn vị một lần, để mỗi lần tìm và cắt không phải đi lại từ đầu.
+func (t Text) Indexed() IndexedText {
+	x := IndexedText{s: t.s, ascii: IsASCII(t.s)}
+	if !x.ascii {
+		x.units = Units(t.s)
+	}
+	return x
+}
+
+// IndexedText là một Text đã đọc sẵn. Phép của nó là phép đọc ra Go (độ dài, lát cắt, chỗ tìm thấy) cho engine dùng
+// giữa chừng, không phải chữ của chương trình.
+type IndexedText struct {
+	s     string
+	ascii bool
+	units []uint16 // nil khi ASCII
+}
+
+// Length là độ dài như chương trình thấy.
+func (x IndexedText) Length() int {
+	if x.ascii {
+		return len(x.s)
+	}
+	return len(x.units)
+}
+
+// Slice là các đơn vị [start, end), hai đầu đã kẹp vào 0..độ dài.
+func (x IndexedText) Slice(start, end int) string {
+	if start >= end {
+		return ""
+	}
+	if x.ascii {
+		return x.s[start:end]
+	}
+	return EncodeUnits(x.units[start:end])
+}
+
+// Index là chỉ số đơn vị của needle đầu tiên trong x từ from trở đi, -1 khi không có.
+func (x IndexedText) Index(needle IndexedText, from int) int {
+	if from > x.Length() {
+		return -1
+	}
+	if x.ascii {
+		if !needle.ascii {
+			return -1 // needle có một đơn vị ngoài ASCII, x không có
+		}
+		i := strings.Index(x.s[from:], needle.s)
+		if i < 0 {
+			return -1
+		}
+		return from + i
+	}
+	if !needle.ascii {
+		for at := from; at+len(needle.units) <= len(x.units); at++ {
+			if EqualUnits(x.units[at:at+len(needle.units)], needle.units) {
+				return at
+			}
+		}
+		return -1
+	}
+	for at := from; at+len(needle.s) <= len(x.units); at++ {
+		if asciiUnits(x.units[at:at+len(needle.s)], needle.s) {
+			return at
+		}
+	}
+	return -1
+}
+
+// asciiUnits là các đơn vị u có đúng là các byte của chuỗi ASCII s không (cùng độ dài): so từng byte với từng đơn
+// vị, không phải đổi s ra đơn vị.
+func asciiUnits(u []uint16, s string) bool {
+	for k := 0; k < len(s); k++ {
+		if u[k] != uint16(s[k]) {
+			return false
+		}
+	}
+	return true
+}
+
+// TrimSpace là trim() của t: bỏ khoảng trắng hai đầu.
+func (t Text) TrimSpace() Value { return String(TrimSpace(t.s)) }
+
+// TrimSpaceLeft là trimStart() của t.
+func (t Text) TrimSpaceLeft() Value { return String(TrimSpaceLeft(t.s)) }
+
+// TrimSpaceRight là trimEnd() của t.
+func (t Text) TrimSpaceRight() Value { return String(TrimSpaceRight(t.s)) }
+
+// MergeSurrogates là t với mọi nửa cao có nửa thấp theo sau ghép lại thành ký tự của chúng.
+func (t Text) MergeSurrogates() Value { return String(MergeSurrogates(t.s)) }
+
+// ---- chữ của chuỗi trên Value ----
+
+// Mỗi chữ dưới đây có ba nhánh: lỗi đi qua nguyên vẹn (nên viết nối được, hỏng ở bước nào thì lỗi đó tới cuối), chuỗi
+// giao xuống Text, loại khác là TypeError. Value không tự đổi số ra chữ: ToString của JavaScript là việc của runtime,
+// làm trước khi gọi.
+
+func (v Value) TrimSpace() Value {
+	switch v.kind {
+	case invalid:
+		return v
+	case text:
+		return v.Text().TrimSpace()
+	}
+	return notText("TrimSpace", v)
+}
+
+func (v Value) TrimSpaceLeft() Value {
+	switch v.kind {
+	case invalid:
+		return v
+	case text:
+		return v.Text().TrimSpaceLeft()
+	}
+	return notText("TrimSpaceLeft", v)
+}
+
+func (v Value) TrimSpaceRight() Value {
+	switch v.kind {
+	case invalid:
+		return v
+	case text:
+		return v.Text().TrimSpaceRight()
+	}
+	return notText("TrimSpaceRight", v)
+}
+
+func (v Value) MergeSurrogates() Value {
+	switch v.kind {
+	case invalid:
+		return v
+	case text:
+		return v.Text().MergeSurrogates()
+	}
+	return notText("MergeSurrogates", v)
+}
+
+// notText là lỗi của một chữ chuỗi gặp v không phải chuỗi.
+func notText(word string, v Value) Value {
+	return TypeError("%s: expected a string, got %s", word, v.Describe())
+}

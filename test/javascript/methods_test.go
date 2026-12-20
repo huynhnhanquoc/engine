@@ -24,7 +24,7 @@ func TestStringMethodsAreJavaScripts(t *testing.T) {
 		`"abcabc".lastIndexOf("c", NaN)`, `"ẹ😀ẹ".lastIndexOf("ẹ")`, `"ẹ😀ẹ".lastIndexOf("ẹ", 2)`, `"😀😀".lastIndexOf("\uD83D")`,
 		`"a\uD83Db".isWellFormed()`, `"😀".isWellFormed()`, `"a\uD83Db".toWellFormed()`, `"\uDE00😀\uD83D".toWellFormed()`,
 		`"abc".padStart(6)`, `"abc".padStart(6, "12")`, `"abc".padStart(2, "x")`, `"abc".padStart(6, "")`, `"abc".padStart(5, "😀")`,
-		`"abc".padStart(4, "😀")`, `"abc".padEnd(7, "xy")`, `"abc".padEnd(NaN, "x")`, `"Phường".padEnd(8, ".")`,
+		`"abc".padStart(4, "😀")`, `"\uDE00x".padStart(3, "\uD83D")`, `"x\uD83D".padEnd(3, "\uDE00")`, `"abc".padEnd(7, "xy")`, `"abc".padEnd(NaN, "x")`, `"Phường".padEnd(8, ".")`,
 		`"ab".repeat(3)`, `"ab".repeat(0)`, `"ab".repeat(-1)`, `"ab".repeat(Infinity)`, `"".repeat(Infinity)`, `"ab".repeat(2.9)`,
 		`"\uDE00\uD83D".repeat(2)`,
 		`"aXbXc".replace("X", "-")`, `"aXbXc".replace("X", "$&$&")`, "\"aXbXc\".replace(\"X\", \"[$`|$']\")", `"aXbXc".replace("X", "$$")`,

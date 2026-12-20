@@ -468,7 +468,7 @@ func concatenate(a, b string) value.Value {
 	if len(a)+len(b) > MaxStringLength {
 		return TooLong()
 	}
-	return value.String(value.MergeSurrogates(a + b))
+	return value.String(a + b).MergeSurrogates()
 }
 
 // arithmetic là a - b, a * b, a / b, a % b, a ** b (op là "-", "*", "/", "%", "**"): ToNumber của hai vế, rồi phép số

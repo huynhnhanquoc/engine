@@ -309,7 +309,7 @@ func (*StringPrototype) Repeat(m *runtime.Machine, this, count value.Value) valu
 	if failure := m.Room(uint64(len(s)) * uint64(n)); failure.IsInvalid() {
 		return failure
 	}
-	return making(m, value.String(value.MergeSurrogates(strings.Repeat(s, int(n)))), this, count)
+	return making(m, value.String(strings.Repeat(s, int(n))).MergeSurrogates(), this, count)
 }
 
 // Replace là s.replace(search, replacement): chỗ khớp đầu tiên.
@@ -424,12 +424,12 @@ func (*StringPrototype) ValueOf(m *runtime.Machine, this value.Value) value.Valu
 
 // Trim là s.trim(): bỏ khoảng trắng hai đầu.
 func (*StringPrototype) Trim(m *runtime.Machine, this value.Value) value.Value {
-	return reading(m, value.String(value.TrimSpace(this.String())), 0, 0, this)
+	return reading(m, this.TrimSpace(), 0, 0, this)
 }
 
 // TrimStart là s.trimStart(); TrimLeft là tên cũ của nó.
 func (*StringPrototype) TrimStart(m *runtime.Machine, this value.Value) value.Value {
-	return reading(m, value.String(value.TrimSpaceLeft(this.String())), 0, 0, this)
+	return reading(m, this.TrimSpaceLeft(), 0, 0, this)
 }
 
 func (p *StringPrototype) TrimLeft(m *runtime.Machine, this value.Value) value.Value {
@@ -438,7 +438,7 @@ func (p *StringPrototype) TrimLeft(m *runtime.Machine, this value.Value) value.V
 
 // TrimEnd là s.trimEnd(); TrimRight là tên cũ của nó.
 func (*StringPrototype) TrimEnd(m *runtime.Machine, this value.Value) value.Value {
-	return reading(m, value.String(value.TrimSpaceRight(this.String())), 0, 0, this)
+	return reading(m, this.TrimSpaceRight(), 0, 0, this)
 }
 
 func (p *StringPrototype) TrimRight(m *runtime.Machine, this value.Value) value.Value {
@@ -581,15 +581,14 @@ func pad(m *runtime.Machine, this, maxLength, fillValue value.Value, atStart boo
 		return runtime.TooLong()
 	}
 	if atStart {
-		return value.String(value.MergeSurrogates(filler + s))
+		return value.String(filler + s).MergeSurrogates()
 	}
-	return value.String(value.MergeSurrogates(s + filler))
+	return value.String(s + filler).MergeSurrogates()
 }
 
 // replace là s.replace(search, replacement) và s.replaceAll: replacement là một hàm (gọi với chữ khớp, vị trí, cả
 // chuỗi, mỗi chỗ khớp một lần theo thứ tự) hay một chuỗi có $$, $&, $` và $'.
 func replace(m *runtime.Machine, this, searchValue, replaceValue value.Value, all bool) value.Value {
-	s := this.String()
 	search, err := runtime.Text(m, searchValue)
 	if err != nil {
 		return value.Error(err)
@@ -601,11 +600,11 @@ func replace(m *runtime.Machine, this, searchValue, replaceValue value.Value, al
 			return value.Error(err)
 		}
 	}
-	text, needle := newUnitText(s), newUnitText(search)
-	pattern := needle.allUnits()
+	text, needle := this.Text().Indexed(), value.TextOf(search).Indexed()
+	width := needle.Length()
 	var positions []int
 	g := runtime.NewGrower(m)
-	for at := text.index(needle, pattern, 0); at >= 0; {
+	for at := text.Index(needle, 0); at >= 0; {
 		positions = append(positions, at)
 		if failure := g.Fits(uint64(len(positions)) * 8); failure.IsInvalid() {
 			return failure
@@ -613,7 +612,7 @@ func replace(m *runtime.Machine, this, searchValue, replaceValue value.Value, al
 		if !all {
 			break
 		}
-		at = text.index(needle, pattern, at+max(1, len(pattern)))
+		at = text.Index(needle, at+max(1, width))
 	}
 	if positions == nil {
 		return this
@@ -625,7 +624,7 @@ func replace(m *runtime.Machine, this, searchValue, replaceValue value.Value, al
 	end := 0
 	buffer := make([]value.Value, 3)
 	for _, at := range positions {
-		b.WriteString(text.slice(end, at))
+		b.WriteString(text.Slice(end, at))
 		if functional {
 			buffer[0], buffer[1], buffer[2] = value.String(search), value.Number(float64(at)), this
 			result := m.Callback(replaceValue, buffer...)
@@ -638,7 +637,7 @@ func replace(m *runtime.Machine, this, searchValue, replaceValue value.Value, al
 			}
 			b.WriteString(piece)
 		} else {
-			b.WriteString(substitution(text, search, at, len(pattern), replacement))
+			b.WriteString(substitution(text, search, at, width, replacement))
 		}
 		if b.Len() > runtime.MaxStringLength {
 			return runtime.TooLong()
@@ -646,18 +645,18 @@ func replace(m *runtime.Machine, this, searchValue, replaceValue value.Value, al
 		if failure := g.Fits(uint64(len(positions))*8 + uint64(b.Len())); failure.IsInvalid() {
 			return failure
 		}
-		end = at + len(pattern)
+		end = at + width
 	}
-	b.WriteString(text.slice(end, text.length()))
+	b.WriteString(text.Slice(end, text.Length()))
 	if b.Len() > runtime.MaxStringLength {
 		return runtime.TooLong()
 	}
-	return value.String(value.MergeSurrogates(b.String()))
+	return value.String(b.String()).MergeSurrogates()
 }
 
 // substitution là GetSubstitution không có nhóm bắt: $$ là $, $& là chữ khớp, $` là phần trước, $' là phần sau; mọi
 // $ khác (kể cả $1, $<) giữ nguyên.
-func substitution(text unitText, matched string, at, matchLength int, replacement string) string {
+func substitution(text value.IndexedText, matched string, at, matchLength int, replacement string) string {
 	if strings.IndexByte(replacement, '$') < 0 {
 		return replacement
 	}
@@ -673,9 +672,9 @@ func substitution(text unitText, matched string, at, matchLength int, replacemen
 		case '&':
 			b.WriteString(matched)
 		case '`':
-			b.WriteString(text.slice(0, at))
+			b.WriteString(text.Slice(0, at))
 		case '\'':
-			b.WriteString(text.slice(min(at+matchLength, text.length()), text.length()))
+			b.WriteString(text.Slice(min(at+matchLength, text.Length()), text.Length()))
 		default:
 			b.WriteByte('$')
 			continue
@@ -706,105 +705,37 @@ func split(m *runtime.Machine, this, separatorValue, limitValue value.Value) val
 	case separatorValue.IsUndefined():
 		return value.Array(this)
 	}
-	text, needle := newUnitText(s), newUnitText(separator)
+	text, needle := this.Text().Indexed(), value.TextOf(separator).Indexed()
 	if separator == "" {
-		count := min(int(min(limit, math.MaxInt32)), text.length())
+		count := min(int(min(limit, math.MaxInt32)), text.Length())
 		if failure := m.Room(uint64(count) * value.ItemBytes); failure.IsInvalid() {
 			return failure
 		}
 		parts := make([]value.Value, count)
 		for i := range count {
-			parts[i] = value.String(text.slice(i, i+1))
+			parts[i] = value.String(text.Slice(i, i+1))
 		}
 		return value.ArrayOf(parts)
 	}
 	if s == "" {
 		return value.Array(this)
 	}
-	pattern := needle.allUnits()
+	width := needle.Length()
 	var parts []value.Value
 	start := 0
 	g := runtime.NewGrower(m)
-	for at := text.index(needle, pattern, 0); at >= 0; at = text.index(needle, pattern, start) {
-		parts = append(parts, value.String(text.slice(start, at)))
+	for at := text.Index(needle, 0); at >= 0; at = text.Index(needle, start) {
+		parts = append(parts, value.String(text.Slice(start, at)))
 		if failure := g.Fits(uint64(len(parts)) * value.ItemBytes); failure.IsInvalid() {
 			return failure
 		}
 		if uint32(len(parts)) == limit {
 			return value.ArrayOf(parts)
 		}
-		start = at + len(pattern)
+		start = at + width
 	}
-	parts = append(parts, value.String(text.slice(start, text.length())))
+	parts = append(parts, value.String(text.Slice(start, text.Length())))
 	return value.ArrayOf(parts)
-}
-
-// unitText là một chuỗi đọc nhiều lần theo đơn vị (split, replace): ASCII đọc thẳng byte, chuỗi khác đổi ra đơn vị một
-// lần, để mỗi lần tìm và cắt không phải đi lại từ đầu.
-type unitText struct {
-	s     string
-	ascii bool
-	u     []uint16 // nil khi ASCII
-}
-
-func newUnitText(s string) unitText {
-	t := unitText{s: s, ascii: value.IsASCII(s)}
-	if !t.ascii {
-		t.u = value.Units(s)
-	}
-	return t
-}
-
-func (t unitText) length() int {
-	if t.ascii {
-		return len(t.s)
-	}
-	return len(t.u)
-}
-
-func (t unitText) slice(a, b int) string {
-	if a >= b {
-		return ""
-	}
-	if t.ascii {
-		return t.s[a:b]
-	}
-	return value.EncodeUnits(t.u[a:b])
-}
-
-// allUnits là mọi đơn vị của t, kể cả khi t là ASCII (để so với một chuỗi không ASCII).
-func (t unitText) allUnits() []uint16 {
-	if !t.ascii {
-		return t.u
-	}
-	out := make([]uint16, len(t.s))
-	for i := 0; i < len(t.s); i++ {
-		out[i] = uint16(t.s[i])
-	}
-	return out
-}
-
-// index là vị trí đầu tiên của needle (pattern là needle.allUnits()) trong t từ from trở đi, -1 khi không có.
-func (t unitText) index(needle unitText, pattern []uint16, from int) int {
-	if from > t.length() {
-		return -1
-	}
-	if t.ascii {
-		if !needle.ascii {
-			return -1 // needle có một đơn vị ngoài ASCII, t không có
-		}
-		i := strings.Index(t.s[from:], needle.s)
-		if i < 0 {
-			return -1
-		}
-		return from + i
-	}
-	for at := from; at+len(pattern) <= len(t.u); at++ {
-		if value.EqualUnits(t.u[at:at+len(pattern)], pattern) {
-			return at
-		}
-	}
-	return -1
 }
 
 // builtText là s đã dựng, hay lỗi khi nó dài quá runtime.MaxStringLength.

@@ -31,7 +31,7 @@ func (m *Machine) method(n *Name, all []value.Value) value.Value {
 	if engineStruct(this) { // chữ của nó, hay một hàm là khoá của nó (Keyed)
 		words := value.WordsOfValue(this)
 		if word, found := words.Word(name); found {
-			return word(this.Struct(), m, arguments)
+			return word(this.Struct(), &m.Execution, arguments)
 		}
 		if _, getter := words.Key(name); getter {
 			return value.TypeError("%s.%s is a value, not a function: read it, %s.%s", words.Name(), name, words.Name(), name)
@@ -65,13 +65,13 @@ func (m *Machine) method(n *Name, all []value.Value) value.Value {
 		}
 	}
 	if k := kindOf(this); k >= 0 {
-		if word := n.word(m, k); word != nil { // chữ của struct: cửa StructFor đếm cái nó làm ra, chữ tự tính năng lượng
+		if word := n.word(m, k); word != nil { // chữ của struct: cửa của nó đếm cái nó làm ra (value.Execution.Count)
 			prototype, _ := m.prototypes.of(k)
-			return word(prototype.Struct(), m, all)
+			return word(prototype.Struct(), &m.Execution, all)
 		}
 	}
 	if word := n.everyWord(m); word != nil {
-		return word(m.prototypes.object().Struct(), m, all)
+		return word(m.prototypes.object().Struct(), &m.Execution, all)
 	}
 	return value.TypeError("%s has no method %q", this.Describe(), name)
 }
@@ -141,18 +141,17 @@ func (p *Prototypes) of(k int) (value.Value, bool) {
 	return v, v.IsStruct()
 }
 
-// word là chữ name của loại k ở p, nil khi không có: chữ thuần của value trước (textWords, arrayWords, timeWords; số
-// chỉ có numberWords), rồi struct của loại.
+// word là chữ name của loại k ở p, nil khi không có: chữ của core/value trước, rồi struct của loại.
 func (p *Prototypes) word(k int, name string) value.Word {
 	switch k {
 	case kindString:
-		return textWords[name]
+		return value.TextWords[name]
 	case kindNumber:
-		return numberWords[name]
+		return value.NumberWords[name]
 	case kindArray:
-		return arrayWords[name]
+		return value.ArrayWords[name]
 	case kindTime:
-		if word := timeWords[name]; word != nil {
+		if word := value.TimeWords[name]; word != nil {
 			return word
 		}
 	}
@@ -172,9 +171,9 @@ func (p *Prototypes) object() value.Value {
 	return p.Object
 }
 
-// objectWord là chữ name của Object.prototype ở p, nil khi không có: chữ thuần của value trước (objectWords), rồi struct.
+// objectWord là chữ name của Object.prototype ở p, nil khi không có: chữ của core/value trước, rồi struct.
 func (p *Prototypes) objectWord(name string) value.Word {
-	if word := objectWords[name]; word != nil {
+	if word := value.ObjectWords[name]; word != nil {
 		return word
 	}
 	object := p.object()
@@ -249,7 +248,7 @@ func (n *Name) everyWord(m *Machine) value.Word {
 
 // Native là một hàm Go trong value.Function: một chữ của struct đọc ra không gọi (const f = Math.max), một tên toàn
 // cục gọi được (Number, NewCallable), một phương thức đọc ra ("a".toUpperCase, Get), một hàm của module (NewNative).
-// Nó không đọc this, và không đếm gì: hàm nó bọc tự đếm thứ nó làm ra (cửa StructFor, NewNative), một chỗ đếm cho
+// Nó không đọc this, và không đếm gì: hàm nó bọc tự đếm thứ nó làm ra (cửa của chữ, NewNative), một chỗ đếm cho
 // mỗi đường (17/12/2026: Native từng đếm lần nữa, nên một chữ đọc ra rồi gọi bị đếm hai lần).
 type Native struct {
 	name   string // f.name của JavaScript: "abs"
@@ -277,24 +276,22 @@ func (n *Native) Call(run *Machine, arguments ...value.Value) value.Value {
 }
 
 // NewNative là một hàm Go của một module trong value.Function (db.list của database). Hàm nó dựng đếm thứ run làm
-// ra trên máy, như cửa StructFor đếm cho một chữ (value.Count: kết quả, trừ khi nó là một đối số hay một khúc của
+// ra trên máy, như cửa của một chữ (value.Execution.Count: kết quả, trừ khi nó là một đối số hay một khúc của
 // chúng), thêm phần đối số đầu lớn thêm.
 func NewNative(name string, length int, run func(run *Machine, arguments []value.Value) value.Value) value.Value {
 	return value.Function(&Native{name: name, length: length, run: func(m *Machine, arguments []value.Value) value.Value {
 		if len(arguments) == 0 {
-			return value.Count(m, run(m, arguments), arguments)
+			return m.Count(run(m, arguments), arguments)
 		}
 		before := arguments[0].Count()
 		result := run(m, arguments)
 		if result.IsInvalid() {
 			return result
 		}
-		if grown := grownBy(arguments[0], before); grown > 0 {
-			if failure := m.Made(grown); failure.IsInvalid() {
-				return failure
-			}
+		if failure := m.Grown(arguments[0], before); failure.IsInvalid() {
+			return failure
 		}
-		return value.Count(m, result, arguments)
+		return m.Count(result, arguments)
 	}})
 }
 
@@ -313,7 +310,9 @@ func NewCallable(library value.Value) value.Value {
 	}
 	receiver := library.Struct()
 	return value.Function(&Native{name: words.Name(), length: length, library: library,
-		run: func(run *Machine, arguments []value.Value) value.Value { return call(receiver, run, arguments) }})
+		run: func(run *Machine, arguments []value.Value) value.Value {
+			return call(receiver, &run.Execution, arguments)
+		}})
 }
 
 // libraryOf là struct của một tên toàn cục gọi được (NewCallable), và v có phải là một tên như vậy.
@@ -345,7 +344,7 @@ func libraryMember(library value.Value, name string) (value.Value, bool) {
 func invokeLibrary(run *Machine, library value.Value, name string, arguments []value.Value) (value.Value, bool) {
 	words := value.WordsOfValue(library)
 	if word, found := words.Word(name); found {
-		return word(library.Struct(), run, arguments), true
+		return word(library.Struct(), &run.Execution, arguments), true
 	}
 	if key, found := words.Key(name); found {
 		item := key(library.Struct())
@@ -419,195 +418,9 @@ func readWord(this value.Value, name string) value.Value {
 	}
 	receiver := this.Struct()
 	return value.HeldFunction(receiver, name, func() value.Value { // Math.max === Math.max: thư viện giữ hàm (value.Functions)
-		return value.Function(&Native{name: name, length: words.Length(name), // chữ tự đếm (cửa StructFor)
-			run: func(run *Machine, arguments []value.Value) value.Value { return word(receiver, run, arguments) }})
+		return value.Function(&Native{name: name, length: words.Length(name), // chữ tự đếm
+			run: func(run *Machine, arguments []value.Value) value.Value {
+				return word(receiver, &run.Execution, arguments)
+			}})
 	})
-}
-
-// Struct là value.Struct cho một thư viện nằm trên máy (17/12/2026, như Starlark): các chữ của nó nhận thẳng máy rồi
-// các đối số như hàm JavaScript khai, func(*T, *Machine, x, y Value) Value (0 tới 4 Value, hay ...Value; value.StructFor),
-// và gọi m.Callback, m.Made, m.Room, m.Spend, m.Keep không qua gì. Chữ luôn có máy.
-func Struct[T any](p *T) value.Value { return value.StructFor[*Machine](p) }
-
-// Chữ thuần (20/12/2026, như engine1): chữ của một loại viết trên kiểu Go của nó trong core/value (value.TextWords, value.NumberWords,
-// value.ArrayWords, value.TimeWords, value.ObjectWords), không nhận máy chạy. Cửa gọi tính cho nó: năng lượng theo
-// bảng giá của loại (pricedDoors: mảng), hay theo chuỗi được đưa (doors: đọc chúng, từ SmallText); byte theo kết
-// quả (value.Count) và phần this lớn thêm (push, unshift, splice sửa tại chỗ).
-
-// textWords là value.TextWords bọc cửa, dựng một lần.
-var textWords = runDoors(doors(value.TextWords, map[string]int{"lastIndexOf": 1, "toLowerCase": 2, "toUpperCase": 2}), value.TextRunWords)
-
-// numberWords là value.NumberWords bọc cửa.
-var numberWords = doors(value.NumberWords, nil)
-
-// timeWords là value.TimeWords bọc cửa.
-var timeWords = doors(value.TimeWords, nil)
-
-// objectWords là value.ObjectWords bọc cửa: chữ mọi giá trị có.
-var objectWords = doors(value.ObjectWords, nil)
-
-// arrayWords là value.ArrayWords bọc cửa, giá theo arrayPrices, cùng value.ArrayRunWords bọc cửa của chữ gọi lại.
-var arrayWords = runDoors(pricedDoors(value.ArrayWords, arrayPrices), value.ArrayRunWords)
-
-// runDoors thêm vào out mỗi chữ gọi lại hàm, bọc cửa: máy đưa lượt chạy của nó (Execution) làm run; năng lượng là các lời gọi lại
-// (Machine.Callback), byte theo kết quả (value.Count), như cửa của một chữ struct nhận máy.
-func runDoors(out map[string]value.Word, words map[string]func(this value.Value, run *value.Execution, arguments ...value.Value) value.Value) map[string]value.Word {
-	for name, word := range words {
-		out[name] = func(_ any, run value.Run, all []value.Value) value.Value {
-			m := run.(*Machine)
-			return value.Count(m, word(all[0], &m.Execution, all[1:]...), all)
-		}
-	}
-	return out
-}
-
-// doors bọc mỗi chữ thuần bằng cửa của máy chạy: năng lượng là đọc các chuỗi được đưa (handed). slow là số byte ASCII
-// một đơn vị của chữ đi từng ký tự cả với ASCII (lastIndexOf 2,5 ns/B, toLowerCase 1,65 ns/B).
-func doors(words map[string]func(this value.Value, arguments ...value.Value) value.Value, slow map[string]int) map[string]value.Word {
-	out := make(map[string]value.Word, len(words))
-	for name, word := range words {
-		bytes := slow[name]
-		out[name] = func(_ any, run value.Run, all []value.Value) value.Value {
-			m := run.(*Machine)
-			result := word(all[0], all[1:]...)
-			if result.IsInvalid() {
-				return result
-			}
-			if units := handed(all, bytes); units > 0 {
-				if failure := m.Spend(units); failure.IsInvalid() {
-					return failure
-				}
-			}
-			return value.Count(m, result, all)
-		}
-	}
-	return out
-}
-
-// pricedDoors bọc mỗi chữ thuần bằng cửa của máy chạy theo bảng giá prices: năng lượng là giá của tên ấy (không có
-// tên là giá của lệnh); chữ measured thì cửa đọc số phần tử của this trước lời gọi, cho giá và để đếm phần this lớn
-// thêm.
-func pricedDoors(words map[string]func(this value.Value, arguments ...value.Value) value.Value, prices map[string]price) map[string]value.Word {
-	out := make(map[string]value.Word, len(words))
-	for name, word := range words {
-		cost := prices[name]
-		out[name] = func(_ any, run value.Run, all []value.Value) value.Value {
-			m := run.(*Machine)
-			this, before := all[0], 0
-			if cost.measured {
-				before = this.Count()
-			}
-			result := word(this, all[1:]...)
-			if result.IsInvalid() {
-				return result
-			}
-			if cost.units != nil {
-				if units := cost.units(this, before, all[1:], result); units > 0 {
-					if failure := m.Spend(units); failure.IsInvalid() {
-						return failure
-					}
-				}
-			}
-			if cost.measured { // phần this lớn thêm: kết quả của push là một số
-				if grown := grownBy(this, before); grown > 0 {
-					if failure := m.Made(grown); failure.IsInvalid() {
-						return failure
-					}
-				}
-			}
-			return value.Count(m, result, all)
-		}
-	}
-	return out
-}
-
-// price là giá của một chữ ở cửa gọi.
-type price struct {
-	// units là năng lượng chữ đã làm, tính sau khi nó xong: this, số phần tử của this trước lời gọi (before, khi
-	// measured), các đối số, kết quả; nil là giá của lệnh.
-	units func(this value.Value, before int, arguments []value.Value, result value.Value) uint64
-	// measured: cửa đọc số phần tử của this trước lời gọi, cho units và để đếm phần this lớn thêm (push, unshift,
-	// splice). Chỉ chữ cần nó (lớn thêm, hay giá theo độ dài trước): đọc nó ở mọi lời gọi tốn 6–10% của một a.pop()
-	// (đo 21/12/2026).
-	measured bool
-}
-
-// arrayPrices là giá của chữ mảng (value.ArrayWords), theo số phần tử nó đi qua, cùng thang với bảng giá của
-// memory.go. Chữ không có ở đây (at, pop) là giá của lệnh.
-var arrayPrices = map[string]price{
-	"includes":    {units: searched(false)},
-	"indexOf":     {units: searched(false)},
-	"lastIndexOf": {units: searched(true)},
-	"slice":       {units: copied},
-	"with":        {units: copied},
-	"toSpliced":   {units: copied},
-	"reverse":     {units: reversed},
-	"toReversed":  {units: reversed},
-	"fill":        {units: moved, measured: true},
-	"copyWithin":  {units: moved, measured: true},
-	"shift":       {units: moved, measured: true},
-	"unshift":     {units: moved, measured: true},
-	"splice":      {units: moved, measured: true},
-	"push":        {measured: true},
-}
-
-const (
-	// itemUnits là một phần tử so (indexOf, includes), dời hay ghi (fill, splice, shift): 1–4 ns; reverseItemUnits
-	// một phần tử reverse đổi chỗ (12 ns).
-	itemUnits        = 1
-	reverseItemUnits = 4
-)
-
-// moved là giá của một chữ dời hay ghi các phần tử của this (fill, copyWithin, shift, unshift, splice): một itemUnits
-// mỗi phần tử, trên độ dài lớn hơn của trước và sau.
-func moved(this value.Value, before int, _ []value.Value, _ value.Value) uint64 {
-	return uint64(max(before, this.Len())) * itemUnits
-}
-
-// copied là giá của một chữ chép sang mảng mới (slice, with, toSpliced): value.CopyItemUnits mỗi phần tử chép.
-func copied(_ value.Value, _ int, _ []value.Value, result value.Value) uint64 {
-	return uint64(result.Len()) * value.CopyItemUnits
-}
-
-// reversed là giá của reverse, toReversed: reverseItemUnits mỗi phần tử.
-func reversed(this value.Value, _ int, _ []value.Value, _ value.Value) uint64 {
-	return uint64(this.Len()) * reverseItemUnits
-}
-
-// searched là giá của includes, indexOf (last false) và lastIndexOf: một itemUnits mỗi phần tử đã so, tới chỗ tìm
-// thấy; một chuỗi dài tìm thì mỗi phép so đọc nó.
-func searched(last bool) func(value.Value, int, []value.Value, value.Value) uint64 {
-	return func(this value.Value, _ int, arguments []value.Value, result value.Value) uint64 {
-		n := uint64(this.Len())
-		compared := n
-		if at := result.Number(); result.IsNumber() && at >= 0 && at < float64(n) {
-			if last {
-				compared = n - uint64(at)
-			} else {
-				compared = uint64(at) + 1
-			}
-		}
-		if len(arguments) > 0 && arguments[0].IsString() && len(arguments[0].String()) >= value.SmallText {
-			compared += compared * uint64(len(arguments[0].String())) / value.EqualBytesPerUnit
-		}
-		return compared * itemUnits
-	}
-}
-
-// handed là năng lượng đọc các chuỗi một chữ được đưa (this và đối số): dưới SmallText byte là giá của lệnh.
-func handed(all []value.Value, slow int) uint64 {
-	n := 0
-	for _, v := range all {
-		if v.IsString() {
-			n += len(v.String())
-		}
-	}
-	if n < value.SmallText {
-		return 0
-	}
-	ascii := all[0].IsASCII()
-	if slow > 0 && ascii {
-		return uint64(n / slow)
-	}
-	return value.TextReading(n, ascii)
 }

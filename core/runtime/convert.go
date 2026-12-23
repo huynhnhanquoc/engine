@@ -6,41 +6,9 @@ import (
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
-// Phép chuyển đổi của JavaScript. Hàm viết hoa (ToNumber, ToString) là cho runtime, trả value.Value (một lỗi
-// khi valueOf hay toString riêng của một object ném); hàm viết thường trả kiểu Go và một error, cho các phương thức ở
-// đây. Loại JavaScript không có theo luật engine2 đã chốt: thời điểm là số mili giây (như valueOf của Date) nhưng không
+// Phép chuyển đổi của JavaScript là của lượt chạy (value.Execution: NumberOf, TextOf, Primitive, ToNumber, ToString); ở
+// đây là các phép toán dùng chúng. Loại JavaScript không có theo luật engine2 đã chốt: thời điểm là số mili giây (như valueOf của Date) nhưng không
 // có chữ của riêng nó (JavaScript viết nó theo múi giờ của máy chạy), bytes là chữ của các byte, hàm không có chữ (JavaScript viết mã nguồn, Kitwork không giữ).
-
-// ToNumber là Number(v).
-func ToNumber(run *Machine, v value.Value) value.Value {
-	n, err := NumberOf(run, v)
-	if err != nil {
-		return value.Error(err)
-	}
-	return value.Number(n)
-}
-
-// ToString là String(v).
-func ToString(run *Machine, v value.Value) value.Value {
-	if v.IsString() {
-		return v
-	}
-	s, err := Text(run, v)
-	if err != nil {
-		return value.Error(err)
-	}
-	return value.String(s)
-}
-
-// NumberOf là ToNumber(v) dạng Go, Text là ToString(v) dạng Go, ToPrimitive của một object hay một mảng: việc của lượt
-// chạy (value.Execution), máy và core/global gọi qua đây.
-func NumberOf(run *Machine, v value.Value) (float64, error) { return run.NumberOf(v) }
-
-func Text(run *Machine, v value.Value) (string, error) { return run.TextOf(v) }
-
-func ToPrimitive(run *Machine, v value.Value, hint string) (value.Value, error) {
-	return run.Primitive(v, hint)
-}
 
 // Các phép toán của JavaScript cho runtime: a + b, a - b…, a < b…, -a, +a. Mỗi phép theo đặc tả: ToPrimitive, rồi
 // chuỗi hay số. Một vế là lỗi thì lỗi ấy là kết quả.
@@ -53,30 +21,30 @@ func add(run *Machine, a, b value.Value) value.Value {
 	if a.IsString() && b.IsString() {
 		return concatenate(a.String(), b.String())
 	}
-	pa, err := ToPrimitive(run, a, "number")
+	pa, err := run.Primitive(a, "number")
 	if err != nil {
 		return value.Error(err)
 	}
-	pb, err := ToPrimitive(run, b, "number")
+	pb, err := run.Primitive(b, "number")
 	if err != nil {
 		return value.Error(err)
 	}
 	if pa.IsString() || pb.IsString() {
-		sa, err := Text(run, pa)
+		sa, err := run.TextOf(pa)
 		if err != nil {
 			return value.Error(err)
 		}
-		sb, err := Text(run, pb)
+		sb, err := run.TextOf(pb)
 		if err != nil {
 			return value.Error(err)
 		}
 		return concatenate(sa, sb)
 	}
-	na, err := NumberOf(run, pa)
+	na, err := run.NumberOf(pa)
 	if err != nil {
 		return value.Error(err)
 	}
-	nb, err := NumberOf(run, pb)
+	nb, err := run.NumberOf(pb)
 	if err != nil {
 		return value.Error(err)
 	}
@@ -94,11 +62,11 @@ func concatenate(a, b string) value.Value {
 // arithmetic là a - b, a * b, a / b, a % b, a ** b (op là "-", "*", "/", "%", "**"): ToNumber của hai vế, rồi phép số
 // của JavaScript (% giữ dấu của số bị chia như math.Mod; ** của ±1 với vô cực, và của mũ NaN, là NaN).
 func arithmetic(run *Machine, op string, a, b value.Value) value.Value {
-	x, err := NumberOf(run, a)
+	x, err := run.NumberOf(a)
 	if err != nil {
 		return value.Error(err)
 	}
-	y, err := NumberOf(run, b)
+	y, err := run.NumberOf(b)
 	if err != nil {
 		return value.Error(err)
 	}
@@ -135,11 +103,11 @@ func remainder(x, y float64) float64 {
 // Relation là a < b, a > b, a <= b, a >= b (op là "<", ">", "<=", ">="): sau ToPrimitive, hai chuỗi so theo đơn vị
 // UTF-16, như JavaScript; không thì so số, và NaN cho false.
 func Relation(run *Machine, op string, a, b value.Value) value.Value {
-	pa, err := ToPrimitive(run, a, "number")
+	pa, err := run.Primitive(a, "number")
 	if err != nil {
 		return value.Error(err)
 	}
-	pb, err := ToPrimitive(run, b, "number")
+	pb, err := run.Primitive(b, "number")
 	if err != nil {
 		return value.Error(err)
 	}
@@ -162,11 +130,11 @@ func Relation(run *Machine, op string, a, b value.Value) value.Value {
 			}
 		}
 	} else {
-		x, err := NumberOf(run, pa)
+		x, err := run.NumberOf(pa)
 		if err != nil {
 			return value.Error(err)
 		}
-		y, err := NumberOf(run, pb)
+		y, err := run.NumberOf(pb)
 		if err != nil {
 			return value.Error(err)
 		}
@@ -195,7 +163,7 @@ func Relation(run *Machine, op string, a, b value.Value) value.Value {
 
 // negate là -a: ToNumber rồi đổi dấu (-0 của 0, như JavaScript).
 func negate(run *Machine, a value.Value) value.Value {
-	n, err := NumberOf(run, a)
+	n, err := run.NumberOf(a)
 	if err != nil {
 		return value.Error(err)
 	}

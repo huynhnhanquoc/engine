@@ -4,8 +4,8 @@
 // (convert.go), đọc và ghi khoá (property.go), lời gọi this.name(…), hàm Go và chữ của struct engine (invoke.go), số
 // thành chữ và chữ thành số (convert.go). Máy, closure và lỗi ở đây; trần byte và bảng giá năng lượng ở memory.go;
 // vòng lệnh ở interpreter.go.
-// Chữ của các loại ("a".slice(1), [1].map(f)) và các tên toàn cục (Math, JSON, Number…) là struct ở core/global, máy
-// nhận qua Options.Prototypes; Native là giá trị hàm của một hàm Go. Mỗi luật theo JavaScript đúng từng chữ, đối chiếu
+// Chữ của các loại ("a".slice(1), [1].map(f)) ở core/value; các tên toàn cục (Math, JSON, Number…) là struct ở
+// core/global, và bốn chữ còn cần struct ở đó máy nhận qua Options.Prototypes; Native là giá trị hàm của một hàm Go. Mỗi luật theo JavaScript đúng từng chữ, đối chiếu
 // với node (test/javascript). Lời báo lỗi tiếng Anh.
 //
 // Mọi phép nhận máy của lượt chạy (*Machine), không bao giờ nil (18/12/2026): Go gọi một phép thì gọi trên một máy
@@ -56,7 +56,6 @@ type Machine struct {
 
 	done       <-chan struct{} // context.Done() của lượt chạy, lấy một lần; nil khi context không dừng được
 	depth      int
-	location   *time.Location
 	context    context.Context
 	loading    bool        // Options.Loading
 	prototypes *Prototypes // Options.Prototypes
@@ -113,8 +112,8 @@ func (m *Machine) start(options Options) {
 	if memory <= 0 {
 		memory = defaultMemory
 	}
-	m.Start(m, energy, uint64(memory))
-	m.location, m.context = options.Location, options.Context
+	m.Start(m, energy, uint64(memory), options.Location)
+	m.context = options.Context
 	m.loading = options.Loading
 	m.prototypes = options.Prototypes
 	m.done = nil
@@ -141,9 +140,6 @@ func (m *Machine) look() {
 		m.Watch = max(m.Units-watchEvery, 0) // không dưới 0: hết năng lượng vẫn dừng ở đúng lệnh ấy
 	}
 }
-
-// Location là múi giờ của nơi chạy.
-func (m *Machine) Location() *time.Location { return m.location }
 
 // Loading là Loading: lượt chạy đang nạp một file (Options.Loading).
 func (m *Machine) Loading() bool { return m.loading }
@@ -256,7 +252,7 @@ func (m *Machine) spread(f *compiler.Function, in compiler.Instruction) value.Va
 	n := len(m.Stack)
 	switch in.B {
 	case compiler.Copy:
-		target := Spread(m, value.Object(), m.Stack[n-1], int(in.A))
+		target := Spread(&m.Execution, value.Object(), m.Stack[n-1], int(in.A))
 		if !target.IsInvalid() && !m.Charge(target.Shallow()) {
 			target = m.Stopped()
 		}
@@ -265,7 +261,7 @@ func (m *Machine) spread(f *compiler.Function, in compiler.Instruction) value.Va
 	case compiler.Merge:
 		target := m.Stack[n-2]
 		before := target.Shallow()
-		if r := Spread(m, target, m.Stack[n-1], 0); r.IsInvalid() {
+		if r := Spread(&m.Execution, target, m.Stack[n-1], 0); r.IsInvalid() {
 			return r
 		}
 		m.Stack = m.Stack[:n-2]
@@ -335,7 +331,7 @@ func (m *Machine) key(k value.Value) (string, value.Value) {
 	if k.IsString() {
 		return k.String(), value.Value{}
 	}
-	text := ToString(m, k)
+	text := m.ToString(k)
 	if text.IsInvalid() {
 		return "", text
 	}

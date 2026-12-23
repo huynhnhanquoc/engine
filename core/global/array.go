@@ -20,7 +20,7 @@ func (*Array) Library() string { return "Array" }
 // của JavaScript: n phần tử undefined mang dấu lỗ, nên Array(n).fill(0) là của JavaScript, còn Array(n).map(f) là lỗi
 // cho tới khi mảng được điền kín. Một số không phải độ dài là RangeError như JavaScript; quá 2^24 là lỗi của Kitwork
 // (maxArrayLength). f.length là 0, JavaScript cho 1.
-func (*Array) Call(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (*Array) Call(m *value.Execution, arguments ...value.Value) value.Value {
 	if len(arguments) != 1 || !arguments[0].IsNumber() {
 		return value.Array(arguments...)
 	}
@@ -40,7 +40,7 @@ func (*Array) Call(m *runtime.Machine, arguments ...value.Value) value.Value {
 }
 
 // IsArray là Array.isArray(x).
-func (*Array) IsArray(_ *runtime.Machine, x value.Value) value.Value {
+func (*Array) IsArray(_ *value.Execution, x value.Value) value.Value {
 	return value.Boolean(x.IsArray())
 }
 
@@ -49,7 +49,7 @@ func (*Array) IsArray(_ *runtime.Machine, x value.Value) value.Value {
 // [undefined, undefined]); mỗi phần tử qua map(phần tử, chỉ số) khi có map, ngay khi được đọc. Số, boolean, thời điểm
 // không có phần tử: []. null và undefined là lỗi như JavaScript; một hàm cũng vậy (JavaScript đọc nó như một object có
 // length là số tham số), và một struct của engine. f.length là 2, JavaScript cho 1.
-func (*Array) From(m *runtime.Machine, items, mapper value.Value) value.Value {
+func (*Array) From(m *value.Execution, items, mapper value.Value) value.Value {
 	if !mapper.IsUndefined() && !mapper.IsFunction() {
 		return value.Error(notAFunction(mapper))
 	}
@@ -110,7 +110,7 @@ func (*Array) From(m *runtime.Machine, items, mapper value.Value) value.Value {
 }
 
 // Of là Array.of(…): mảng các đối số.
-func (*Array) Of(_ *runtime.Machine, arguments ...value.Value) value.Value {
+func (*Array) Of(_ *value.Execution, arguments ...value.Value) value.Value {
 	return value.Array(arguments...)
 }
 

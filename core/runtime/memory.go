@@ -59,7 +59,7 @@ func (c *Closure) Hold(h *value.Holding) {
 }
 
 // Bộ đếm byte của lượt chạy, nhìn từ các hàm có sẵn (23/11/2026). Runtime đếm cái lệnh làm ra (chuỗi của +, mảng,
-// object, closure); kết quả một hàm có sẵn làm ra thì cửa của nó đếm (value.Count: cửa StructFor cho một chữ,
+// object, closure); kết quả một hàm có sẵn làm ra thì cửa của nó đếm (value.Execution.Count: cửa của một chữ,
 // NewNative cho một hàm của module), trừ khi nó là một phần của cái lời gọi được đưa. Phần còn lại chữ tự làm, trên máy
 // (memory.go):
 //   - hỏi chỗ trước khi cấp phát cái làm ra nhiều từ ít ("y".repeat(5e8), Array(1e7), split(""), join, JSON.stringify):
@@ -67,18 +67,6 @@ func (c *Closure) Hold(h *value.Holding) {
 //   - đếm cái bên trong kết quả mà Shallow không thấy (cây của JSON.parse, các cặp của Object.entries), và cái nó thêm
 //     vào this (push, Object.assign): Made;
 //   - cho runtime thấy cái nó đang giữ trong khi chương trình nó gọi lại chạy (các phần tử map đã làm): Keep.
-
-// grownBy là số byte v lớn thêm từ khi có before phần tử hay khoá.
-func grownBy(v value.Value, before int) uint64 {
-	n := v.Count()
-	if n <= before {
-		return 0
-	}
-	if v.IsArray() {
-		return uint64(n-before) * value.ItemBytes
-	}
-	return uint64(n-before) * value.KeyBytes
-}
 
 // Năng lượng cho việc của engine (23/11/2026; bài học của engine2, core/value/work.go, 15/11). Năng lượng đếm lệnh, mà
 // một lệnh gọi một hàm có sẵn trên một chuỗi hay một mảng lớn làm việc hàng mili giây: s.endsWith("x") trên 1 MB
@@ -91,7 +79,7 @@ func grownBy(v value.Value, before int) uint64 {
 // Việc nhỏ (chuỗi dưới value.SmallText byte) là giá của lệnh, không tính thêm, không kiểm gì.
 const (
 	// FromItemUnits là một phần tử Array.from đọc (8–50 ns), cũng là một ký tự máy đi qua một chuỗi (characters). Các
-	// tỉ lệ chỉ chữ của loại dùng (mảng, split, replace, Object.entries) ở core/global, cạnh chữ của chúng.
+	// tỉ lệ chỉ chữ của loại dùng (mảng, split, replace) ở core/value, cạnh chữ của chúng.
 	FromItemUnits = 10
 	// keyUnits là một khoá Object.keys, values, entries đọc (20–40 ns); writeKeyUnits một khoá Object.assign,
 	// fromEntries, { ...o } ghi (≈165 ns cả đọc); copyKeyUnits một khoá { ...o } hay Object.assign({}, o) chép vào

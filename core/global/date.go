@@ -5,7 +5,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
@@ -21,7 +20,7 @@ func (*Date) Library() string { return "Date" }
 // Call là Date(…). Một đối số: thời điểm thì là chính nó; object, mảng thành giá trị nguyên thuỷ trước, như Date của
 // JavaScript (valueOf riêng trước toString, mảng là chữ của nó); chữ thì đọc như Date.parse; khác thì đổi thành số mili
 // giây. Hai đối số trở lên là các phần, theo múi của nơi chạy. f.length là 0, JavaScript cho 7.
-func (*Date) Call(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (*Date) Call(m *value.Execution, arguments ...value.Value) value.Value {
 	switch len(arguments) {
 	case 0:
 		return value.Time(time.Now())
@@ -31,7 +30,7 @@ func (*Date) Call(m *runtime.Machine, arguments ...value.Value) value.Value {
 			return a
 		}
 		if a.IsObject() || a.IsArray() {
-			primitive, err := runtime.ToPrimitive(m, a, "default")
+			primitive, err := m.Primitive(a, "default")
 			if err != nil {
 				return value.Error(err)
 			}
@@ -40,7 +39,7 @@ func (*Date) Call(m *runtime.Machine, arguments ...value.Value) value.Value {
 		if a.IsString() {
 			return instant(parseDate(a.String(), locationOf(m)), a.String())
 		}
-		n, err := runtime.NumberOf(m, a)
+		n, err := m.NumberOf(a)
 		if err != nil {
 			return value.Error(err)
 		}
@@ -54,11 +53,11 @@ func (*Date) Call(m *runtime.Machine, arguments ...value.Value) value.Value {
 }
 
 // Now là Date.now(): số mili giây của bây giờ.
-func (*Date) Now(*runtime.Machine) value.Value { return value.Number(float64(time.Now().UnixMilli())) }
+func (*Date) Now(*value.Execution) value.Value { return value.Number(float64(time.Now().UnixMilli())) }
 
 // Parse là Date.parse(text).
-func (*Date) Parse(m *runtime.Machine, text value.Value) value.Value {
-	s, err := runtime.Text(m, text)
+func (*Date) Parse(m *value.Execution, text value.Value) value.Value {
+	s, err := m.TextOf(text)
 	if err != nil {
 		return value.Error(err)
 	}
@@ -66,7 +65,7 @@ func (*Date) Parse(m *runtime.Machine, text value.Value) value.Value {
 }
 
 // UTC là Date.UTC(năm, tháng, ngày, giờ, phút, giây, ms). f.length là 0, JavaScript cho 7.
-func (*Date) UTC(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (*Date) UTC(m *value.Execution, arguments ...value.Value) value.Value {
 	ms, err := dateParts(m, arguments)
 	if err != nil {
 		return value.Error(err)
@@ -82,7 +81,7 @@ type DatePrototype struct{}
 // (Options.Location: múi của app với một request của site), như Date(năm, tháng, …) đọc; engine2 luôn viết theo UTC.
 // Mốc là một, chỉ cách viết theo múi: t.toISOString() vẫn là UTC. layout không phải chữ là lỗi, không đổi thành chữ:
 // t.format() hay t.format(5) là viết nhầm.
-func (*DatePrototype) Format(m *runtime.Machine, this, layout value.Value) value.Value {
+func (*DatePrototype) Format(m *value.Execution, this, layout value.Value) value.Value {
 	if !layout.IsString() {
 		return value.TypeError(`format takes a layout of Go, as "2006-01-02 15:04", got %s`, layout.Describe())
 	}
@@ -120,7 +119,7 @@ func (*DatePrototype) Format(m *runtime.Machine, this, layout value.Value) value
 // của máy chạy host (time.Local).
 //
 // locationOf là múi giờ ấy, đọc ở mỗi lời gọi.
-func locationOf(run *runtime.Machine) *time.Location {
+func locationOf(run *value.Execution) *time.Location {
 	if location := run.Location(); location != nil {
 		return location
 	}
@@ -160,10 +159,10 @@ func truncated(x float64) float64 {
 
 // dateParts là mốc Date.UTC(năm, tháng, ngày, giờ, phút, giây, ms) viết, trước TimeClip: mỗi phần đổi thành số theo thứ
 // tự, phần sau thứ bảy JavaScript không đọc; vắng năm là NaN, vắng ngày là 1, còn lại 0; năm 0 tới 99 là 1900 + nó.
-func dateParts(run *runtime.Machine, arguments []value.Value) (float64, error) {
+func dateParts(run *value.Execution, arguments []value.Value) (float64, error) {
 	parts := [7]float64{math.NaN(), 0, 1, 0, 0, 0, 0}
 	for i := 0; i < len(arguments) && i < len(parts); i++ {
-		n, err := runtime.NumberOf(run, arguments[i])
+		n, err := run.NumberOf(arguments[i])
 		if err != nil {
 			return 0, err
 		}

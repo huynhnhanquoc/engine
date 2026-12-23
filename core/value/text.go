@@ -14,9 +14,13 @@ type text string
 // value là s làm một Value. Cùng byte với chuỗi được đưa: không cấp phát, và bộ đếm byte thấy là một.
 func (s text) value() Value { return String(string(s)) }
 
-// TextWords là chữ thuần của chuỗi, TextRunWords là chữ nhận lượt chạy: đọc bằng con trỏ nó nhớ (Cursor), hỏi chỗ trước khi
-// dựng, hay gọi lại hàm. Máy gọi chúng khi this là chuỗi, luôn kèm lượt chạy.
-var TextWords, TextRunWords = wordsOf(func(v Value) text { return text(v.rawText()) })
+// TextWords là chữ của chuỗi. Máy gọi chúng khi this là chuỗi. Chữ nhận lượt chạy đọc bằng con trỏ nó nhớ (Cursor), hỏi
+// chỗ trước khi dựng, hay gọi lại hàm.
+var TextWords = wordsOf(func(v Value) text { return text(v.rawText()) }, readingPrice(0), map[string]price{
+	"lastIndexOf": readingPrice(1), // 2,5 ns/B
+	"toLowerCase": readingPrice(2), // 1,65 ns/B
+	"toUpperCase": readingPrice(2),
+})
 
 // FromUnit là chuỗi của một đơn vị, như String.fromCharCode(unit): tra bảng với ASCII, nên s[i] không cấp phát.
 func FromUnit(unit uint16) Value { return String(unitString(unit)) }

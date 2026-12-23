@@ -16,7 +16,7 @@ type goRun struct {
 
 func newRun(memory uint64) *goRun {
 	r := &goRun{}
-	r.Start(r, 1<<40, memory)
+	r.Start(r, 1<<40, memory, nil)
 	return r
 }
 
@@ -125,12 +125,9 @@ func TestArrayCallbackWordsStopAndHold(t *testing.T) {
 	}
 	failure := value.TypeError("boom")
 	failing := goFunction(func(...value.Value) value.Value { return failure })
-	for name, word := range value.ArrayRunWords {
-		if name == "flat" || name == "concat" || name == "join" || name == "toString" {
-			continue // không gọi lại hàm
-		}
+	for _, name := range strings.Fields("every filter find findIndex findLast findLastIndex flatMap forEach map reduce reduceRight some sort toSorted") {
 		run = newRun(1 << 30)
-		if got := word(list, &run.Execution, failing); !got.IsInvalid() || run.calls != 1 {
+		if got := callOn(&run.Execution, list, name, failing); !got.IsInvalid() || run.calls != 1 {
 			t.Errorf("%s after a failing callback = %v after %d calls, want the failure after 1", name, got, run.calls)
 		}
 	}

@@ -11,14 +11,9 @@ import (
 	"unicode/utf8"
 )
 
-// Word là một phương thức JS của struct engine. run là lượt chạy đang gọi nó.
-type Word func(receiver any, run Run, arguments []Value) Value
-
-// Run là lượt chạy đang gọi một chữ: để chữ gọi lại hàm của chương trình (valueOf riêng của một object, hàm gọi lại).
-// Một chữ cần nó khai tham số đầu là Run: func(*T, Run, Value) Value, func(*T, Run, ...Value) Value.
-type Run interface {
-	Call(function Value, arguments ...Value) Value
-}
+// Word là một chữ: phương thức JS của một struct của engine (receiver là con trỏ của nó), hay của một loại giá trị
+// (words.go: receiver không dùng, this là đối số đầu). run là lượt chạy đang gọi nó.
+type Word func(receiver any, run *Execution, arguments []Value) Value
 
 // Key là một thuộc tính chỉ đọc (getter không tham số) của struct engine.
 type Key func(receiver any) Value
@@ -29,10 +24,10 @@ type Words struct {
 	name  string
 	words map[string]Word
 	keys  map[string]Key
-	// lengths là f.length của mỗi chữ: số tham số Value nó khai, không kể máy và phần ...Value (JSON.stringify là 3).
+	// lengths là f.length của mỗi chữ: số tham số Value nó khai, không kể lượt chạy và phần ...Value (JSON.stringify là 3).
 	lengths map[string]int
 	names   string
-	// call là lời gọi chính struct (Number(x)): phương thức Call nhận máy, như một chữ; nil khi struct không gọi được.
+	// call là lời gọi chính struct (Number(x)): phương thức Call nhận lượt chạy, như một chữ; nil khi struct không gọi được.
 	// Không phải một chữ (Number.call là phương thức của mọi hàm, không phải Number(x)).
 	call       Word
 	callLength int
@@ -43,7 +38,7 @@ func (w *Words) Key(name string) (Key, bool)   { k, ok := w.keys[name]; return k
 func (w *Words) Word(name string) (Word, bool) { fn, ok := w.words[name]; return fn, ok }
 func (w *Words) Names() string                 { return w.names }
 
-// Length là f.length của chữ name: số tham số Value nó khai, không kể máy và phần ...Value; 0 khi không có chữ ấy.
+// Length là f.length của chữ name: số tham số Value nó khai, không kể lượt chạy và phần ...Value; 0 khi không có chữ ấy.
 func (w *Words) Length(name string) int { return w.lengths[name] }
 
 // Call là lời gọi chính struct (phương thức Call của một struct có Library) và f.length của nó; nil khi struct không gọi
@@ -93,101 +88,23 @@ func WordsOfValue(v Value) *Words {
 	return WordsOf(v.data)
 }
 
-// wordsFor dựng bảng của *T một lần. Nền tảng là ba dạng, gọi thẳng (ép method.Func về đúng kiểu hàm, không reflect
-// lúc chạy): chữ func(*T, Value) Value và func(*T, ...Value) Value, khoá func(*T) Value. Chữ tự kiểm đối số của nó.
+// Hình của một chữ, gọi thẳng (ép method.Func về đúng kiểu hàm, không reflect lúc chạy; wordsFor):
+//
+//	func (*Router) Get(path value.Value) value.Value                                     // hay ...value.Value
+//	func (*Math) Random(run *value.Execution) value.Value                                // Math.random()
+//	func (*Math) Pow(run *value.Execution, x, y value.Value) value.Value                 // Math.pow(x, y)
+//	func (*Math) Max(run *value.Execution, arguments ...value.Value) value.Value
+//
+// Chữ gọi lại hàm của chương trình, đổi một object qua valueOf hay tính năng lượng thì nhận lượt chạy ở tham số đầu, rồi
+// khai đúng các đối số của nó như hàm JavaScript khai (17/12/2026): 0 tới 4 Value, hay một ...Value. Đối số thiếu là
+// undefined, thừa thì bỏ; f.length là số tham số Value khai (Words.Length). Kết quả của nó được đếm trên lượt chạy
+// (Count), để thư viện không phải nhớ. Đối số lỗi không cần kiểm: runtime.Invoke trả nó trước khi tới chữ, và trong VM
+// một giá trị lỗi dừng chương trình ở lệnh làm ra nó, không thành đối số.
+//
 // Dạng khác (nhận string, int…, trả *T, error) CHUYỂN TIẾP qua reflect (reflected): cùng kết quả, chậm hơn khoảng 85
-// lần (đo 11/12/2026: 600 ns và 3–4 lần cấp phát một chữ); gỡ đường ấy khi các module đã viết lại theo ba dạng.
-func wordsFor[T any]() *Words { return wordsWith[T](nil) }
+// lần (đo 11/12/2026: 600 ns và 3–4 lần cấp phát một chữ); gỡ đường ấy khi các module đã viết lại theo các hình trên.
 
-// Metered là một lượt chạy có đồng hồ byte, thứ một thư viện nằm trên (StructFor): gọi lại hàm của chương trình (Run)
-// và đếm byte lượt chạy làm ra (Made). *runtime.Machine là nó. Không gọi là Machine: chữ ấy để cho nút của cây
-// (application.work là gốc, mỗi tenant, mỗi app con là một nút cha cấp xuống), không phải cho một lượt chạy (17/12/2026).
-type Metered interface {
-	Run
-	Made(bytes uint64) Value
-}
-
-// StructFor là Struct cho một struct có chữ nhận máy M ở tham số đầu (17/12/2026: thư viện nằm trên máy, như
-// Starlark). value không biết kiểu của máy (runtime import value, không ngược lại), nên máy nói nó qua M:
-// runtime.Struct(&Math{}) là StructFor[*runtime.Machine]. Máy đưa chính nó (một Run) vào chữ; lớp bọc ép Run về M, một
-// phép so kiểu.
-//
-// Chữ khai đúng các đối số của nó như hàm JavaScript khai (17/12/2026): sau máy là từ 0 tới 4 tham số Value, hay một
-// ...Value cho hàm nhận bao nhiêu cũng được (Math.max, console.log). Đối số thiếu là undefined, thừa thì bỏ, như
-// JavaScript; f.length là số tham số Value khai (Words.Length):
-//
-//	func (*Math) Random(m *runtime.Machine) value.Value                                   // Math.random()
-//	func (*Math) Abs(m *runtime.Machine, x value.Value) value.Value                       // Math.abs(x)
-//	func (*Math) Pow(m *runtime.Machine, x, y value.Value) value.Value                    // Math.pow(x, y)
-//	func (*JSON) Stringify(m *runtime.Machine, item, replacer, space value.Value) value.Value
-//	func (*Math) Max(m *runtime.Machine, arguments ...value.Value) value.Value
-//
-// Một chữ thư viện luôn chạy trên một máy: gọi nó không có máy (Run nil, hay không phải M) là lỗi nói rõ, nên chữ không
-// bao giờ phải hỏi máy có không.
-//
-// Lớp bọc làm cho mọi chữ việc hàm có sẵn (runtime.Native) vẫn làm, để thư viện không phải nhớ: kết quả được đếm trên
-// máy như nó tự giữ (Shallow), trừ khi nó là một đối số hay một khúc của chúng (Math.max(a) trả số: không đếm gì;
-// JSON.stringify trả một chuỗi mới: đếm nó). Đối số lỗi không cần kiểm ở đây: runtime.Invoke trả nó trước khi tới
-// chữ, và trong VM một giá trị lỗi dừng chương trình ở lệnh làm ra nó, không thành đối số.
-func StructFor[M Metered, T any](p *T) Value {
-	wordsWith[T](func(method reflect.Method) Word {
-		name := lowerName(method.Name)
-		switch fn := method.Func.Interface().(type) {
-		case func(*T, M) Value:
-			return func(receiver any, run Run, arguments []Value) Value {
-				m, ok := run.(M)
-				if !ok {
-					return noRun(name)
-				}
-				return Count(m, fn(receiver.(*T), m), arguments)
-			}
-		case func(*T, M, Value) Value:
-			return func(receiver any, run Run, arguments []Value) Value {
-				m, ok := run.(M)
-				if !ok {
-					return noRun(name)
-				}
-				return Count(m, fn(receiver.(*T), m, at(arguments, 0)), arguments)
-			}
-		case func(*T, M, Value, Value) Value:
-			return func(receiver any, run Run, arguments []Value) Value {
-				m, ok := run.(M)
-				if !ok {
-					return noRun(name)
-				}
-				return Count(m, fn(receiver.(*T), m, at(arguments, 0), at(arguments, 1)), arguments)
-			}
-		case func(*T, M, Value, Value, Value) Value:
-			return func(receiver any, run Run, arguments []Value) Value {
-				m, ok := run.(M)
-				if !ok {
-					return noRun(name)
-				}
-				return Count(m, fn(receiver.(*T), m, at(arguments, 0), at(arguments, 1), at(arguments, 2)), arguments)
-			}
-		case func(*T, M, Value, Value, Value, Value) Value:
-			return func(receiver any, run Run, arguments []Value) Value {
-				m, ok := run.(M)
-				if !ok {
-					return noRun(name)
-				}
-				return Count(m, fn(receiver.(*T), m, at(arguments, 0), at(arguments, 1), at(arguments, 2), at(arguments, 3)), arguments)
-			}
-		case func(*T, M, ...Value) Value:
-			return func(receiver any, run Run, arguments []Value) Value {
-				m, ok := run.(M)
-				if !ok {
-					return noRun(name)
-				}
-				return Count(m, fn(receiver.(*T), m, arguments...), arguments)
-			}
-		}
-		return nil
-	})
-	return Struct(p)
-}
-
-// maxArguments là số tham số Value cố định nhiều nhất một chữ nhận máy khai: hàm của JavaScript khai tới 4
+// maxArguments là số tham số Value cố định nhiều nhất một chữ nhận lượt chạy khai: hàm của JavaScript khai tới 4
 // (setHours(h, m, s, ms), Reflect.set); hàm nhiều hơn (Date.UTC, 7) khai ...Value.
 const maxArguments = 4
 
@@ -199,24 +116,20 @@ func at(arguments []Value, i int) Value {
 	return Value{}
 }
 
-// noRun là lỗi của một chữ thư viện gọi không có máy (Go gọi thẳng với Run nil).
-func noRun(word string) Value {
-	return Invalid("%s cannot run here: a library word runs inside the run that calls it, and none was given", word)
-}
-
-// Count đếm result trên máy m như nó tự giữ, trừ khi nó là lỗi, không giữ gì, hay là một đối số hay một khúc của chúng:
-// việc lớp bọc của StructFor và cửa của chữ thuần (core/runtime) làm cho mỗi chữ, và cửa Go của một thư viện
-// (global.Stringify) gọi thẳng. Kết quả, hay lỗi MEMORY_LIMIT của máy. Một nguyên thuỷ 64-bit (số, boolean, thời
-// điểm, null, undefined) và một lỗi không giữ byte nào: so kind ở đây, gọn để inline, rồi mới đếm (counting).
-func Count[M Metered](m M, result Value, arguments []Value) Value {
+// Count đếm result trên lượt chạy như nó tự giữ, trừ khi nó là lỗi, không giữ gì, hay là một đối số hay một khúc của
+// chúng (Math.max(a) trả số: không đếm gì; JSON.stringify trả một chuỗi mới: đếm nó): việc mỗi chữ nhận lượt chạy, mỗi
+// chữ của một loại, và cửa Go của một thư viện (global.Stringify) làm. Kết quả, hay lỗi MEMORY_LIMIT. Một nguyên thuỷ
+// 64-bit (số, boolean, thời điểm, null, undefined) và một lỗi không giữ byte nào: so kind ở đây, gọn để inline, rồi
+// mới đếm (counting).
+func (e *Execution) Count(result Value, arguments []Value) Value {
 	if result.kind <= _datetime_ || result.kind == _invalid_ {
 		return result
 	}
-	return counting(m, result, arguments)
+	return e.counting(result, arguments)
 }
 
 // counting là phần đếm của Count, cho result giữ byte.
-func counting[M Metered](m M, result Value, arguments []Value) Value {
+func (e *Execution) counting(result Value, arguments []Value) Value {
 	size := result.Shallow()
 	if size == 0 {
 		return result
@@ -226,33 +139,48 @@ func counting[M Metered](m M, result Value, arguments []Value) Value {
 			return result
 		}
 	}
-	if failure := m.Made(size); failure.kind == _invalid_ {
+	if failure := e.Made(size); failure.kind == _invalid_ {
 		return failure
 	}
 	return result
 }
 
-// wordsWith là wordsFor với thêm các dạng gọi thẳng extra biết (nil: chỉ dạng của value).
-func wordsWith[T any](extra func(method reflect.Method) Word) *Words {
+// wordsFor dựng bảng của *T một lần, các chữ gọi thẳng.
+func wordsFor[T any]() *Words {
 	pointer := reflect.TypeFor[*T]()
 	if words, found := wordTables.Load(pointer); found {
 		return words.(*Words)
 	}
 	word := func(method reflect.Method) Word {
-		if extra != nil {
-			if w := extra(method); w != nil {
-				return w
-			}
-		}
 		switch fn := method.Func.Interface().(type) {
 		case func(*T, ...Value) Value:
-			return func(receiver any, _ Run, arguments []Value) Value { return fn(receiver.(*T), arguments...) }
+			return func(receiver any, _ *Execution, arguments []Value) Value { return fn(receiver.(*T), arguments...) }
 		case func(*T, Value) Value:
-			return func(receiver any, _ Run, arguments []Value) Value { return fn(receiver.(*T), at(arguments, 0)) }
-		case func(*T, Run, ...Value) Value:
-			return func(receiver any, run Run, arguments []Value) Value { return fn(receiver.(*T), run, arguments...) }
-		case func(*T, Run, Value) Value:
-			return func(receiver any, run Run, arguments []Value) Value { return fn(receiver.(*T), run, at(arguments, 0)) }
+			return func(receiver any, _ *Execution, arguments []Value) Value { return fn(receiver.(*T), at(arguments, 0)) }
+		case func(*T, *Execution, ...Value) Value:
+			return func(receiver any, run *Execution, arguments []Value) Value {
+				return run.Count(fn(receiver.(*T), run, arguments...), arguments)
+			}
+		case func(*T, *Execution) Value:
+			return func(receiver any, run *Execution, arguments []Value) Value {
+				return run.Count(fn(receiver.(*T), run), arguments)
+			}
+		case func(*T, *Execution, Value) Value:
+			return func(receiver any, run *Execution, arguments []Value) Value {
+				return run.Count(fn(receiver.(*T), run, at(arguments, 0)), arguments)
+			}
+		case func(*T, *Execution, Value, Value) Value:
+			return func(receiver any, run *Execution, arguments []Value) Value {
+				return run.Count(fn(receiver.(*T), run, at(arguments, 0), at(arguments, 1)), arguments)
+			}
+		case func(*T, *Execution, Value, Value, Value) Value:
+			return func(receiver any, run *Execution, arguments []Value) Value {
+				return run.Count(fn(receiver.(*T), run, at(arguments, 0), at(arguments, 1), at(arguments, 2)), arguments)
+			}
+		case func(*T, *Execution, Value, Value, Value, Value) Value:
+			return func(receiver any, run *Execution, arguments []Value) Value {
+				return run.Count(fn(receiver.(*T), run, at(arguments, 0), at(arguments, 1), at(arguments, 2), at(arguments, 3)), arguments)
+			}
 		}
 		return nil
 	}
@@ -304,12 +232,9 @@ func buildWords(pointer reflect.Type, direct func(reflect.Method) Word, directKe
 		switch {
 		// Number(x): gọi chính struct, chỉ khi struct là một tên toàn cục (Library); không thì Call là chữ call như mọi chữ
 		// (f.call(this, …) của FunctionPrototype, 18/12/2026)
-		case method.Name == "Call" && pointer.Implements(libraryType) && takesMetered(method.Type) && isWord(method.Type):
+		case method.Name == "Call" && pointer.Implements(libraryType) && takesRun(method.Type) && isWord(method.Type):
 			if direct != nil {
 				call = direct(method)
-			}
-			if call == nil {
-				call = needsMachine(structName, "call")
 			}
 			callLength = wordLength(method.Type)
 			continue
@@ -331,14 +256,16 @@ func buildWords(pointer reflect.Type, direct func(reflect.Method) Word, directKe
 			}
 			switch {
 			case word != nil:
-			case takesMetered(method.Type):
-				word = needsMachine(structName, name)
+			case takesRun(method.Type): // đường reflect sẽ coi lượt chạy là một đối số của chương trình
+				word = func(any, *Execution, []Value) Value {
+					return Invalid("%s.%s takes the run: wrap %s with value.Struct", structName, name, structName)
+				}
 			default:
 				word = reflected(structName, name, method)
 			}
 			if sealed {
 				inner := word
-				word = func(receiver any, run Run, arguments []Value) Value {
+				word = func(receiver any, run *Execution, arguments []Value) Value {
 					if receiver.(sealedStruct).Shared() {
 						return TypeError("%s is read only now: it was handed to its parent, or its file finished loading; write it before", structName)
 					}
@@ -369,7 +296,7 @@ var (
 	bytesType        = reflect.TypeFor[[]byte]()
 	timeType         = reflect.TypeFor[time.Time]()
 	sealedStructType = reflect.TypeFor[sealedStruct]()
-	runType          = reflect.TypeFor[Run]()
+	runType          = reflect.TypeFor[*Execution]()
 	libraryType      = reflect.TypeFor[Library]()
 )
 
@@ -462,10 +389,7 @@ func isWord(t reflect.Type) bool {
 	if t.NumIn() == 1 {
 		return t.NumOut() == 2 || t.Out(0) == t.In(0)
 	}
-	if t.In(1) == runType { // chữ nhận Run: (*T, Run, Value) Value, (*T, Run, ...Value) Value
-		return t.NumIn() == 3 && t.NumOut() == 1 && t.Out(0) == valueType && (t.In(2) == valueType || t.IsVariadic() && t.In(2) == listType)
-	}
-	if takesMetered(t) { // chữ nhận máy (StructFor): 0 tới maxArguments tham số Value, hay một ...Value
+	if takesRun(t) { // 0 tới maxArguments tham số Value, hay một ...Value
 		if t.NumOut() != 1 || t.Out(0) != valueType {
 			return false
 		}
@@ -494,15 +418,13 @@ func isWord(t reflect.Type) bool {
 	return true
 }
 
-// takesMetered là t (một phương thức, In(0) là receiver) nhận một máy ở tham số đầu: một con trỏ là Run (StructFor).
-func takesMetered(t reflect.Type) bool {
-	return t.NumIn() >= 2 && t.In(1).Kind() == reflect.Pointer && t.In(1).Implements(runType)
-}
+// takesRun là t (một phương thức, In(0) là receiver) nhận lượt chạy ở tham số đầu.
+func takesRun(t reflect.Type) bool { return t.NumIn() >= 2 && t.In(1) == runType }
 
-// wordLength là f.length của một chữ: số tham số của nó, không kể receiver, Run hay máy, và phần ...Value.
+// wordLength là f.length của một chữ: số tham số của nó, không kể receiver, lượt chạy và phần ...Value.
 func wordLength(t reflect.Type) int {
 	n := t.NumIn() - 1
-	if n > 0 && (t.In(1) == runType || takesMetered(t)) {
+	if takesRun(t) {
 		n--
 	}
 	if t.IsVariadic() {
@@ -520,15 +442,6 @@ func reflectedKey(method reflect.Method) Key {
 	return func(receiver any) Value {
 		out := method.Func.Call([]reflect.Value{reflect.ValueOf(receiver)})[0]
 		return packReflectValue(outType, out)
-	}
-}
-
-// needsMachine là chữ nhận máy (StructFor) trong một bảng không phải StructFor dựng: bảng của một loại dựng một lần, và
-// loại ấy lần đầu được gói bằng Struct, hay đọc qua WordsOf. Đường reflect sẽ coi máy là một đối số của chương trình
-// ("takes 2 arguments, got 1"): lời báo nói thẳng chỗ sai thay vào đó.
-func needsMachine(structName, wordName string) Word {
-	return func(any, Run, []Value) Value {
-		return Invalid("%s.%s takes the machine: wrap %s with runtime.Struct (value.StructFor) the first time, not value.Struct", structName, wordName, structName)
 	}
 }
 
@@ -553,7 +466,7 @@ func reflected(structName, wordName string, method reflect.Method) Word {
 			break
 		}
 	}
-	return func(receiver any, _ Run, arguments []Value) Value {
+	return func(receiver any, _ *Execution, arguments []Value) Value {
 		if !loose && ((!variadic && len(arguments) != fixed) || (variadic && len(arguments) < fixed)) {
 			return arityError(structName, wordName, fixed, len(arguments))
 		}
@@ -682,28 +595,6 @@ func wrapDynamicStruct(ptr any) Value {
 		return Value{kind: _structure_, number: words.(*Words).index, data: ptr}
 	}
 	return Value{kind: _structure_, data: ptr}
-}
-
-// wordsOf dựng bảng chữ của một loại từ kiểu Go của nó (text, number, datetime, *list): mỗi phương thức viết hoa là một chữ, tên theo
-// lowerName, pure là chữ thuần, run là chữ nhận lượt chạy; hình khác là lỗi viết engine, panic lúc khởi động. open mở
-// Value thành T, và máy chỉ gọi khi this đúng loại ấy, nên chữ không hỏi lại. reflect chỉ dùng lúc dựng: mỗi chữ gọi
-// thẳng.
-func wordsOf[T any](open func(Value) T) (pure map[string]func(Value, ...Value) Value, run map[string]func(Value, *Execution, ...Value) Value) {
-	pure, run = map[string]func(Value, ...Value) Value{}, map[string]func(Value, *Execution, ...Value) Value{}
-	kind := reflect.TypeFor[T]()
-	for i := range kind.NumMethod() {
-		method := kind.Method(i)
-		name := lowerName(method.Name)
-		switch word := method.Func.Interface().(type) {
-		case func(T, ...Value) Value:
-			pure[name] = func(this Value, arguments ...Value) Value { return word(open(this), arguments...) }
-		case func(T, *Execution, ...Value) Value:
-			run[name] = func(this Value, e *Execution, arguments ...Value) Value { return word(open(this), e, arguments...) }
-		default:
-			panic("value: " + kind.String() + "." + method.Name + " is not a word: write its name in lower case")
-		}
-	}
-	return pure, run
 }
 
 // lowerName là tên JavaScript của một tên Go (luật tên, 13/12/2026): tên có chữ thường thì hạ chữ đầu (RunAt → runAt,

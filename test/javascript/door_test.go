@@ -10,7 +10,7 @@ import (
 )
 
 // Một đối số là lỗi thì lỗi ấy là kết quả của chữ thư viện, chữ không chạy, lời giữ nguyên: runtime.Invoke làm việc
-// này trước khi tới chữ (thử 17/12/2026: cửa runtime.Struct không kiểm lại). Math.random không đọc đối số nào: chỉ
+// này trước khi tới chữ (thử 17/12/2026: cửa của chữ không kiểm lại). Math.random không đọc đối số nào: chỉ
 // Invoke trả được lỗi của nó.
 func TestLibraryWordsReturnAnInvalidArgument(t *testing.T) {
 	machine := runtime.New(runtime.Options{Prototypes: globals.Prototypes()})
@@ -57,7 +57,7 @@ func TestLibraryWordsHaveJavaScriptsLength(t *testing.T) {
 // plain là một thư viện không nhúng value.Functions: chữ đọc ra không gọi là một hàm mới mỗi lần.
 type plain struct{}
 
-func (*plain) Twice(m *runtime.Machine, x value.Value) value.Value { return x }
+func (*plain) Twice(m *value.Execution, x value.Value) value.Value { return x }
 
 // Hàm của một chữ đọc ra không gọi nằm trong chính thư viện (value.Functions, 17/12/2026): cùng một thư viện đọc hai
 // lần là một hàm (Math.max === Math.max); hai console là hai thư viện, mỗi cái hàm của riêng nó, mất theo nó; struct
@@ -75,7 +75,7 @@ func TestAWordReadOutIsHeldByItsLibrary(t *testing.T) {
 	if !runtime.Member(math, "max").Identical(runtime.Member(math, "max")) {
 		t.Error("Math.max read twice gave two functions")
 	}
-	p := runtime.Struct(&plain{})
+	p := value.Struct(&plain{})
 	a, b := runtime.Member(p, "twice"), runtime.Member(p, "twice")
 	if !a.IsFunction() || a.Identical(b) {
 		t.Errorf("a library without value.Functions: %s, %s, want two functions", shown(a), shown(b))

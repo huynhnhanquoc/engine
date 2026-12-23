@@ -3,7 +3,6 @@ package global
 import (
 	"math"
 
-	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
@@ -17,19 +16,19 @@ func (*String) Library() string { return "String" }
 
 // Call là String(x): ToString của x, "" khi không có đối số (String(undefined) là "undefined"). Thời điểm và hàm không
 // có chữ, như ToString của Kitwork. Khai ...Value để thấy "không có đối số", nên f.length là 0, JavaScript cho 1.
-func (*String) Call(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (*String) Call(m *value.Execution, arguments ...value.Value) value.Value {
 	if len(arguments) == 0 {
 		return value.String("")
 	}
-	return runtime.ToString(m, arguments[0])
+	return m.ToString(arguments[0])
 }
 
 // FromCharCode là String.fromCharCode(…): mỗi đối số đổi thành số, theo thứ tự, rồi lấy 16 bit thấp (ToUint16) làm một
 // đơn vị UTF-16; một nửa cao rồi một nửa thấp liền nhau là một ký tự. f.length là 0, JavaScript cho 1.
-func (*String) FromCharCode(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (*String) FromCharCode(m *value.Execution, arguments ...value.Value) value.Value {
 	units := make([]uint16, len(arguments))
 	for i, a := range arguments {
-		n, err := runtime.NumberOf(m, a)
+		n, err := m.NumberOf(a)
 		if err != nil {
 			return value.Error(err)
 		}
@@ -41,10 +40,10 @@ func (*String) FromCharCode(m *runtime.Machine, arguments ...value.Value) value.
 // FromCodePoint là String.fromCodePoint(…): mỗi đối số đổi thành số rồi kiểm, trước khi tới đối số sau, như JavaScript:
 // một số nguyên từ 0 tới 0x10FFFF, khác là RangeError; trên 0xFFFF viết thành cặp của nó. f.length là 0, JavaScript cho
 // 1.
-func (*String) FromCodePoint(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (*String) FromCodePoint(m *value.Execution, arguments ...value.Value) value.Value {
 	units := make([]uint16, 0, len(arguments))
 	for _, a := range arguments {
-		n, err := runtime.NumberOf(m, a)
+		n, err := m.NumberOf(a)
 		if err != nil {
 			return value.Error(err)
 		}

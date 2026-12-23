@@ -1,7 +1,6 @@
 package global
 
 import (
-	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
@@ -13,6 +12,6 @@ type Boolean struct{}
 func (*Boolean) Library() string { return "Boolean" }
 
 // Call là Boolean(x).
-func (*Boolean) Call(_ *runtime.Machine, x value.Value) value.Value {
+func (*Boolean) Call(_ *value.Execution, x value.Value) value.Value {
 	return value.Boolean(x.Truthy())
 }

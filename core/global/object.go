@@ -21,10 +21,10 @@ type Object struct{ value.Functions }
 func (*Object) Library() string { return "Object" }
 
 // Keys là Object.keys(v).
-func (*Object) Keys(m *runtime.Machine, v value.Value) value.Value { return keys(m, v) }
+func (*Object) Keys(m *value.Execution, v value.Value) value.Value { return keys(m, v) }
 
 // Values là Object.values(v).
-func (*Object) Values(m *runtime.Machine, v value.Value) value.Value {
+func (*Object) Values(m *value.Execution, v value.Value) value.Value {
 	_, items, err := runtime.OwnEntries(m, v)
 	if err != nil {
 		return value.Error(err)
@@ -33,12 +33,12 @@ func (*Object) Values(m *runtime.Machine, v value.Value) value.Value {
 }
 
 // Entries là Object.entries(v): mỗi khoá một mảng [khoá, giá trị].
-func (*Object) Entries(m *runtime.Machine, v value.Value) value.Value { return entries(m, v) }
+func (*Object) Entries(m *value.Execution, v value.Value) value.Value { return entries(m, v) }
 
 // FromEntries là Object.fromEntries(entries): entries là một mảng, mỗi phần tử là một mảng hay một object có phần tử 0
 // (khoá, đổi thành chữ) và 1 (giá trị). Thứ khác là lỗi, như TypeError của JavaScript: không đi qua được, hay một phần
 // tử không phải object. Chuỗi đi qua được nhưng mỗi ký tự của nó không phải object: chỉ "" cho {}.
-func (*Object) FromEntries(m *runtime.Machine, entries value.Value) value.Value {
+func (*Object) FromEntries(m *value.Execution, entries value.Value) value.Value {
 	switch {
 	case entries.IsString():
 		if points := runtime.CodePoints(entries.String()); len(points) > 0 {
@@ -60,7 +60,7 @@ func (*Object) FromEntries(m *runtime.Machine, entries value.Value) value.Value 
 		default:
 			return value.TypeError("iterator value %s is not an entry object", entry.Describe())
 		}
-		name, err := runtime.Text(m, k)
+		name, err := m.TextOf(k)
 		if err != nil {
 			return value.Error(err)
 		}
@@ -75,7 +75,7 @@ func (*Object) FromEntries(m *runtime.Machine, entries value.Value) value.Value 
 // (mảng, thời điểm, hàm) mà có nguồn ghi khoá lên nó là lỗi; không có gì để ghi thì trả nó như JavaScript. Khoá ghi
 // thêm lên target đếm ở đây: cửa struct chỉ đếm một kết quả mới, mà target là một đối số. Khai ...Value nên f.length là
 // 0, JavaScript cho 2.
-func (*Object) Assign(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (*Object) Assign(m *value.Execution, arguments ...value.Value) value.Value {
 	target := value.Value{}
 	if len(arguments) > 0 {
 		target = arguments[0]
@@ -115,14 +115,14 @@ func (*Object) Assign(m *runtime.Machine, arguments ...value.Value) value.Value 
 }
 
 // HasOwn là Object.hasOwn(v, key): v null hay undefined là lỗi trước khi key được đổi thành chữ, như JavaScript.
-func (*Object) HasOwn(m *runtime.Machine, v, key value.Value) value.Value {
+func (*Object) HasOwn(m *value.Execution, v, key value.Value) value.Value {
 	if v.IsNullish() {
 		return value.Error(runtime.ErrNullishObject)
 	}
 	if v.HasHoles() {
 		return value.Error(value.HolesRefused("Object.hasOwn(a, i)")) // lỗ không phải khoá của JavaScript
 	}
-	name, err := runtime.Text(m, key)
+	name, err := m.TextOf(key)
 	if err != nil {
 		return value.Error(err)
 	}
@@ -130,14 +130,14 @@ func (*Object) HasOwn(m *runtime.Machine, v, key value.Value) value.Value {
 }
 
 // Is là Object.is(a, b): SameValue của JavaScript.
-func (*Object) Is(_ *runtime.Machine, a, b value.Value) value.Value {
+func (*Object) Is(_ *value.Execution, a, b value.Value) value.Value {
 	return value.Boolean(sameValue(a, b))
 }
 
 // GroupBy là Object.groupBy(items, callback): một object mà khoá là thứ callback(phần tử, chỉ số) cho, đổi thành chữ
 // như JavaScript đổi một khoá, mỗi khoá giữ mảng các phần tử của nó theo thứ tự. items là một mảng (đọc dần, nên phần
 // tử callback thêm vào cũng được đi qua, như JavaScript) hay một chuỗi (từng ký tự); thứ khác không đi qua được.
-func (*Object) GroupBy(m *runtime.Machine, items, callback value.Value) value.Value {
+func (*Object) GroupBy(m *value.Execution, items, callback value.Value) value.Value {
 	if items.IsNullish() {
 		return value.Error(runtime.ErrNullishObject)
 	}
@@ -174,7 +174,7 @@ func (*Object) GroupBy(m *runtime.Machine, items, callback value.Value) value.Va
 		if got.IsInvalid() {
 			return got
 		}
-		name, err := runtime.Text(m, got)
+		name, err := m.TextOf(got)
 		if err != nil {
 			return value.Error(err)
 		}
@@ -189,7 +189,7 @@ func (*Object) GroupBy(m *runtime.Machine, items, callback value.Value) value.Va
 // Freeze là Object.freeze(v): object và mảng đóng băng (nông, value.Freeze) rồi trả chính nó; giá trị khác trả nguyên,
 // như JavaScript trả một giá trị nguyên thuỷ. bytes có phần tử là lỗi như JavaScript (một Uint8Array có phần tử không
 // đóng băng được). Thời điểm, hàm, struct của engine: Kitwork không ghi khoá lên chúng, không có gì để đóng băng.
-func (*Object) Freeze(_ *runtime.Machine, v value.Value) value.Value {
+func (*Object) Freeze(_ *value.Execution, v value.Value) value.Value {
 	if v.IsBytes() && len(v.Bytes()) > 0 {
 		return value.TypeError("cannot freeze array buffer views with elements")
 	}
@@ -200,7 +200,7 @@ func (*Object) Freeze(_ *runtime.Machine, v value.Value) value.Value {
 // dùng chung (value.FreezeShared, thứ boot dựng) là lỗi: Kitwork đóng băng nó, JavaScript để nó mở. Thời điểm, bytes,
 // hàm là lỗi: Kitwork không ghi khoá lên chúng, JavaScript để chúng mở (Object.isFrozen(new Date()) là false), nên
 // không câu trả lời nào đúng ở cả hai. Một struct của engine (Math) không phải dữ liệu.
-func (*Object) IsFrozen(_ *runtime.Machine, v value.Value) value.Value {
+func (*Object) IsFrozen(_ *value.Execution, v value.Value) value.Value {
 	switch {
 	case v.IsShared():
 		return value.TypeError("Object.isFrozen: Kitwork froze this %s because every run shares it (it was made as the site "+
@@ -229,11 +229,11 @@ type ObjectPrototype struct{}
 
 // HasOwnProperty là v.hasOwnProperty(key): khoá của object; chỉ số và "length" của mảng và chuỗi. Một mảng còn dấu lỗ
 // là lỗi: JavaScript nói lỗ không phải khoá.
-func (*ObjectPrototype) HasOwnProperty(m *runtime.Machine, this, key value.Value) value.Value {
+func (*ObjectPrototype) HasOwnProperty(m *value.Execution, this, key value.Value) value.Value {
 	if this.HasHoles() {
 		return value.Error(value.HolesRefused("a.hasOwnProperty(…)"))
 	}
-	text, err := runtime.Text(m, key)
+	text, err := m.TextOf(key)
 	if err != nil {
 		return value.Error(err)
 	}
@@ -247,7 +247,7 @@ func (*ObjectPrototype) HasOwnProperty(m *runtime.Machine, this, key value.Value
 const pairUnits = 25
 
 // keys là Object.keys(v).
-func keys(m *runtime.Machine, v value.Value) value.Value {
+func keys(m *value.Execution, v value.Value) value.Value {
 	names, _, err := runtime.OwnEntries(m, v)
 	if err != nil {
 		return value.Error(err)
@@ -260,7 +260,7 @@ func keys(m *runtime.Machine, v value.Value) value.Value {
 }
 
 // entries là Object.entries(v): mỗi khoá một mảng [khoá, giá trị].
-func entries(m *runtime.Machine, v value.Value) value.Value {
+func entries(m *value.Execution, v value.Value) value.Value {
 	names, items, err := runtime.OwnEntries(m, v)
 	if err != nil {
 		return value.Error(err)

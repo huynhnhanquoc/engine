@@ -223,12 +223,66 @@ func HolesRefused(written string) error {
 // ---- chữ của mảng ----
 
 // Đối số của một chữ đổi ở trong chữ (integerOf): object hay mảng là TypeError. Chữ thuần thì năng lượng tính ở cửa gọi
-// theo bảng giá của core/runtime (mỗi chữ một giá theo số phần tử), byte theo kết quả và phần mảng lớn thêm (push,
+// theo bảng giá dưới đây (mỗi chữ một giá theo số phần tử; không nêu thì là giá của lệnh), byte theo kết quả và phần mảng lớn thêm (push,
 // unshift, splice). Chữ nhận lượt chạy: gọi lại hàm (map, filter, reduce, sort…), hỏi chỗ trước khi dựng (concat, flat),
 // hay đổi từng phần tử thành chữ (join).
 
-// ArrayWords là chữ thuần của mảng, ArrayRunWords là chữ nhận lượt chạy. Máy gọi chúng khi this là mảng.
-var ArrayWords, ArrayRunWords = wordsOf(Value.list)
+// ArrayWords là chữ của mảng. Máy gọi chúng khi this là mảng.
+var ArrayWords = wordsOf(Value.list, price{}, map[string]price{
+	"includes":    {units: searched(false)},
+	"indexOf":     {units: searched(false)},
+	"lastIndexOf": {units: searched(true)},
+	"slice":       {units: copied},
+	"with":        {units: copied},
+	"toSpliced":   {units: copied},
+	"reverse":     {units: reversed},
+	"toReversed":  {units: reversed},
+	"fill":        {units: moved, measured: true},
+	"copyWithin":  {units: moved, measured: true},
+	"shift":       {units: moved, measured: true},
+	"unshift":     {units: moved, measured: true},
+	"splice":      {units: moved, measured: true},
+	"push":        {measured: true},
+})
+
+const (
+	// itemUnits là một phần tử so (indexOf, includes), dời hay ghi (fill, splice, shift): 1–4 ns; reverseItemUnits
+	// một phần tử reverse đổi chỗ (12 ns).
+	itemUnits        = 1
+	reverseItemUnits = 4
+)
+
+// moved là giá của một chữ dời hay ghi các phần tử của this (fill, copyWithin, shift, unshift, splice): một itemUnits
+// mỗi phần tử, trên độ dài lớn hơn của trước và sau.
+func moved(all []Value, before int, _ Value) uint64 {
+	return uint64(max(before, all[0].Len())) * itemUnits
+}
+
+// copied là giá của một chữ chép sang mảng mới (slice, with, toSpliced): CopyItemUnits mỗi phần tử chép.
+func copied(_ []Value, _ int, result Value) uint64 { return uint64(result.Len()) * CopyItemUnits }
+
+// reversed là giá của reverse, toReversed: reverseItemUnits mỗi phần tử.
+func reversed(all []Value, _ int, _ Value) uint64 { return uint64(all[0].Len()) * reverseItemUnits }
+
+// searched là giá của includes, indexOf (last false) và lastIndexOf: một itemUnits mỗi phần tử đã so, tới chỗ tìm
+// thấy; một chuỗi dài tìm thì mỗi phép so đọc nó.
+func searched(last bool) func([]Value, int, Value) uint64 {
+	return func(all []Value, _ int, result Value) uint64 {
+		n := uint64(all[0].Len())
+		compared := n
+		if at := result.Number(); result.IsNumber() && at >= 0 && at < float64(n) {
+			if last {
+				compared = n - uint64(at)
+			} else {
+				compared = uint64(at) + 1
+			}
+		}
+		if len(all) > 1 && all[1].kind == _text_ && len(all[1].rawText()) >= SmallText {
+			compared += compared * uint64(len(all[1].rawText())) / EqualBytesPerUnit
+		}
+		return compared * itemUnits
+	}
+}
 
 // Push là a.push(…items): thêm vào cuối, trả độ dài mới (Value.Push của Go trả mảng).
 func (a *list) Push(items ...Value) Value {

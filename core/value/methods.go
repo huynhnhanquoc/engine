@@ -98,8 +98,7 @@ func (v Value) Length() Value {
 // ---- chữ mọi giá trị có ----
 
 // Chữ mà mọi giá trị có, như Object.prototype của JavaScript (21/12/2026, dời từ core/global): một phương thức trên
-// Value, switch theo loại, như engine1. ObjectWords là bảng tên → chữ của máy chạy; máy tìm ở đó sau khoá riêng của
-// object và chữ của loại, nên chữ cùng tên của một loại vẫn thắng (mảng viết chữ bằng join, ở core/global).
+// Value, switch theo loại, như engine1. ObjectWords (words.go) là bảng tên → chữ của chúng.
 
 // ToString là v.toString(): chữ của v. Số theo radix (n.toString(16)); boolean "true", "false"; chuỗi là chính nó; bytes
 // đọc như chữ UTF-8; object "[object Object]". Thời điểm, hàm, struct của engine không có chữ: TypeError, như String(v).
@@ -134,11 +133,4 @@ func (v Value) ValueOf(_ ...Value) Value {
 		return datetime(v.number).GetTime()
 	}
 	return v
-}
-
-// ObjectWords là chữ mọi giá trị có: tên → chữ, this là giá trị. Không gọi gì của chương trình; năng lượng và byte
-// tính ở cửa gọi (core/runtime).
-var ObjectWords = map[string]func(this Value, arguments ...Value) Value{
-	"toString": Value.ToString,
-	"valueOf":  Value.ValueOf,
 }

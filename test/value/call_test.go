@@ -2,24 +2,21 @@ package value_test
 
 import "github.com/huynhnhanquoc/engine/core/value"
 
-// callOn gọi chữ name của this như máy gọi: tra trong bảng của loại this. run nil được với chữ thuần.
+// callOn gọi chữ name của this như máy gọi: tra trong bảng của loại this.
 func callOn(run *value.Execution, this value.Value, name string, arguments ...value.Value) value.Value {
-	pure, withRun := value.TextWords, value.TextRunWords
+	words := value.TextWords
 	switch {
 	case this.IsNumber():
-		pure, withRun = value.NumberWords, nil
+		words = value.NumberWords
 	case this.IsTime():
-		pure, withRun = value.TimeWords, nil
+		words = value.TimeWords
 	case this.IsArray():
-		pure, withRun = value.ArrayWords, value.ArrayRunWords
+		words = value.ArrayWords
 	}
-	if word, ok := pure[name]; ok {
-		return word(this, arguments...)
-	}
-	return withRun[name](this, run, arguments...)
+	return words[name](nil, run, append([]value.Value{this}, arguments...))
 }
 
-// call là callOn cho một chữ thuần.
+// call là callOn trên một lượt chạy của riêng nó.
 func call(this value.Value, name string, arguments ...value.Value) value.Value {
-	return callOn(nil, this, name, arguments...)
+	return callOn(&newRun(1<<30).Execution, this, name, arguments...)
 }

@@ -30,16 +30,16 @@ func TestKitworksOwnKinds(t *testing.T) {
 		got  string
 		want string
 	}{
-		{"time has no text", failure(runtime.ToString(newMachine(), moment)),
+		{"time has no text", failure(newMachine().ToString(moment)),
 			"a time has no text of its own: JavaScript writes it in the zone of the machine; write t.toISOString()"},
 		{"time toString", failure(runtime.Invoke(newMachine(), moment, "toString", nil)),
 			"a time has no text of its own: JavaScript writes it in the zone of the machine; write t.toISOString()"},
-		{"function has no text", failure(runtime.ToString(newMachine(), callbacks["double"].native("double"))),
+		{"function has no text", failure(newMachine().ToString(callbacks["double"].native("double"))),
 			"a function has no text: JavaScript writes its source, which Kitwork does not keep"},
 		{"function toString", failure(runtime.Invoke(newMachine(), callbacks["double"].native("double"), "toString", nil)),
 			"a function has no text: JavaScript writes its source, which Kitwork does not keep"},
-		{"time as number", describe(runtime.ToNumber(newMachine(), moment)), describe(value.Number(1795363200000))},
-		{"bytes text", runtime.ToString(newMachine(), value.Bytes([]byte("abc"))).String(), "abc"},
+		{"time as number", describe(newMachine().ToNumber(moment)), describe(value.Number(1795363200000))},
+		{"bytes text", newMachine().ToString(value.Bytes([]byte("abc"))).String(), "abc"},
 		{"bytes toString", runtime.Invoke(newMachine(), value.Bytes([]byte("abc")), "toString", nil).String(), "abc"},
 	}
 	for _, c := range cases {
@@ -66,7 +66,7 @@ func TestAStringPastItsLimitIsAnError(t *testing.T) {
 func TestAnArrayHoldingItself(t *testing.T) {
 	a := value.Array(value.Number(1))
 	a.Push(a)
-	if got := runtime.ToString(newMachine(), a).String(); got != "1," {
+	if got := newMachine().ToString(a).String(); got != "1," {
 		t.Errorf("join: %q", got)
 	}
 	if got := failure(runtime.Invoke(newMachine(), a, "flat", []value.Value{value.Number(math.Inf(1))})); got != "maximum call stack size exceeded" {

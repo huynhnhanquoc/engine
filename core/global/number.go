@@ -3,7 +3,6 @@ package global
 import (
 	"math"
 
-	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
@@ -18,23 +17,23 @@ func (*Number) Library() string { return "Number" }
 
 // Call là Number(x): ToNumber của x, 0 khi không có đối số (Number(undefined) là NaN). Khai ...Value để thấy "không
 // có đối số", nên f.length là 0, JavaScript cho 1.
-func (*Number) Call(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (*Number) Call(m *value.Execution, arguments ...value.Value) value.Value {
 	if len(arguments) == 0 {
 		return value.Number(0)
 	}
-	return runtime.ToNumber(m, arguments[0])
+	return m.ToNumber(arguments[0])
 }
 
-func (*Number) IsFinite(_ *runtime.Machine, x value.Value) value.Value {
+func (*Number) IsFinite(_ *value.Execution, x value.Value) value.Value {
 	return value.Boolean(x.IsNumber() && x.IsFinite())
 }
-func (*Number) IsInteger(_ *runtime.Machine, x value.Value) value.Value {
+func (*Number) IsInteger(_ *value.Execution, x value.Value) value.Value {
 	return value.Boolean(x.IsNumber() && x.IsInteger())
 }
-func (*Number) IsNaN(_ *runtime.Machine, x value.Value) value.Value {
+func (*Number) IsNaN(_ *value.Execution, x value.Value) value.Value {
 	return value.Boolean(x.IsNumber() && math.IsNaN(x.Number()))
 }
-func (*Number) IsSafeInteger(_ *runtime.Machine, x value.Value) value.Value {
+func (*Number) IsSafeInteger(_ *value.Execution, x value.Value) value.Value {
 	return value.Boolean(x.IsNumber() && x.IsSafeInteger())
 }
 

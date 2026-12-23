@@ -3,7 +3,6 @@ package global
 import (
 	"math"
 
-	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
@@ -25,9 +24,9 @@ func toLength(n float64) float64 {
 }
 
 // lengthOf là độ dài của một object giống mảng ({ length: 2, 0: "a" }): khoá length đổi thành số rồi ToLength, đã kiểm.
-func lengthOf(m *runtime.Machine, o value.Value) (int, error) {
+func lengthOf(m *value.Execution, o value.Value) (int, error) {
 	l, _ := o.Get("length")
-	n, err := runtime.NumberOf(m, l)
+	n, err := m.NumberOf(l)
 	if err != nil {
 		return 0, err
 	}

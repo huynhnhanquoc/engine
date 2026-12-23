@@ -3,6 +3,7 @@ package value
 import (
 	"fmt"
 	"math"
+	"time"
 )
 
 // Execution là một lượt chạy nhìn từ value (22/12/2026, dời từ core/runtime): ngăn xếp, năng lượng còn lại, bộ đếm byte
@@ -29,6 +30,8 @@ type Execution struct {
 
 	memos    [4]TextMemo // vài chuỗi dài lượt chạy vừa đọc (Cursor): độ dài, con trỏ; quên khi đếm lại byte
 	nextMemo int         // chỗ thay tiếp theo, vòng quanh
+
+	location *time.Location
 }
 
 // Caller là phần của máy value không có: chạy bytecode. *runtime.Machine là nó.
@@ -53,9 +56,12 @@ const CallbackUnits = 27
 
 // Start bắt đầu một lượt chạy trên e, mới hay vừa Clear: năng lượng energy, trần memory byte. Máy gọi nó mỗi lượt, nên
 // một máy lấy lại từ kho luôn có caller.
-func (e *Execution) Start(caller Caller, energy int64, memory uint64) {
-	e.caller, e.Units, e.memory = caller, energy, memory
+func (e *Execution) Start(caller Caller, energy int64, memory uint64, location *time.Location) {
+	e.caller, e.Units, e.memory, e.location = caller, energy, memory, location
 }
+
+// Location là múi giờ của nơi chạy, nil khi host không nói.
+func (e *Execution) Location() *time.Location { return e.location }
 
 // Clear xoá mọi giá trị của lượt chạy vừa xong, giữ lại chỗ đã cấp: lượt sau không thấy, và GC không giữ, gì của nó.
 func (e *Execution) Clear() {
@@ -317,6 +323,27 @@ func (e *Execution) integer(word string, a Value) Value {
 // Phép của máy (+, `${x}`, Number(x), String(x)) và hai chỗ một chữ đọc cái không phải đối số của nó: phần tử của mảng
 // (join, sort) và kết quả của hàm gọi lại (sort, replace). Đối số của một chữ thì không: object hay mảng là TypeError
 // (textOf, numberOf).
+
+// ToNumber là Number(v), ToString là String(v): NumberOf và TextOf dạng Value, một lỗi khi valueOf hay toString riêng của
+// một object ném.
+func (e *Execution) ToNumber(v Value) Value {
+	n, err := e.NumberOf(v)
+	if err != nil {
+		return Error(err)
+	}
+	return Number(n)
+}
+
+func (e *Execution) ToString(v Value) Value {
+	if v.kind == _text_ {
+		return v
+	}
+	s, err := e.TextOf(v)
+	if err != nil {
+		return Error(err)
+	}
+	return String(s)
+}
 
 // NumberOf là ToNumber(v) dạng Go: số, hay lỗi khi đổi không được (valueOf riêng ném, struct của engine).
 func (e *Execution) NumberOf(v Value) (float64, error) {

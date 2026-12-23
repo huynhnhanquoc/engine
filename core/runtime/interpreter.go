@@ -222,7 +222,7 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 				}
 				r = negate(m, a)
 			case compiler.Plus:
-				r = ToNumber(m, a)
+				r = m.ToNumber(a)
 			default:
 				r = value.String(a.Typeof())
 			}
@@ -427,7 +427,7 @@ func (m *Machine) characters(s value.Value) value.Value {
 		return failure
 	}
 	arguments := [1]value.Value{s}
-	return value.Count(m, value.ArrayOf(points), arguments[:])
+	return m.Count(value.ArrayOf(points), arguments[:])
 }
 
 // template nối các phần của một template thành chữ: ToString mỗi phần (tại chỗ: các phần nằm trên ngăn xếp), đếm
@@ -436,7 +436,7 @@ func (m *Machine) template(parts []value.Value) value.Value {
 	length := 0
 	for i, part := range parts {
 		if !part.IsString() {
-			if part = ToString(m, part); part.IsInvalid() {
+			if part = m.ToString(part); part.IsInvalid() {
 				return part
 			}
 			parts[i] = part

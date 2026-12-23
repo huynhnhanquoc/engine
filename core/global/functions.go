@@ -5,7 +5,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
@@ -17,7 +16,7 @@ import (
 type ParseInt struct{}
 
 func (*ParseInt) Library() string { return "parseInt" }
-func (*ParseInt) Call(m *runtime.Machine, text, radix value.Value) value.Value {
+func (*ParseInt) Call(m *value.Execution, text, radix value.Value) value.Value {
 	return parseInt(m, text, radix)
 }
 
@@ -25,7 +24,7 @@ func (*ParseInt) Call(m *runtime.Machine, text, radix value.Value) value.Value {
 type ParseFloat struct{}
 
 func (*ParseFloat) Library() string { return "parseFloat" }
-func (*ParseFloat) Call(m *runtime.Machine, text value.Value) value.Value {
+func (*ParseFloat) Call(m *value.Execution, text value.Value) value.Value {
 	return parseFloat(m, text)
 }
 
@@ -33,7 +32,7 @@ func (*ParseFloat) Call(m *runtime.Machine, text value.Value) value.Value {
 type IsNaN struct{}
 
 func (*IsNaN) Library() string { return "isNaN" }
-func (*IsNaN) Call(m *runtime.Machine, x value.Value) value.Value {
+func (*IsNaN) Call(m *value.Execution, x value.Value) value.Value {
 	return numberThen(m, x, math.IsNaN)
 }
 
@@ -41,7 +40,7 @@ func (*IsNaN) Call(m *runtime.Machine, x value.Value) value.Value {
 type IsFinite struct{}
 
 func (*IsFinite) Library() string { return "isFinite" }
-func (*IsFinite) Call(m *runtime.Machine, x value.Value) value.Value {
+func (*IsFinite) Call(m *value.Execution, x value.Value) value.Value {
 	return numberThen(m, x, func(n float64) bool { return value.Number(n).IsFinite() })
 }
 
@@ -49,7 +48,7 @@ func (*IsFinite) Call(m *runtime.Machine, x value.Value) value.Value {
 type EncodeURIComponent struct{}
 
 func (*EncodeURIComponent) Library() string { return "encodeURIComponent" }
-func (*EncodeURIComponent) Call(m *runtime.Machine, text value.Value) value.Value {
+func (*EncodeURIComponent) Call(m *value.Execution, text value.Value) value.Value {
 	return uri(m, text, encodeURIText, "", 3)
 }
 
@@ -57,7 +56,7 @@ func (*EncodeURIComponent) Call(m *runtime.Machine, text value.Value) value.Valu
 type DecodeURIComponent struct{}
 
 func (*DecodeURIComponent) Library() string { return "decodeURIComponent" }
-func (*DecodeURIComponent) Call(m *runtime.Machine, text value.Value) value.Value {
+func (*DecodeURIComponent) Call(m *value.Execution, text value.Value) value.Value {
 	return uri(m, text, decodeURIText, "", 1)
 }
 
@@ -65,7 +64,7 @@ func (*DecodeURIComponent) Call(m *runtime.Machine, text value.Value) value.Valu
 type EncodeURI struct{}
 
 func (*EncodeURI) Library() string { return "encodeURI" }
-func (*EncodeURI) Call(m *runtime.Machine, text value.Value) value.Value {
+func (*EncodeURI) Call(m *value.Execution, text value.Value) value.Value {
 	return uri(m, text, encodeURIText, uriReserved, 3)
 }
 
@@ -73,13 +72,13 @@ func (*EncodeURI) Call(m *runtime.Machine, text value.Value) value.Value {
 type DecodeURI struct{}
 
 func (*DecodeURI) Library() string { return "decodeURI" }
-func (*DecodeURI) Call(m *runtime.Machine, text value.Value) value.Value {
+func (*DecodeURI) Call(m *value.Execution, text value.Value) value.Value {
 	return uri(m, text, decodeURIText, uriReserved, 1)
 }
 
 // numberThen là isNaN, isFinite toàn cục: x đổi thành số trước (isNaN("abc") là true, khác Number.isNaN).
-func numberThen(m *runtime.Machine, x value.Value, test func(float64) bool) value.Value {
-	n, err := runtime.NumberOf(m, x)
+func numberThen(m *value.Execution, x value.Value, test func(float64) bool) value.Value {
+	n, err := m.NumberOf(x)
 	if err != nil {
 		return value.Error(err)
 	}
@@ -94,12 +93,12 @@ func numberThen(m *runtime.Machine, x value.Value, test func(float64) bool) valu
 // ở đầu chữ ("12px" là 12, "0x1f" là 31, ("ff", 16) là 255); không có chữ số nào là NaN. Chỗ Kitwork khác: một số quá
 // 2^53 ở cơ số không phải 10 và không phải luỹ thừa của 2 là lỗi, vì JavaScript để mỗi engine tự làm tròn các chữ số
 // cuối của nó (V8 có cách riêng); không ai viết nó, và chép cách làm tròn của V8 không đáng.
-func parseInt(run *runtime.Machine, textValue, radixValue value.Value) value.Value {
-	text, err := runtime.Text(run, textValue)
+func parseInt(run *value.Execution, textValue, radixValue value.Value) value.Value {
+	text, err := run.TextOf(textValue)
 	if err != nil {
 		return value.Error(err)
 	}
-	radix, err := runtime.NumberOf(run, radixValue)
+	radix, err := run.NumberOf(radixValue)
 	if err != nil {
 		return value.Error(err)
 	}
@@ -108,8 +107,8 @@ func parseInt(run *runtime.Machine, textValue, radixValue value.Value) value.Val
 
 // parseFloat là parseFloat(text): text đổi thành chữ trước; số thập phân dài nhất ở đầu chữ (khoảng trắng đầu bỏ đi),
 // hay Infinity có dấu hoặc không; không có là NaN.
-func parseFloat(run *runtime.Machine, textValue value.Value) value.Value {
-	text, err := runtime.Text(run, textValue)
+func parseFloat(run *value.Execution, textValue value.Value) value.Value {
+	text, err := run.TextOf(textValue)
 	if err != nil {
 		return value.Error(err)
 	}
@@ -132,8 +131,8 @@ const (
 
 // uri là một trong bốn hàm: đối số đổi thành chữ trước (encodeURIComponent(12.5) là "12.5"), rồi f với tập set. grows
 // là kết quả dài gấp mấy lần chữ, nhiều nhất thường gặp: hỏi chỗ trước khi viết (một byte thành %XX là ba).
-func uri(run *runtime.Machine, argument value.Value, f func(text, set string) (string, error), set string, grows uint64) value.Value {
-	text, err := runtime.Text(run, argument)
+func uri(run *value.Execution, argument value.Value, f func(text, set string) (string, error), set string, grows uint64) value.Value {
+	text, err := run.TextOf(argument)
 	if err != nil {
 		return value.Error(err)
 	}

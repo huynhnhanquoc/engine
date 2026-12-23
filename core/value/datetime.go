@@ -8,7 +8,7 @@ import "time"
 type datetime int64
 
 // TimeWords là chữ của thời điểm; không chữ nào cần lượt chạy.
-var TimeWords, _ = wordsOf(func(v Value) datetime { return datetime(v.number) })
+var TimeWords = wordsOf(func(v Value) datetime { return datetime(v.number) }, readingPrice(0), nil)
 
 // GetTime là t.getTime(): số mili giây từ 1970 UTC, phần dưới mili giây bỏ đi như Date giữ.
 func (t datetime) GetTime(_ ...Value) Value {

@@ -5,13 +5,12 @@ import (
 	"math/bits"
 	"math/rand/v2"
 
-	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
 // Math là Math của JavaScript, viết thành một struct (16/12/2026): mỗi phương thức một chữ (Math.abs), mỗi hằng một
 // khoá (Math.PI, luật tên: viết hoa hết thì giữ nguyên). Chỉ giữ hàm của chữ đã đọc ra (value.Functions), nên một bản
-// dùng chung cho mọi lượt chạy của mọi app. Chữ nhận thẳng máy (17/12/2026: Math nằm trên máy, runtime.Struct) để đổi một object qua valueOf
+// dùng chung cho mọi lượt chạy của mọi app. Chữ nhận lượt chạy để đổi một object qua valueOf
 // riêng của nó, rồi đúng các đối số Math của JavaScript khai: Math.pow(x, y) là Pow(m, x, y), f.length là 2. Cách tính ở
 // dưới các chữ: phần đổi đối số, rồi các hàm fdlibm.
 type Math struct{ value.Functions }
@@ -19,45 +18,45 @@ type Math struct{ value.Functions }
 // Library là tên toàn cục của Math (value.Library).
 func (*Math) Library() string { return "Math" }
 
-func (*Math) Abs(m *runtime.Machine, x value.Value) value.Value   { return unary(m, x, math.Abs) }
-func (*Math) Acos(m *runtime.Machine, x value.Value) value.Value  { return unary(m, x, acos) }
-func (*Math) Acosh(m *runtime.Machine, x value.Value) value.Value { return unary(m, x, acosh) }
-func (*Math) Asin(m *runtime.Machine, x value.Value) value.Value  { return unary(m, x, asin) }
-func (*Math) Asinh(m *runtime.Machine, x value.Value) value.Value { return unary(m, x, asinh) }
-func (*Math) Atan(m *runtime.Machine, x value.Value) value.Value  { return unary(m, x, atan) }
-func (*Math) Atanh(m *runtime.Machine, x value.Value) value.Value { return unary(m, x, atanh) }
-func (*Math) Ceil(m *runtime.Machine, x value.Value) value.Value  { return unary(m, x, math.Ceil) }
-func (*Math) Cbrt(m *runtime.Machine, x value.Value) value.Value  { return unary(m, x, cbrt) }
-func (*Math) Expm1(m *runtime.Machine, x value.Value) value.Value { return unary(m, x, expm1) }
-func (*Math) Clz32(m *runtime.Machine, x value.Value) value.Value {
+func (*Math) Abs(m *value.Execution, x value.Value) value.Value   { return unary(m, x, math.Abs) }
+func (*Math) Acos(m *value.Execution, x value.Value) value.Value  { return unary(m, x, acos) }
+func (*Math) Acosh(m *value.Execution, x value.Value) value.Value { return unary(m, x, acosh) }
+func (*Math) Asin(m *value.Execution, x value.Value) value.Value  { return unary(m, x, asin) }
+func (*Math) Asinh(m *value.Execution, x value.Value) value.Value { return unary(m, x, asinh) }
+func (*Math) Atan(m *value.Execution, x value.Value) value.Value  { return unary(m, x, atan) }
+func (*Math) Atanh(m *value.Execution, x value.Value) value.Value { return unary(m, x, atanh) }
+func (*Math) Ceil(m *value.Execution, x value.Value) value.Value  { return unary(m, x, math.Ceil) }
+func (*Math) Cbrt(m *value.Execution, x value.Value) value.Value  { return unary(m, x, cbrt) }
+func (*Math) Expm1(m *value.Execution, x value.Value) value.Value { return unary(m, x, expm1) }
+func (*Math) Clz32(m *value.Execution, x value.Value) value.Value {
 	return unary(m, x, countLeadingZeros)
 }
-func (*Math) Cos(m *runtime.Machine, x value.Value) value.Value    { return unary(m, x, fdlibmCos) }
-func (*Math) Cosh(m *runtime.Machine, x value.Value) value.Value   { return unary(m, x, cosh) }
-func (*Math) Exp(m *runtime.Machine, x value.Value) value.Value    { return unary(m, x, exp) }
-func (*Math) Floor(m *runtime.Machine, x value.Value) value.Value  { return unary(m, x, math.Floor) }
-func (*Math) Fround(m *runtime.Machine, x value.Value) value.Value { return unary(m, x, fround) }
-func (*Math) Log(m *runtime.Machine, x value.Value) value.Value    { return unary(m, x, log) }
-func (*Math) Log1p(m *runtime.Machine, x value.Value) value.Value  { return unary(m, x, log1p) }
-func (*Math) Log2(m *runtime.Machine, x value.Value) value.Value   { return unary(m, x, log2) }
-func (*Math) Log10(m *runtime.Machine, x value.Value) value.Value  { return unary(m, x, log10) }
-func (*Math) Round(m *runtime.Machine, x value.Value) value.Value  { return unary(m, x, round) }
-func (*Math) Sign(m *runtime.Machine, x value.Value) value.Value   { return unary(m, x, sign) }
-func (*Math) Sin(m *runtime.Machine, x value.Value) value.Value    { return unary(m, x, fdlibmSin) }
-func (*Math) Sinh(m *runtime.Machine, x value.Value) value.Value   { return unary(m, x, sinh) }
-func (*Math) Sqrt(m *runtime.Machine, x value.Value) value.Value   { return unary(m, x, math.Sqrt) }
-func (*Math) Tan(m *runtime.Machine, x value.Value) value.Value    { return unary(m, x, tan) }
-func (*Math) Tanh(m *runtime.Machine, x value.Value) value.Value   { return unary(m, x, tanh) }
-func (*Math) Trunc(m *runtime.Machine, x value.Value) value.Value  { return unary(m, x, math.Trunc) }
+func (*Math) Cos(m *value.Execution, x value.Value) value.Value    { return unary(m, x, fdlibmCos) }
+func (*Math) Cosh(m *value.Execution, x value.Value) value.Value   { return unary(m, x, cosh) }
+func (*Math) Exp(m *value.Execution, x value.Value) value.Value    { return unary(m, x, exp) }
+func (*Math) Floor(m *value.Execution, x value.Value) value.Value  { return unary(m, x, math.Floor) }
+func (*Math) Fround(m *value.Execution, x value.Value) value.Value { return unary(m, x, fround) }
+func (*Math) Log(m *value.Execution, x value.Value) value.Value    { return unary(m, x, log) }
+func (*Math) Log1p(m *value.Execution, x value.Value) value.Value  { return unary(m, x, log1p) }
+func (*Math) Log2(m *value.Execution, x value.Value) value.Value   { return unary(m, x, log2) }
+func (*Math) Log10(m *value.Execution, x value.Value) value.Value  { return unary(m, x, log10) }
+func (*Math) Round(m *value.Execution, x value.Value) value.Value  { return unary(m, x, round) }
+func (*Math) Sign(m *value.Execution, x value.Value) value.Value   { return unary(m, x, sign) }
+func (*Math) Sin(m *value.Execution, x value.Value) value.Value    { return unary(m, x, fdlibmSin) }
+func (*Math) Sinh(m *value.Execution, x value.Value) value.Value   { return unary(m, x, sinh) }
+func (*Math) Sqrt(m *value.Execution, x value.Value) value.Value   { return unary(m, x, math.Sqrt) }
+func (*Math) Tan(m *value.Execution, x value.Value) value.Value    { return unary(m, x, tan) }
+func (*Math) Tanh(m *value.Execution, x value.Value) value.Value   { return unary(m, x, tanh) }
+func (*Math) Trunc(m *value.Execution, x value.Value) value.Value  { return unary(m, x, math.Trunc) }
 
-func (*Math) Atan2(m *runtime.Machine, y, x value.Value) value.Value { return binary(m, y, x, atan2) }
-func (*Math) Imul(m *runtime.Machine, a, b value.Value) value.Value  { return binary(m, a, b, imul) }
-func (*Math) Pow(m *runtime.Machine, x, y value.Value) value.Value   { return binary(m, x, y, power) }
+func (*Math) Atan2(m *value.Execution, y, x value.Value) value.Value { return binary(m, y, x, atan2) }
+func (*Math) Imul(m *value.Execution, a, b value.Value) value.Value  { return binary(m, a, b, imul) }
+func (*Math) Pow(m *value.Execution, x, y value.Value) value.Value   { return binary(m, x, y, power) }
 
 // Hypot là Math.hypot(…) như V8 tính, để bit cuối trùng: mọi đối số đổi thành số trước; vô cực thắng NaN; không đối
 // số hay toàn số 0 là 0; còn lại là căn của tổng bình phương, mỗi số chia cho số lớn nhất trước để không tràn, cộng
 // bằng bù Kahan.
-func (*Math) Hypot(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (*Math) Hypot(m *value.Execution, arguments ...value.Value) value.Value {
 	var buffer [4]float64
 	ns, err := numbers(m, arguments, buffer[:])
 	if err != nil {
@@ -91,14 +90,14 @@ func (*Math) Hypot(m *runtime.Machine, arguments ...value.Value) value.Value {
 	}
 	return value.Number(math.Sqrt(sum) * largest)
 }
-func (*Math) Max(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (*Math) Max(m *value.Execution, arguments ...value.Value) value.Value {
 	return extreme(m, arguments, larger, math.Inf(-1))
 }
-func (*Math) Min(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (*Math) Min(m *value.Execution, arguments ...value.Value) value.Value {
 	return extreme(m, arguments, smaller, math.Inf(1))
 }
 
-func (*Math) Random(*runtime.Machine) value.Value { return value.Number(rand.Float64()) }
+func (*Math) Random(*value.Execution) value.Value { return value.Number(rand.Float64()) }
 
 func (*Math) E() value.Value       { return value.Number(math.E) }
 func (*Math) LN10() value.Value    { return value.Number(math.Ln10) }
@@ -113,8 +112,8 @@ func (*Math) SQRT2() value.Value   { return value.Number(math.Sqrt2) }
 // lượng giác, mũ, log theo fdlibm (bên dưới).
 
 // unary là một hàm Math của một số.
-func unary(m *runtime.Machine, x value.Value, f func(float64) float64) value.Value {
-	n, err := runtime.NumberOf(m, x)
+func unary(m *value.Execution, x value.Value, f func(float64) float64) value.Value {
+	n, err := m.NumberOf(x)
 	if err != nil {
 		return value.Error(err)
 	}
@@ -122,12 +121,12 @@ func unary(m *runtime.Machine, x value.Value, f func(float64) float64) value.Val
 }
 
 // binary là một hàm Math của hai số: đối số đầu đổi trước, lỗi của nó dừng ở đó.
-func binary(m *runtime.Machine, a, b value.Value, f func(float64, float64) float64) value.Value {
-	x, err := runtime.NumberOf(m, a)
+func binary(m *value.Execution, a, b value.Value, f func(float64, float64) float64) value.Value {
+	x, err := m.NumberOf(a)
 	if err != nil {
 		return value.Error(err)
 	}
-	y, err := runtime.NumberOf(m, b)
+	y, err := m.NumberOf(b)
 	if err != nil {
 		return value.Error(err)
 	}
@@ -135,10 +134,10 @@ func binary(m *runtime.Machine, a, b value.Value, f func(float64, float64) float
 }
 
 // numbers là mọi đối số đổi thành số, theo thứ tự; lỗi đầu tiên dừng ở đó.
-func numbers(m *runtime.Machine, arguments []value.Value, into []float64) ([]float64, error) {
+func numbers(m *value.Execution, arguments []value.Value, into []float64) ([]float64, error) {
 	out := into[:0] // một mảng của hàm gọi trên ngăn xếp: Math.max(a, b) không cấp phát
 	for _, a := range arguments {
-		n, err := runtime.NumberOf(m, a)
+		n, err := m.NumberOf(a)
 		if err != nil {
 			return nil, err
 		}
@@ -155,7 +154,7 @@ func smaller(a, b float64) bool { return a < b || a == 0 && b == 0 && math.Signb
 
 // extreme là Math.max và Math.min: mọi đối số đổi thành số trước (cả sau một NaN, như JavaScript), một NaN thì kết
 // quả là NaN, -0 nhỏ hơn 0; không đối số là none (-Infinity cho max, Infinity cho min).
-func extreme(m *runtime.Machine, arguments []value.Value, better func(a, b float64) bool, none float64) value.Value {
+func extreme(m *value.Execution, arguments []value.Value, better func(a, b float64) bool, none float64) value.Value {
 	var buffer [4]float64
 	ns, err := numbers(m, arguments, buffer[:])
 	if err != nil {

@@ -38,12 +38,10 @@ func TestTheWordsOfEachKind(t *testing.T) {
 		got   []string
 		want  string
 	}{
-		{"TextWords", slices.Sorted(maps.Keys(value.TextWords)), "includes indexOf isWellFormed lastIndexOf substr toLowerCase toUpperCase toWellFormed trim trimEnd trimLeft trimRight trimStart"},
-		{"TextRunWords", slices.Sorted(maps.Keys(value.TextRunWords)), "at charAt charCodeAt codePointAt concat endsWith padEnd padStart repeat replace replaceAll slice split startsWith substring"},
+		{"TextWords", slices.Sorted(maps.Keys(value.TextWords)), "at charAt charCodeAt codePointAt concat endsWith includes indexOf isWellFormed lastIndexOf padEnd padStart repeat replace replaceAll slice split startsWith substr substring toLowerCase toUpperCase toWellFormed trim trimEnd trimLeft trimRight trimStart"},
 		{"NumberWords", slices.Sorted(maps.Keys(value.NumberWords)), "toExponential toFixed toPrecision toString"},
 		{"TimeWords", slices.Sorted(maps.Keys(value.TimeWords)), "getTime toISOString"},
-		{"ArrayWords", slices.Sorted(maps.Keys(value.ArrayWords)), "at copyWithin fill includes indexOf lastIndexOf pop push reverse shift slice splice toReversed toSpliced unshift with"},
-		{"ArrayRunWords", slices.Sorted(maps.Keys(value.ArrayRunWords)), "concat every filter find findIndex findLast findLastIndex flat flatMap forEach join map reduce reduceRight some sort toSorted toString"},
+		{"ArrayWords", slices.Sorted(maps.Keys(value.ArrayWords)), "at concat copyWithin every fill filter find findIndex findLast findLastIndex flat flatMap forEach includes indexOf join lastIndexOf map pop push reduce reduceRight reverse shift slice some sort splice toReversed toSorted toSpliced toString unshift with"},
 	} {
 		if got := strings.Join(c.got, " "); got != c.want {
 			t.Errorf("%s = %s\nwant %s", c.table, got, c.want)

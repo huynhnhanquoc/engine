@@ -28,7 +28,7 @@ func Console(w io.Writer, lead string) value.Value {
 	for i, name := range consoleWords {
 		c.prefixes[i] = lead + "[console." + name + "] "
 	}
-	return runtime.Struct(c)
+	return value.Struct(c)
 }
 
 // Writer là console của JavaScript viết thành struct (16/12/2026): mỗi chữ một mức (log, error…), cùng viết vào một w.
@@ -42,24 +42,24 @@ type Writer struct {
 // Library là tên toàn cục của console (value.Library).
 func (*Writer) Library() string { return "console" }
 
-func (c *Writer) Log(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (c *Writer) Log(m *value.Execution, arguments ...value.Value) value.Value {
 	return c.write(m, 0, arguments)
 }
-func (c *Writer) Error(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (c *Writer) Error(m *value.Execution, arguments ...value.Value) value.Value {
 	return c.write(m, 1, arguments)
 }
-func (c *Writer) Warn(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (c *Writer) Warn(m *value.Execution, arguments ...value.Value) value.Value {
 	return c.write(m, 2, arguments)
 }
-func (c *Writer) Info(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (c *Writer) Info(m *value.Execution, arguments ...value.Value) value.Value {
 	return c.write(m, 3, arguments)
 }
-func (c *Writer) Debug(m *runtime.Machine, arguments ...value.Value) value.Value {
+func (c *Writer) Debug(m *value.Execution, arguments ...value.Value) value.Value {
 	return c.write(m, 4, arguments)
 }
 
 // write viết một dòng của mức level: chữ của mọi đối số trước, một đối số không có chữ thì không gì được viết.
-func (c *Writer) write(m *runtime.Machine, level int, arguments []value.Value) value.Value {
+func (c *Writer) write(m *value.Execution, level int, arguments []value.Value) value.Value {
 	parts := make([]string, len(arguments))
 	for j, a := range arguments {
 		text, err := consoleText(m, a)
@@ -76,7 +76,7 @@ func (c *Writer) write(m *runtime.Machine, level int, arguments []value.Value) v
 
 // consoleText là chữ console viết cho a: hàm như node viết ([Function: tên], [Function (anonymous)]), thời điểm như
 // toISOString, struct của engine là lỗi (nó không phải dữ liệu), còn lại là String(a).
-func consoleText(m *runtime.Machine, a value.Value) (string, error) {
+func consoleText(m *value.Execution, a value.Value) (string, error) {
 	switch {
 	case a.IsFunction():
 		if named, ok := a.Function().(interface{ Name() string }); ok && named.Name() != "" {
@@ -88,7 +88,7 @@ func consoleText(m *runtime.Machine, a value.Value) (string, error) {
 	case a.IsStruct():
 		return "", runtime.NotData(a)
 	}
-	return runtime.Text(m, a)
+	return m.TextOf(a)
 }
 
 // maxConsoleText là số byte chữ nhiều nhất một lời gọi console viết; phần còn lại được đếm, không viết.

@@ -19,7 +19,7 @@ import (
 // (Math, một Website) không phải dữ liệu, viết nó là lỗi (JavaScript viết Math thành "{}"). Chép từ engine2
 // (core/value/json.go, core/builtins/json.go); chữ viết ra không dài quá value.MaxStringLength.
 //
-// JSON nằm trên máy (17/12/2026): chữ nhận thẳng *runtime.Machine rồi đúng các đối số JSON của JavaScript khai, và đếm
+// JSON nằm trên máy (17/12/2026): chữ nhận thẳng *value.Execution rồi đúng các đối số JSON của JavaScript khai, và đếm
 // byte, năng lượng trên máy (m.Room, m.Made, m.Spend, m.Keep, m.Callback), trực tiếp. Các chữ trước,
 // rồi cách đọc (parseJSON) và cách viết (jsonWriter).
 type JSON struct{ value.Functions }
@@ -28,12 +28,12 @@ type JSON struct{ value.Functions }
 func (*JSON) Library() string { return "JSON" }
 
 // Parse là JSON.parse(text, reviver) (parse, parseJSON bên dưới).
-func (*JSON) Parse(m *runtime.Machine, text, reviver value.Value) value.Value {
+func (*JSON) Parse(m *value.Execution, text, reviver value.Value) value.Value {
 	return parse(m, text, reviver)
 }
 
 // Stringify là JSON.stringify(value, replacer, space) (stringify, jsonWriter bên dưới).
-func (*JSON) Stringify(m *runtime.Machine, item, replacer, space value.Value) value.Value {
+func (*JSON) Stringify(m *value.Execution, item, replacer, space value.Value) value.Value {
 	return stringify(m, item, replacer, space)
 }
 
@@ -41,13 +41,13 @@ func (*JSON) Stringify(m *runtime.Machine, item, replacer, space value.Value) va
 // code, không tra tên. m không được nil: một chữ thư viện luôn chạy trên một máy.
 func Parse(m *runtime.Machine, text value.Value) value.Value {
 	arguments := [1]value.Value{text}
-	return value.Count(m, parse(m, text, value.Value{}), arguments[:])
+	return m.Count(parse(&m.Execution, text, value.Value{}), arguments[:])
 }
 
 // Stringify là JSON.stringify(v) gọi thẳng từ Go (context.json của router), như Parse.
 func Stringify(m *runtime.Machine, v value.Value) value.Value {
 	arguments := [1]value.Value{v}
-	return value.Count(m, stringify(m, v, value.Value{}, value.Value{}), arguments[:])
+	return m.Count(stringify(&m.Execution, v, value.Value{}, value.Value{}), arguments[:])
 }
 
 // jsonReadUnits là năng lượng một byte JSON.parse đọc.
@@ -57,8 +57,8 @@ const jsonReadUnits = 2
 
 // parse là JSON.parse(source, reviver): source đổi thành chữ trước (JSON.parse(5) là 5); reviver là một hàm thì nó đi
 // qua cây vừa đọc (revive).
-func parse(m *runtime.Machine, source, reviver value.Value) value.Value {
-	text, err := runtime.Text(m, source)
+func parse(m *value.Execution, source, reviver value.Value) value.Value {
+	text, err := m.TextOf(source)
 	if err != nil {
 		return value.Error(err)
 	}
@@ -81,7 +81,7 @@ func parse(m *runtime.Machine, source, reviver value.Value) value.Value {
 // reviver(khoá, giá trị), khoá mà reviver cho undefined thì gỡ khỏi object; cuối cùng là chính giá trị dưới khoá của
 // nó ("" cho cả cây). Một phần tử mảng mà reviver cho undefined thì JavaScript xoá thành một lỗ: mảng giữ undefined ở
 // đó và mang dấu lỗ (array.go). Lỗi của reviver dừng cuộc đi và là kết quả.
-func revive(m *runtime.Machine, reviver value.Value, key string, item value.Value) value.Value {
+func revive(m *value.Execution, reviver value.Value, key string, item value.Value) value.Value {
 	switch {
 	case item.IsArray():
 		length := item.Len()
@@ -119,8 +119,8 @@ const maxJSONDepth = 512
 
 // parseJSON đọc text là một giá trị JSON, khoảng trắng hai bên được bỏ qua; lỗi nêu byte nó dừng. Cây đọc ra làm từ
 // ít ra nhiều ("[0,0,…]" hai byte một phần tử thành một Value): hỏi run chỗ khi cây lớn dần, đếm cả cây khi xong.
-func parseJSON(m *runtime.Machine, text string) (value.Value, error) {
-	p := jsonParser{text: text, g: value.NewGrower(&m.Execution)}
+func parseJSON(m *value.Execution, text string) (value.Value, error) {
+	p := jsonParser{text: text, g: value.NewGrower(m)}
 	p.skipSpace()
 	v, err := p.value(0)
 	if err != nil {
@@ -532,8 +532,8 @@ const jsonWriteUnits = 2
 // là một mảng thì chuỗi và số trong nó là các khoá object được viết, theo thứ tự ấy; khác thì không có. space là một số
 // thì là chừng ấy dấu cách (tối đa 10), một chuỗi thì 10 đơn vị đầu của nó, khác thì không thụt lề. Kết quả là
 // undefined khi item không có JSON (undefined, một hàm).
-func stringify(m *runtime.Machine, item, replacer, space value.Value) value.Value {
-	w := jsonWriter{m: m, indent: jsonIndent(space), g: value.NewGrower(&m.Execution)}
+func stringify(m *value.Execution, item, replacer, space value.Value) value.Value {
+	w := jsonWriter{m: m, indent: jsonIndent(space), g: value.NewGrower(m)}
 	switch {
 	case replacer.IsFunction():
 		w.replacer = replacer
@@ -609,7 +609,7 @@ func (k jsonKey) text() value.Value {
 
 // jsonWriter viết một giá trị thành JSON.
 type jsonWriter struct {
-	m        *runtime.Machine
+	m        *value.Execution
 	replacer value.Value   // hàm thay, hay undefined
 	keys     []string      // khoá của mảng thay, khi listed
 	listed   bool          // có mảng thay: object chỉ viết các khoá trong keys

@@ -73,7 +73,7 @@ func arg(arguments []value.Value, i int) value.Value {
 	return value.Undefined()
 }
 
-func number(v value.Value) float64 { return runtime.ToNumber(newMachine(), v).Number() }
+func number(v value.Value) float64 { return newMachine().ToNumber(v).Number() }
 
 var callbacks = map[string]*callback{
 	"double": {"x => x * 2", func(_ *runtime.Machine, a []value.Value) value.Value { return value.Number(number(arg(a, 0)) * 2) }},
@@ -91,7 +91,7 @@ var callbacks = map[string]*callback{
 		return value.Number(number(arg(a, 0)) + number(arg(a, 1)))
 	}},
 	"concat": {"(a, b) => String(a) + String(b)", func(r *runtime.Machine, a []value.Value) value.Value {
-		return runtime.Invoke(r, runtime.ToString(r, arg(a, 0)), "concat", []value.Value{arg(a, 1)})
+		return runtime.Invoke(r, r.ToString(arg(a, 0)), "concat", []value.Value{arg(a, 1)})
 	}},
 	"pair":     {"x => [x, x]", func(_ *runtime.Machine, a []value.Value) value.Value { return value.Array(arg(a, 0), arg(a, 0)) }},
 	"index":    {"(x, i) => i", func(_ *runtime.Machine, a []value.Value) value.Value { return arg(a, 1) }},
@@ -121,7 +121,7 @@ var callbacks = map[string]*callback{
 		if v := arg(a, 1); v.IsObject() || v.IsArray() {
 			return v
 		}
-		return value.String(arg(a, 0).String() + "=" + runtime.ToString(r, arg(a, 1)).String())
+		return value.String(arg(a, 0).String() + "=" + r.ToString(arg(a, 1)).String())
 	}},
 	"dropNumbers": {`(k, v) => typeof v === "number" ? undefined : v`, func(_ *runtime.Machine, a []value.Value) value.Value {
 		if arg(a, 1).IsNumber() {

@@ -166,7 +166,7 @@ var ErrNullishObject = value.Errorf(value.TypeCode, "cannot convert undefined or
 // OwnEntries là các khoá riêng của v và giá trị của chúng, như Object.keys, values, entries đi qua: khoá của một object
 // theo thứ tự của nó; chỉ số của một mảng; chỉ số của một chuỗi, mỗi đơn vị UTF-16 là một chuỗi; không có gì cho loại
 // khác. null và undefined là lỗi, như JavaScript; một struct của engine cũng vậy: nó không phải dữ liệu.
-func OwnEntries(run *Machine, v value.Value) ([]string, []value.Value, error) {
+func OwnEntries(run *value.Execution, v value.Value) ([]string, []value.Value, error) {
 	switch {
 	case v.HasHoles():
 		return nil, nil, value.HolesRefused("Object.keys(a), values, entries, assign") // lỗ không phải khoá của JavaScript
@@ -208,7 +208,7 @@ func OwnEntries(run *Machine, v value.Value) ([]string, []value.Value, error) {
 // một chuỗi viết các chỉ số của nó (OwnEntries); một struct của engine, một mảng có lỗ là lỗi; loại khác không có khoá.
 // target đã đóng băng mà source có khoá là lỗi ở khoá đầu tiên, như JavaScript. Bộ đếm byte là của bên gọi (MAKE, hay
 // Object.assign: core/global).
-func Spread(run *Machine, target, source value.Value, room int) value.Value {
+func Spread(run *value.Execution, target, source value.Value, room int) value.Value {
 	if source.IsObject() {
 		n := uint64(source.Count())
 		units := n * writeKeyUnits

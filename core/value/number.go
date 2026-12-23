@@ -9,7 +9,7 @@ import "math"
 type number float64
 
 // NumberWords là chữ của số; không chữ nào cần lượt chạy.
-var NumberWords, _ = wordsOf(func(v Value) number { return number(math.Float64frombits(v.number)) })
+var NumberWords = wordsOf(func(v Value) number { return number(math.Float64frombits(v.number)) }, readingPrice(0), nil)
 
 // Number là một số: float64, NaN và Infinity gồm cả.
 func Number(f float64) Value { return Value{kind: _number_, number: math.Float64bits(f)} }

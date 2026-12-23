@@ -74,29 +74,9 @@ func (*Date) UTC(m *runtime.Machine, arguments ...value.Value) value.Value {
 	return value.Number(timeClip(ms))
 }
 
-// DatePrototype là chữ của một thời điểm (18/12/2026): getTime, valueOf, toISOString (UTC) và format (theo múi của nơi
-// chạy); không có getter, setter của Date, như engine2.
+// DatePrototype là chữ của một thời điểm cần máy chạy (18/12/2026): format, theo múi của nơi chạy. getTime,
+// toISOString là chữ của value (value.TimeWords), valueOf của mọi giá trị; không có getter, setter của Date, như engine2.
 type DatePrototype struct{}
-
-// GetTime là t.getTime(): số mili giây từ 1970 UTC, phần dưới mili giây bỏ đi như Date giữ.
-func (*DatePrototype) GetTime(_ *runtime.Machine, this value.Value) value.Value {
-	return value.Number(float64(this.Time().UnixMilli()))
-}
-
-// ValueOf là t.valueOf(): như getTime.
-func (p *DatePrototype) ValueOf(m *runtime.Machine, this value.Value) value.Value {
-	return p.GetTime(m, this)
-}
-
-// ToISOString là t.toISOString(): "2026-11-22T16:00:00.000Z", luôn UTC, luôn ba chữ số mili giây.
-func (*DatePrototype) ToISOString(_ *runtime.Machine, this value.Value) value.Value {
-	return value.String(isoText(this.Time()))
-}
-
-// ToString là t.toString(): lỗi, như String(t): JavaScript viết nó theo múi của máy; viết t.toISOString().
-func (*DatePrototype) ToString(m *runtime.Machine, this value.Value) value.Value {
-	return runtime.ToString(m, this)
-}
 
 // Format là t.format(layout): layout của Go ("2006-01-02 15:04", "15:04 MST"), viết theo múi giờ của nơi chạy
 // (Options.Location: múi của app với một request của site), như Date(năm, tháng, …) đọc; engine2 luôn viết theo UTC.
@@ -106,45 +86,17 @@ func (*DatePrototype) Format(m *runtime.Machine, this, layout value.Value) value
 	if !layout.IsString() {
 		return value.TypeError(`format takes a layout of Go, as "2006-01-02 15:04", got %s`, layout.Describe())
 	}
-	if len(layout.String()) > runtime.MaxStringLength/2 { // một chữ của layout viết ra tới chín byte ("Wednesday" cho "Monday")
-		return runtime.TooLong()
+	if len(layout.String()) > value.MaxStringLength/2 { // một chữ của layout viết ra tới chín byte ("Wednesday" cho "Monday")
+		return value.TooLong()
 	}
 	if failure := m.Room(9 * uint64(len(layout.String()))); failure.IsInvalid() {
 		return failure
 	}
 	text := this.Time().In(locationOf(m)).Format(layout.String())
-	if len(text) > runtime.MaxStringLength {
-		return runtime.TooLong()
+	if len(text) > value.MaxStringLength {
+		return value.TooLong()
 	}
 	return value.String(text)
-}
-
-// Chữ toISOString của một thời điểm, cũng là chữ JSON.stringify và console viết cho nó. Dời từ core/runtime/kinds.go
-// (18/12/2026): máy không viết một thời điểm thành chữ (String(t) là lỗi), chỉ các chữ ở đây.
-
-// isoText là chữ của toISOString, cũng là chữ JSON.stringify viết cho một thời điểm (toJSON của Date).
-func isoText(t time.Time) string {
-	return string(appendISO(make([]byte, 0, isoLength), t))
-}
-
-// isoLength là độ dài chữ của toISOString: "2006-01-02T15:04:05.000Z".
-const isoLength = 24
-
-// appendISO viết chữ của toISOString vào b: mili giây, cắt (không làm tròn), như JavaScript. Viết tay thay
-// t.AppendFormat của Go, mà đọc lại layout cho mỗi thời điểm: JSON một trang 200 dòng gọi nó 200 lần. Một thời điểm
-// của Kitwork nằm trong năm 1678 tới 2262 (value.Time), nên năm luôn bốn chữ số.
-func appendISO(b []byte, t time.Time) []byte {
-	t = t.UTC()
-	year, month, day := t.Date()
-	hour, minute, second := t.Clock()
-	ms := t.Nanosecond() / 1e6
-	text := [isoLength]byte{
-		byte('0' + year/1000), byte('0' + year/100%10), byte('0' + year/10%10), byte('0' + year%10), '-',
-		byte('0' + month/10), byte('0' + month%10), '-', byte('0' + day/10), byte('0' + day%10), 'T',
-		byte('0' + hour/10), byte('0' + hour%10), ':', byte('0' + minute/10), byte('0' + minute%10), ':',
-		byte('0' + second/10), byte('0' + second%10), '.', byte('0' + ms/100), byte('0' + ms/10%10), byte('0' + ms%10), 'Z',
-	}
-	return append(b, text[:]...)
 }
 
 // Date của Kitwork, không phải object Date của JavaScript (engine2/docs/language.md mục 4.3): new Date(…) là Date(…)
@@ -836,7 +788,7 @@ func (s *dateScanner) character() (rune, int) {
 	if c := s.text[s.at]; c < utf8.RuneSelf {
 		return rune(c), 1
 	}
-	if _, lone := value.TextOf(s.text).LoneSurrogateAt(s.at); lone {
+	if _, lone := value.String(s.text).LoneSurrogateAt(s.at); lone {
 		return 0xD800, 3 // a surrogate: a letter to the scanner, as any unit past 'A' is
 	}
 	return utf8.DecodeRuneInString(s.text[s.at:])

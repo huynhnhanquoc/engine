@@ -24,10 +24,10 @@ func TestHolesMarkTheArray(t *testing.T) {
 	a.Push(value.Number(1))
 	a.SetIndex(0, value.Number(2))
 	if !a.HasHoles() {
-		t.Error("a write keeps the mark: only WithoutHoles takes it off")
+		t.Error("a write keeps the mark: only fill of the whole array takes it off")
 	}
-	if a.WithoutHoles().HasHoles() {
-		t.Error("WithoutHoles")
+	if call(a, "fill", value.Number(0)); a.HasHoles() {
+		t.Error("fill of the whole array takes the mark off")
 	}
 	if value.Array().WithHoles().HasHoles() {
 		t.Error("an empty array has no place for a hole")

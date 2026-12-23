@@ -90,7 +90,55 @@ func (v Value) Length() Value {
 	case _array_:
 		return Number(float64(v.Len()))
 	case _text_:
-		return Number(float64(Text{v.rawText()}.Length()))
+		return Number(float64(unitLength(v.rawText())))
 	}
 	return Value{}
+}
+
+// ---- chữ mọi giá trị có ----
+
+// Chữ mà mọi giá trị có, như Object.prototype của JavaScript (21/12/2026, dời từ core/global): một phương thức trên
+// Value, switch theo loại, như engine1. ObjectWords là bảng tên → chữ của máy chạy; máy tìm ở đó sau khoá riêng của
+// object và chữ của loại, nên chữ cùng tên của một loại vẫn thắng (mảng viết chữ bằng join, ở core/global).
+
+// ToString là v.toString(): chữ của v. Số theo radix (n.toString(16)); boolean "true", "false"; chuỗi là chính nó; bytes
+// đọc như chữ UTF-8; object "[object Object]". Thời điểm, hàm, struct của engine không có chữ: TypeError, như String(v).
+func (v Value) ToString(arguments ...Value) Value {
+	switch v.kind {
+	case _invalid_, _text_:
+		return v
+	case _number_:
+		return number(v.Number()).ToString(arguments...)
+	case _boolean_:
+		if v.number == 1 {
+			return String("true")
+		}
+		return String("false")
+	case _bytes_:
+		return String(string(v.data.([]byte)))
+	case _object_:
+		return String("[object Object]")
+	case _datetime_:
+		return TypeError("a time has no text of its own: JavaScript writes it in the zone of the machine; write t.toISOString()")
+	case _function_:
+		return TypeError("a function has no text: JavaScript writes its source, which Kitwork does not keep")
+	case _structure_:
+		return TypeError("a struct of the engine has no text")
+	}
+	return TypeError("ToString: %s has no toString", v.Describe())
+}
+
+// ValueOf là v.valueOf(): chính v; một thời điểm cho số mili giây của nó, như getTime.
+func (v Value) ValueOf(_ ...Value) Value {
+	if v.kind == _datetime_ {
+		return datetime(v.number).GetTime()
+	}
+	return v
+}
+
+// ObjectWords là chữ mọi giá trị có: tên → chữ, this là giá trị. Không gọi gì của chương trình; năng lượng và byte
+// tính ở cửa gọi (core/runtime).
+var ObjectWords = map[string]func(this Value, arguments ...Value) Value{
+	"toString": Value.ToString,
+	"valueOf":  Value.ValueOf,
 }

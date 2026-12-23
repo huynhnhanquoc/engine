@@ -139,7 +139,7 @@ func StructFor[M Metered, T any](p *T) Value {
 				if !ok {
 					return noRun(name)
 				}
-				return counted(m, fn(receiver.(*T), m), arguments)
+				return Count(m, fn(receiver.(*T), m), arguments)
 			}
 		case func(*T, M, Value) Value:
 			return func(receiver any, run Run, arguments []Value) Value {
@@ -147,7 +147,7 @@ func StructFor[M Metered, T any](p *T) Value {
 				if !ok {
 					return noRun(name)
 				}
-				return counted(m, fn(receiver.(*T), m, at(arguments, 0)), arguments)
+				return Count(m, fn(receiver.(*T), m, at(arguments, 0)), arguments)
 			}
 		case func(*T, M, Value, Value) Value:
 			return func(receiver any, run Run, arguments []Value) Value {
@@ -155,7 +155,7 @@ func StructFor[M Metered, T any](p *T) Value {
 				if !ok {
 					return noRun(name)
 				}
-				return counted(m, fn(receiver.(*T), m, at(arguments, 0), at(arguments, 1)), arguments)
+				return Count(m, fn(receiver.(*T), m, at(arguments, 0), at(arguments, 1)), arguments)
 			}
 		case func(*T, M, Value, Value, Value) Value:
 			return func(receiver any, run Run, arguments []Value) Value {
@@ -163,7 +163,7 @@ func StructFor[M Metered, T any](p *T) Value {
 				if !ok {
 					return noRun(name)
 				}
-				return counted(m, fn(receiver.(*T), m, at(arguments, 0), at(arguments, 1), at(arguments, 2)), arguments)
+				return Count(m, fn(receiver.(*T), m, at(arguments, 0), at(arguments, 1), at(arguments, 2)), arguments)
 			}
 		case func(*T, M, Value, Value, Value, Value) Value:
 			return func(receiver any, run Run, arguments []Value) Value {
@@ -171,7 +171,7 @@ func StructFor[M Metered, T any](p *T) Value {
 				if !ok {
 					return noRun(name)
 				}
-				return counted(m, fn(receiver.(*T), m, at(arguments, 0), at(arguments, 1), at(arguments, 2), at(arguments, 3)), arguments)
+				return Count(m, fn(receiver.(*T), m, at(arguments, 0), at(arguments, 1), at(arguments, 2), at(arguments, 3)), arguments)
 			}
 		case func(*T, M, ...Value) Value:
 			return func(receiver any, run Run, arguments []Value) Value {
@@ -179,7 +179,7 @@ func StructFor[M Metered, T any](p *T) Value {
 				if !ok {
 					return noRun(name)
 				}
-				return counted(m, fn(receiver.(*T), m, arguments...), arguments)
+				return Count(m, fn(receiver.(*T), m, arguments...), arguments)
 			}
 		}
 		return nil
@@ -204,22 +204,19 @@ func noRun(word string) Value {
 	return Invalid("%s cannot run here: a library word runs inside the run that calls it, and none was given", word)
 }
 
-// counted là Count, trừ một nguyên thuỷ 64-bit (số, boolean, thời điểm, null, undefined): nó không giữ byte nào, nên
-// so kind ở đây, gọn để inline, chữ trả số (Math) không đi qua Count.
-func counted[M Metered](m M, result Value, arguments []Value) Value {
-	if result.kind <= _datetime_ {
+// Count đếm result trên máy m như nó tự giữ, trừ khi nó là lỗi, không giữ gì, hay là một đối số hay một khúc của chúng:
+// việc lớp bọc của StructFor và cửa của chữ thuần (core/runtime) làm cho mỗi chữ, và cửa Go của một thư viện
+// (global.Stringify) gọi thẳng. Kết quả, hay lỗi MEMORY_LIMIT của máy. Một nguyên thuỷ 64-bit (số, boolean, thời
+// điểm, null, undefined) và một lỗi không giữ byte nào: so kind ở đây, gọn để inline, rồi mới đếm (counting).
+func Count[M Metered](m M, result Value, arguments []Value) Value {
+	if result.kind <= _datetime_ || result.kind == _invalid_ {
 		return result
 	}
-	return Count(m, result, arguments)
+	return counting(m, result, arguments)
 }
 
-// Count đếm result trên máy m như nó tự giữ, trừ khi nó là lỗi, không giữ gì, hay là một đối số hay một khúc của chúng:
-// việc lớp bọc của StructFor làm cho mỗi chữ, và cửa Go của một thư viện (global.Stringify) gọi thẳng. Kết quả, hay lỗi
-// MEMORY_LIMIT của máy.
-func Count[M Metered](m M, result Value, arguments []Value) Value {
-	if result.kind == _invalid_ {
-		return result
-	}
+// counting là phần đếm của Count, cho result giữ byte.
+func counting[M Metered](m M, result Value, arguments []Value) Value {
 	size := result.Shallow()
 	if size == 0 {
 		return result
@@ -685,6 +682,28 @@ func wrapDynamicStruct(ptr any) Value {
 		return Value{kind: _structure_, number: words.(*Words).index, data: ptr}
 	}
 	return Value{kind: _structure_, data: ptr}
+}
+
+// wordsOf dựng bảng chữ của một loại từ kiểu Go của nó (text, number, datetime, *list): mỗi phương thức viết hoa là một chữ, tên theo
+// lowerName, pure là chữ thuần, run là chữ nhận lượt chạy; hình khác là lỗi viết engine, panic lúc khởi động. open mở
+// Value thành T, và máy chỉ gọi khi this đúng loại ấy, nên chữ không hỏi lại. reflect chỉ dùng lúc dựng: mỗi chữ gọi
+// thẳng.
+func wordsOf[T any](open func(Value) T) (pure map[string]func(Value, ...Value) Value, run map[string]func(Value, *Execution, ...Value) Value) {
+	pure, run = map[string]func(Value, ...Value) Value{}, map[string]func(Value, *Execution, ...Value) Value{}
+	kind := reflect.TypeFor[T]()
+	for i := range kind.NumMethod() {
+		method := kind.Method(i)
+		name := lowerName(method.Name)
+		switch word := method.Func.Interface().(type) {
+		case func(T, ...Value) Value:
+			pure[name] = func(this Value, arguments ...Value) Value { return word(open(this), arguments...) }
+		case func(T, *Execution, ...Value) Value:
+			run[name] = func(this Value, e *Execution, arguments ...Value) Value { return word(open(this), e, arguments...) }
+		default:
+			panic("value: " + kind.String() + "." + method.Name + " is not a word: write its name in lower case")
+		}
+	}
+	return pure, run
 }
 
 // lowerName là tên JavaScript của một tên Go (luật tên, 13/12/2026): tên có chữ thường thì hạ chữ đầu (RunAt → runAt,

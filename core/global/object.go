@@ -120,7 +120,7 @@ func (*Object) HasOwn(m *runtime.Machine, v, key value.Value) value.Value {
 		return value.Error(runtime.ErrNullishObject)
 	}
 	if v.HasHoles() {
-		return value.Error(runtime.HolesRefused("Object.hasOwn(a, i)")) // lỗ không phải khoá của JavaScript
+		return value.Error(value.HolesRefused("Object.hasOwn(a, i)")) // lỗ không phải khoá của JavaScript
 	}
 	name, err := runtime.Text(m, key)
 	if err != nil {
@@ -156,7 +156,7 @@ func (*Object) GroupBy(m *runtime.Machine, items, callback value.Value) value.Va
 		return value.TypeError("%s is not iterable", items.Describe())
 	}
 	groups := value.Object()
-	defer m.LetGo(m.Keep(runtime.Kept{Items: &[]value.Value{groups}})) // các nhóm đã làm: máy thấy chúng khi callback chạy
+	defer m.LetGo(m.Keep(value.Kept{Items: &[]value.Value{groups}})) // các nhóm đã làm: máy thấy chúng khi callback chạy
 	for i := 0; ; i++ {
 		var item value.Value
 		if items.IsArray() {
@@ -222,18 +222,16 @@ func (*Object) IsFrozen(_ *runtime.Machine, v value.Value) value.Value {
 	return value.TypeError("Object.isFrozen: Kitwork never writes keys on %s and JavaScript leaves it open, so neither answer is true of both: ask it of an object or an array", kind)
 }
 
-// ObjectPrototype là chữ mọi giá trị có, như Object.prototype của JavaScript (18/12/2026, dời từ bảng của core/runtime):
-// máy tìm ở đây sau cùng, sau khoá riêng của object và chữ của loại, nên chữ cùng tên của loại thắng ((5).toString()
+// ObjectPrototype là chữ mọi giá trị có cần máy chạy, như Object.prototype của JavaScript (18/12/2026, dời từ bảng
+// của core/runtime; toString, valueOf ở value.ObjectWords 21/12/2026): máy tìm ở đây sau cùng, sau khoá riêng của object và chữ của loại, nên chữ cùng tên của loại thắng ((5).toString()
 // viết số). Mọi giá trị trừ null và undefined.
 type ObjectPrototype struct{}
 
 // HasOwnProperty là v.hasOwnProperty(key): khoá của object; chỉ số và "length" của mảng và chuỗi. Một mảng còn dấu lỗ
 // là lỗi: JavaScript nói lỗ không phải khoá.
 func (*ObjectPrototype) HasOwnProperty(m *runtime.Machine, this, key value.Value) value.Value {
-	if this.IsArray() {
-		if refused := refusesHoles(this, "hasOwnProperty"); refused.IsInvalid() {
-			return refused
-		}
+	if this.HasHoles() {
+		return value.Error(value.HolesRefused("a.hasOwnProperty(…)"))
 	}
 	text, err := runtime.Text(m, key)
 	if err != nil {
@@ -241,17 +239,6 @@ func (*ObjectPrototype) HasOwnProperty(m *runtime.Machine, this, key value.Value
 	}
 	return value.Boolean(runtime.HasOwn(this, text))
 }
-
-// ToString là Object.prototype.toString: "[object Object]" của một object; loại khác đổi như String(v).
-func (*ObjectPrototype) ToString(m *runtime.Machine, this value.Value) value.Value {
-	if this.IsObject() {
-		return value.String("[object Object]")
-	}
-	return runtime.ToString(m, this)
-}
-
-// ValueOf là v.valueOf(): chính v.
-func (*ObjectPrototype) ValueOf(_ *runtime.Machine, this value.Value) value.Value { return this }
 
 // Cách làm của Object (object.go): mỗi hàm một chữ, chép từ core/runtime/object.go (17/12/2026; nay core/runtime), đếm năng lượng và
 // byte trên máy. Khoá riêng của một giá trị, { ...o }, luật lỗ là của ngôn ngữ, gọi xuống core/runtime.

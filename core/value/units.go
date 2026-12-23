@@ -11,19 +11,20 @@ import (
 // theo sau. Chuỗi ASCII đi đường byte; đường đơn vị không cấp phát để đếm hay so, chỉ để dựng chuỗi mới. Chép từ
 // engine2 (text.go), nơi từng luật đã đối chiếu với node. Dời từ core/runtime xuống đây (18/12/2026).
 //
-// File này là luật đơn vị, viết thành hàm rời trên string, chữ thường: chỉ Text (text.go) gọi chúng. Bên ngoài gói
-// value (máy: s.length, s[i], +, <; chữ của chuỗi ở core/global) đi qua Text, nên mỗi việc chỉ có một cửa (20/12/2026).
+// File này là luật đơn vị, viết thành hàm rời trên string, chữ thường: chỉ phép trên Value (text.go, methods.go) gọi
+// chúng. Bên ngoài gói value (máy: s.length, s[i], +, <; chữ của chuỗi ở core/global) đi qua Value, nên mỗi việc chỉ
+// có một cửa (20/12/2026).
 
 // ---- đọc đơn vị ----
 
-// UnitReader đi qua một chuỗi từng đơn vị UTF-16, không cấp phát.
-type UnitReader struct {
+// unitReader đi qua một chuỗi từng đơn vị UTF-16, không cấp phát.
+type unitReader struct {
 	text string
 	at   int
 	low  uint16 // đơn vị thứ hai của một cặp, đang chờ
 }
 
-func (r *UnitReader) Next() (uint16, bool) {
+func (r *unitReader) Next() (uint16, bool) {
 	if r.low != 0 {
 		unit := r.low
 		r.low = 0
@@ -80,7 +81,7 @@ func isASCII(s string) bool {
 // toUnits là chuỗi thành các đơn vị UTF-16.
 func toUnits(s string) []uint16 {
 	out := make([]uint16, 0, len(s))
-	r := UnitReader{text: s}
+	r := unitReader{text: s}
 	for {
 		unit, ok := r.Next()
 		if !ok {
@@ -96,7 +97,7 @@ func unitLength(s string) int {
 		return len(s)
 	}
 	n := 0
-	r := UnitReader{text: s}
+	r := unitReader{text: s}
 	for {
 		if _, ok := r.Next(); !ok {
 			return n
@@ -209,7 +210,7 @@ func byteOffset(s string, i int) (offset int, midPair bool) {
 	if i <= 0 {
 		return 0, false
 	}
-	r := UnitReader{text: s}
+	r := unitReader{text: s}
 	for n := 0; n < i; n++ {
 		if _, ok := r.Next(); !ok {
 			return len(s), false
@@ -252,33 +253,6 @@ func unitSlice(s string, start, end int) string {
 	return encodeUnits(u[start:min(end, len(u))])
 }
 
-// unitIndex là chỉ số đơn vị của needle đầu tiên trong s từ from trở đi, -1 khi không có. Byte tìm ra đúng những chỗ
-// đơn vị tìm ra, trừ một needle là nửa cặp nằm trong một cặp: chỗ ấy đi từng đơn vị.
-func unitIndex(s, needle string, from int) int {
-	if from > unitLength(s) {
-		return -1
-	}
-	if isASCII(s) && isASCII(needle) {
-		i := strings.Index(s[from:], needle)
-		if i < 0 {
-			return -1
-		}
-		return from + i
-	}
-	if hasLoneSurrogate(needle) {
-		return unitIndexSlow(s, needle, from)
-	}
-	offset, midPair := byteOffset(s, from)
-	if midPair {
-		return unitIndexSlow(s, needle, from)
-	}
-	i := strings.Index(s[offset:], needle)
-	if i < 0 {
-		return -1
-	}
-	return from + unitLength(s[offset:offset+i])
-}
-
 func unitIndexSlow(s, needle string, from int) int {
 	haystack, pattern := toUnits(s), toUnits(needle)
 	for at := from; at+len(pattern) <= len(haystack); at++ {
@@ -287,30 +261,6 @@ func unitIndexSlow(s, needle string, from int) int {
 		}
 	}
 	return -1
-}
-
-// unitLastIndex là chỉ số đơn vị của needle cuối cùng trong s bắt đầu tại from hay trước đó, -1 khi không có.
-func unitLastIndex(s, needle string, from int) int {
-	if isASCII(s) && isASCII(needle) {
-		for at := min(from, len(s)-len(needle)); at >= 0; at-- {
-			if s[at:at+len(needle)] == needle {
-				return at
-			}
-		}
-		return -1
-	}
-	if hasLoneSurrogate(needle) {
-		return unitLastIndexSlow(s, needle, from)
-	}
-	limit, midPair := byteOffset(s, from)
-	if midPair {
-		return unitLastIndexSlow(s, needle, from)
-	}
-	i := strings.LastIndex(s[:min(len(s), limit+len(needle))], needle)
-	if i < 0 {
-		return -1
-	}
-	return unitLength(s[:i])
 }
 
 func unitLastIndexSlow(s, needle string, from int) int {
@@ -333,36 +283,6 @@ func equalUnits(a, b []uint16) bool {
 		}
 	}
 	return true
-}
-
-// compareText là thứ tự của a và b, và số byte của hai chuỗi đã đọc từng đơn vị. Phần đầu chung đi tám byte một
-// bước, không giải mã: byte giống nhau là đơn vị giống nhau. Từ chỗ khác đầu tiên, lùi về đầu ký tự chứa nó rồi đọc
-// từng đơn vị UTF-16, vì thứ tự byte UTF-8 khác thứ tự đơn vị (U+E000–U+FFFF đứng sau một emoji theo byte, trước nó
-// theo đơn vị), và nhiều byte hỏng khác nhau cùng là U+FFFD. Thường chỉ một hai đơn vị là ra thứ tự.
-func compareText(a, b string) (order, walked int) {
-	p := commonPrefix(a, b)
-	// p là đầu một ký tự trong cả hai chuỗi: một byte không phải byte tiếp nối (10xxxxxx) luôn bắt đầu một đơn vị khi
-	// đọc từ đầu chuỗi, và mọi byte trước chỗ khác là chung
-	for p > 0 && (continues(a, p) || continues(b, p)) {
-		p--
-	}
-	x, y := UnitReader{text: a, at: p}, UnitReader{text: b, at: p}
-	for {
-		u, okU := x.Next()
-		w, okW := y.Next()
-		switch {
-		case !okU && !okW:
-			return 0, x.at + y.at - 2*p
-		case !okU:
-			return -1, x.at + y.at - 2*p
-		case !okW:
-			return 1, x.at + y.at - 2*p
-		case u < w:
-			return -1, x.at + y.at - 2*p
-		case u > w:
-			return 1, x.at + y.at - 2*p
-		}
-	}
 }
 
 // continues là s[i] có là byte tiếp nối của một ký tự không; cuối chuỗi thì không.

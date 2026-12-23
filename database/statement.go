@@ -225,7 +225,7 @@ func (q *Query) read(run *runtime.Machine, action string, limit int, bounded boo
 	}
 	var rows []value.Value
 	if meter != nil { // các dòng đã dựng: bộ đếm thấy chúng khi đếm lại cái lượt chạy giữ
-		defer meter.LetGo(meter.Keep(runtime.Kept{Items: &rows}))
+		defer meter.LetGo(meter.Keep(value.Kept{Items: &rows}))
 	}
 	for _, raw := range result.Rows {
 		row, failure := q.decode(meter, table, raw)

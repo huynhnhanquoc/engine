@@ -40,8 +40,3 @@ func (*FunctionPrototype) Apply(m *runtime.Machine, function, _, list value.Valu
 	}
 	return value.TypeError("apply takes an array of arguments")
 }
-
-// ToString là f.toString(): lỗi, như String(f): JavaScript viết mã nguồn của nó, Kitwork không giữ.
-func (*FunctionPrototype) ToString(m *runtime.Machine, this value.Value) value.Value {
-	return runtime.ToString(m, this)
-}

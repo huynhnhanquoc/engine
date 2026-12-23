@@ -32,7 +32,7 @@ func TestARunStopsWhenItsContextEnds(t *testing.T) {
 	if !v.IsInvalid() || v.Code() != value.CancelledCode || !errors.Is(v.Error(), context.DeadlineExceeded) {
 		t.Fatalf("after %v: got %v (code %q)", time.Since(start), v, v.Code())
 	}
-	if v.At() == "" {
+	if v.Location() == "" {
 		t.Errorf("the error has no place: %v", v)
 	}
 }

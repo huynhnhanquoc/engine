@@ -423,7 +423,7 @@ func (r *Response) after() value.Value {
 			if !v.IsInvalid() {
 				v = value.Error(r.fault)
 			}
-			code, msg, at = v.Code(), v.Message(), v.At()
+			code, msg, at = v.Code(), v.Message(), v.Location()
 		}
 		errObj = value.ObjectFrom(failureShape, []value.Value{orNull(code), value.String(msg), orNull(at)}).Freeze()
 	}

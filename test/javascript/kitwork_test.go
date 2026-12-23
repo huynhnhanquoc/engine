@@ -312,3 +312,48 @@ func TestConstructors(t *testing.T) {
 		}
 	}
 }
+
+// Chữ của Value không gọi chương trình (owner, 20/12/2026): một object hay một mảng đưa cho một chữ của chuỗi hay của số
+// là TypeError, kể cả khi nó có toString, valueOf riêng mà JavaScript sẽ gọi ("abc".indexOf({toString: …}) là -1 trong
+// node). Viết một chuỗi, một số.
+func TestWordsDoNotCallTheProgram(t *testing.T) {
+	object := value.Object().Set("toString", callbacks["text"].native("text"))
+	for _, c := range []struct {
+		this value.Value
+		word string
+		want string
+	}{
+		{value.String("abc"), "indexOf", "indexOf: the argument is object, not a string: Kitwork does not call its toString, pass a string"},
+		{value.String("abc"), "includes", "includes: the argument is object, not a string: Kitwork does not call its toString, pass a string"},
+		{value.String("abc"), "substr", "substr: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.String("abc"), "at", "at: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.String("abc"), "charAt", "charAt: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.String("abc"), "charCodeAt", "charCodeAt: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.String("abc"), "codePointAt", "codePointAt: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.String("abc"), "slice", "slice: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.String("abc"), "substring", "substring: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.String("abc"), "repeat", "repeat: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.String("abc"), "padStart", "padStart: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.String("abc"), "padEnd", "padEnd: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.String("abc"), "concat", "concat: the argument is object, not a string: Kitwork does not call its toString, pass a string"},
+		{value.String("abc"), "startsWith", "startsWith: the argument is object, not a string: Kitwork does not call its toString, pass a string"},
+		{value.String("abc"), "endsWith", "endsWith: the argument is object, not a string: Kitwork does not call its toString, pass a string"},
+		{value.String("abc"), "lastIndexOf", "lastIndexOf: the argument is object, not a string: Kitwork does not call its toString, pass a string"},
+		{value.String("abc"), "split", "split: the argument is object, not a string: Kitwork does not call its toString, pass a string"},
+		{value.String("abc"), "replace", "replace: the argument is object, not a string: Kitwork does not call its toString, pass a string"},
+		{value.String("abc"), "replaceAll", "replaceAll: the argument is object, not a string: Kitwork does not call its toString, pass a string"},
+		{value.Array(value.Number(1)), "join", "join: the argument is object, not a string: Kitwork does not call its toString, pass a string"},
+		{value.Array(value.Number(1)), "flat", "flat: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.Number(1.5), "toFixed", "toFixed: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.Array(value.Number(1)), "at", "at: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.Array(value.Number(1)), "slice", "slice: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+		{value.Array(value.Number(1)), "with", "with: the argument is object, not a number: Kitwork does not call its valueOf, pass a number"},
+	} {
+		if got := failure(runtime.Invoke(newMachine(), c.this, c.word, []value.Value{object})); got != c.want {
+			t.Errorf("%s(object) = %q, want %q", c.word, got, c.want)
+		}
+	}
+	if got := failure(runtime.Invoke(newMachine(), value.String("a,b"), "indexOf", []value.Value{value.Array(value.String(","))})); !strings.HasPrefix(got, "indexOf: the argument is array") {
+		t.Errorf("indexOf(array) = %q, want its TypeError", got)
+	}
+}

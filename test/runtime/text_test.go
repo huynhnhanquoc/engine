@@ -331,20 +331,20 @@ func TestTextCursorCostsLikeAShortText(t *testing.T) {
 	}
 }
 
-// Một lần đếm lại byte quên các chỗ nhớ chuỗi (core/runtime/memory.go). valueOf của một đối số chạy chương trình, có
-// thể làm ra đủ để đếm lại, nên một hàm đổi đối số trước rồi mới lấy con trỏ: kết quả vẫn đúng.
+// Một lần đếm lại byte quên các chỗ nhớ chuỗi (value.Execution). Đối số index() làm ra đủ để đếm lại ngay trước lời gọi:
+// chữ đi lại từ đầu, kết quả vẫn đúng.
 func TestTextCursorSurvivesARecount(t *testing.T) {
 	for _, c := range []struct{ body, want string }{
-		{"s.slice(index)", "end"},
-		{"s.substring(index, 1000000)", "end"},
-		{"s.charAt(index)", "e"},
-		{"s.at(index)", "e"},
-		{`s.startsWith("end", index) ? "yes" : "no"`, "yes"},
-		{`s.endsWith("yyy", index) ? "yes" : "no"`, "yes"},
+		{"s.slice(index())", "end"},
+		{"s.substring(index(), 1000000)", "end"},
+		{"s.charAt(index())", "e"},
+		{"s.at(index())", "e"},
+		{`s.startsWith("end", index()) ? "yes" : "no"`, "yes"},
+		{`s.endsWith("yyy", index()) ? "yes" : "no"`, "yes"},
 	} {
 		program, err := syntax.Parse("text.work", `const s = "y".repeat(500000) + "end";
 const remembered = s.length + s.slice(-1).length;
-const index = { valueOf: () => { let g = ""; for (let i = 0; i < 6; i++) { g = "z".repeat(1000000); } return 500000; } };
+const index = () => { let g = ""; for (let i = 0; i < 6; i++) { g = "z".repeat(1000000); } return 500000; };
 return `+c.body+";")
 		if err != nil {
 			t.Fatal(err)

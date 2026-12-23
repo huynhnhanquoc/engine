@@ -14,8 +14,8 @@ import (
 
 func TestFail(t *testing.T) {
 	failure := value.Fail(value.RangeCode, "the statement ran past %s", "30s")
-	if !failure.IsInvalid() || failure.Code() != value.RangeCode || failure.Message() != "the statement ran past 30s" || failure.At() != "" {
-		t.Errorf("code %q, message %q, at %q", failure.Code(), failure.Message(), failure.At())
+	if !failure.IsInvalid() || failure.Code() != value.RangeCode || failure.Message() != "the statement ran past 30s" || failure.Location() != "" {
+		t.Errorf("code %q, message %q, at %q", failure.Code(), failure.Message(), failure.Location())
 	}
 	if failure.Error().Error() != "the statement ran past 30s" {
 		t.Errorf("without a place, the Go error is the message: %q", failure.Error())
@@ -42,34 +42,34 @@ func TestWithin(t *testing.T) {
 	// mỗi tầng nói tên của nó, tầng ngoài thêm phần của mình
 	inner := value.Fail(value.TypeCode, `takes a time like "30s", got "forever"`).Within("timeout")
 	outer := inner.Within("application.database")
-	if outer.At() != "application.database.timeout" || outer.Code() != value.TypeCode || outer.Message() != `takes a time like "30s", got "forever"` {
-		t.Errorf("at %q, code %q, message %q", outer.At(), outer.Code(), outer.Message())
+	if outer.Location() != "application.database.timeout" || outer.Code() != value.TypeCode || outer.Message() != `takes a time like "30s", got "forever"` {
+		t.Errorf("at %q, code %q, message %q", outer.Location(), outer.Code(), outer.Message())
 	}
 	if want := `application.database.timeout: takes a time like "30s", got "forever"`; outer.Error().Error() != want {
 		t.Errorf("the Go error has the place first: %q", outer.Error())
 	}
-	if inner.At() != "timeout" {
-		t.Errorf("Within makes a new value, the inner one keeps its place: %q", inner.At())
+	if inner.Location() != "timeout" {
+		t.Errorf("Within makes a new value, the inner one keeps its place: %q", inner.Location())
 	}
 
 	// một chỉ số dính vào tên trước nó, không có dấu chấm
-	if at := value.Invalid("port 70000 is not an integer from 1 to 65535").Within("listen[1]").Within("application.website").At(); at != "application.website.listen[1]" {
+	if at := value.Invalid("port 70000 is not an integer from 1 to 65535").Within("listen[1]").Within("application.website").Location(); at != "application.website.listen[1]" {
 		t.Errorf("an index: %q", at)
 	}
 	// chỉ số gắn riêng (chỗ đọc một phần tử chỉ biết số của nó), rồi tên trường, rồi cửa
-	if at := value.Invalid("not an address").Within("[1]").Within("listen").Within("application.website").At(); at != "application.website.listen[1]" {
+	if at := value.Invalid("not an address").Within("[1]").Within("listen").Within("application.website").Location(); at != "application.website.listen[1]" {
 		t.Errorf("an index on its own: %q", at)
 	}
 
 	// lỗi của Invalid và Error có chỗ được, mã thì không, và lỗi gốc vẫn thấy
 	plain := value.Error(os.ErrPermission).Within("application.database.open")
-	if plain.Code() != "" || plain.At() != "application.database.open" || !errors.Is(plain.Error(), os.ErrPermission) ||
+	if plain.Code() != "" || plain.Location() != "application.database.open" || !errors.Is(plain.Error(), os.ErrPermission) ||
 		plain.Message() != os.ErrPermission.Error() {
-		t.Errorf("a plain error: code %q, at %q, %v", plain.Code(), plain.At(), plain.Error())
+		t.Errorf("a plain error: code %q, at %q, %v", plain.Code(), plain.Location(), plain.Error())
 	}
 
 	// không phải lỗi, hay chỗ rỗng: trả nguyên
-	if v := value.Number(5).Within("x"); !v.Identical(value.Number(5)) || v.Code() != "" || v.Message() != "" || v.At() != "" {
+	if v := value.Number(5).Within("x"); !v.Identical(value.Number(5)) || v.Code() != "" || v.Message() != "" || v.Location() != "" {
 		t.Error("Within of a value that is no error gives it back")
 	}
 	if same := outer.Within(""); !same.Identical(outer) {
@@ -102,21 +102,21 @@ func TestFailureReaders(t *testing.T) {
 		{"a wrapped code within", value.Error(fmt.Errorf("JSON.stringify: %w", coded)).Within("body"), value.TypeCode, "JSON.stringify: no JSON",
 			"body", 0, 0},
 	} {
-		if c.v.Code() != c.code || c.v.Message() != c.message || c.v.At() != c.at {
-			t.Errorf("%s: code %q, message %q, at %q; want %q, %q, %q", c.name, c.v.Code(), c.v.Message(), c.v.At(), c.code, c.message, c.at)
+		if c.v.Code() != c.code || c.v.Message() != c.message || c.v.Location() != c.at {
+			t.Errorf("%s: code %q, message %q, at %q; want %q, %q, %q", c.name, c.v.Code(), c.v.Message(), c.v.Location(), c.code, c.message, c.at)
 		}
 		var code, message, at string
 		if got := testing.AllocsPerRun(100, func() { code = c.v.Code() }); got > c.codeAllocs {
 			t.Errorf("%s: Code allocates %.0f times, want %.0f at most", c.name, got, c.codeAllocs)
 		}
-		if got := testing.AllocsPerRun(100, func() { message, at = c.v.Message(), c.v.At() }); got > c.readsAllocs {
+		if got := testing.AllocsPerRun(100, func() { message, at = c.v.Message(), c.v.Location() }); got > c.readsAllocs {
 			t.Errorf("%s: Message and At allocate %.0f times, want %.0f at most", c.name, got, c.readsAllocs)
 		}
 		_, _, _ = code, message, at
 	}
 	for _, v := range []value.Value{value.Undefined(), value.Number(1), value.String("TYPE"), value.Error(nil)} {
-		if v.Code() != "" || v.Message() != "" || v.At() != "" {
-			t.Errorf("a %s is no error: code %q, message %q, at %q", v.Typeof(), v.Code(), v.Message(), v.At())
+		if v.Code() != "" || v.Message() != "" || v.Location() != "" {
+			t.Errorf("a %s is no error: code %q, message %q, at %q", v.Typeof(), v.Code(), v.Message(), v.Location())
 		}
 	}
 }

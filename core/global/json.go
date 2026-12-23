@@ -17,7 +17,7 @@ import (
 // JSON của JavaScript: JSON.parse và JSON.stringify, theo JavaScript đúng từng chữ, đối chiếu với node. Loại Kitwork
 // có mà JavaScript không có: thời điểm viết như toISOString (toJSON của Date), bytes bằng base64; một struct của engine
 // (Math, một Website) không phải dữ liệu, viết nó là lỗi (JavaScript viết Math thành "{}"). Chép từ engine2
-// (core/value/json.go, core/builtins/json.go); chữ viết ra không dài quá runtime.MaxStringLength.
+// (core/value/json.go, core/builtins/json.go); chữ viết ra không dài quá value.MaxStringLength.
 //
 // JSON nằm trên máy (17/12/2026): chữ nhận thẳng *runtime.Machine rồi đúng các đối số JSON của JavaScript khai, và đếm
 // byte, năng lượng trên máy (m.Room, m.Made, m.Spend, m.Keep, m.Callback), trực tiếp. Các chữ trước,
@@ -70,7 +70,7 @@ func parse(m *runtime.Machine, source, reviver value.Value) value.Value {
 		return value.Error(err)
 	}
 	if reviver.IsFunction() {
-		defer m.LetGo(m.Keep(runtime.Kept{Items: &[]value.Value{parsed}})) // cây vừa đọc: runtime thấy nó khi reviver chạy
+		defer m.LetGo(m.Keep(value.Kept{Items: &[]value.Value{parsed}})) // cây vừa đọc: runtime thấy nó khi reviver chạy
 		return revive(m, reviver, "", parsed)
 	}
 	return parsed
@@ -120,7 +120,7 @@ const maxJSONDepth = 512
 // parseJSON đọc text là một giá trị JSON, khoảng trắng hai bên được bỏ qua; lỗi nêu byte nó dừng. Cây đọc ra làm từ
 // ít ra nhiều ("[0,0,…]" hai byte một phần tử thành một Value): hỏi run chỗ khi cây lớn dần, đếm cả cây khi xong.
 func parseJSON(m *runtime.Machine, text string) (value.Value, error) {
-	p := jsonParser{text: text, g: runtime.NewGrower(m)}
+	p := jsonParser{text: text, g: value.NewGrower(&m.Execution)}
 	p.skipSpace()
 	v, err := p.value(0)
 	if err != nil {
@@ -139,7 +139,7 @@ func parseJSON(m *runtime.Machine, text string) (value.Value, error) {
 type jsonParser struct {
 	text string
 	at   int
-	g    runtime.Grower
+	g    value.Grower
 	size uint64 // byte của cây đã đọc: mảng, object, phần tử, khoá, chữ
 	// keys, items: khoá và giá trị của các object đang đọc, object trong ở sau object ngoài; một object đọc xong thì
 	// được dựng một lần từ phần của nó, đúng kích thước, không lớn dần qua từng khoá
@@ -331,7 +331,7 @@ func (p *jsonParser) string() (string, error) {
 			}
 			b = append(b, p.text[start:p.at]...)
 			p.at++
-			return value.TextOf(string(b)).MergeSurrogates().String(), nil
+			return value.String(string(b)).MergeSurrogates().String(), nil
 		case c < 0x20:
 			return "", p.fail("control character in a string")
 		case c == '\\':
@@ -533,7 +533,7 @@ const jsonWriteUnits = 2
 // thì là chừng ấy dấu cách (tối đa 10), một chuỗi thì 10 đơn vị đầu của nó, khác thì không thụt lề. Kết quả là
 // undefined khi item không có JSON (undefined, một hàm).
 func stringify(m *runtime.Machine, item, replacer, space value.Value) value.Value {
-	w := jsonWriter{m: m, indent: jsonIndent(space), g: runtime.NewGrower(m)}
+	w := jsonWriter{m: m, indent: jsonIndent(space), g: value.NewGrower(&m.Execution)}
 	switch {
 	case replacer.IsFunction():
 		w.replacer = replacer
@@ -558,14 +558,14 @@ func stringify(m *runtime.Machine, item, replacer, space value.Value) value.Valu
 func jsonIndent(space value.Value) string {
 	switch {
 	case space.IsNumber():
-		n := space.Numeric().Integer()
+		n := space.Integer()
 		if n < 1 {
 			return ""
 		}
 		return strings.Repeat(" ", int(min(10, n)))
 	case space.IsString():
 		s := space.String()
-		return value.TextOf(s).Slice(0, 10).String()
+		return value.String(s).Cut(0, 10).String()
 	}
 	return ""
 }
@@ -581,7 +581,7 @@ func listedKeys(replacer value.Value) []string {
 		case item.IsString():
 			key = item.String()
 		case item.IsNumber():
-			key = item.Numeric().String()
+			key = item.NumberText()
 		default:
 			continue
 		}
@@ -617,8 +617,8 @@ type jsonWriter struct {
 	prefix   string        // thụt lề của bậc đang viết
 	active   []value.Value // mảng và object đang viết ở trên: gặp lại một cái là vòng lặp
 	b        []byte
-	g        runtime.Grower // hỏi lượt chạy chỗ khi b lớn dần: một mảng nhắc lại một object lớn viết ra nhiều hơn nó giữ
-	spent    int            // số byte của b đã tính năng lượng (jsonWriteUnits)
+	g        value.Grower // hỏi lượt chạy chỗ khi b lớn dần: một mảng nhắc lại một object lớn viết ra nhiều hơn nó giữ
+	spent    int          // số byte của b đã tính năng lượng (jsonWriteUnits)
 }
 
 // property viết item nằm dưới key như SerializeJSONProperty của JavaScript: toJSON riêng của một object trước (thời
@@ -649,15 +649,15 @@ func (w *jsonWriter) property(key jsonKey, item value.Value) (bool, error) {
 		if n := item.Number(); n != n || math.IsInf(n, 0) {
 			w.b = append(w.b, "null"...)
 		} else {
-			w.b = value.NumericOf(n).Append(w.b)
+			w.b = value.Number(n).AppendNumber(w.b)
 		}
 	case item.IsString():
 		return true, w.quote(item.String())
 	case item.IsTime(): // chữ của toISOString, viết thẳng vào b: không dựng chuỗi cho mỗi thời điểm
-		if len(w.b)+isoLength+2 > runtime.MaxStringLength {
-			return false, runtime.TooLong().Error()
+		if len(w.b)+value.ISOLength+2 > value.MaxStringLength {
+			return false, value.TooLong().Error()
 		}
-		w.b = append(appendISO(append(w.b, '"'), item.Time()), '"')
+		w.b = append(item.AppendISO(append(w.b, '"')), '"')
 	case item.IsBytes(): // hàm thay trả bytes: viết như toJSON đã viết
 		return true, w.quote(jsonText(item))
 	case item.IsArray():
@@ -677,7 +677,7 @@ func (w *jsonWriter) property(key jsonKey, item value.Value) (bool, error) {
 // jsonText là chữ JSON viết cho một loại của Kitwork: thời điểm như toISOString, bytes bằng base64.
 func jsonText(item value.Value) string {
 	if item.IsTime() {
-		return isoText(item.Time())
+		return string(item.AppendISO(nil))
 	}
 	return base64.StdEncoding.EncodeToString(item.Bytes())
 }
@@ -704,8 +704,8 @@ func (w *jsonWriter) newline() {
 
 // grown là lỗi khi chữ đã viết dài quá maxStringLength.
 func (w *jsonWriter) grown() error {
-	if len(w.b) > runtime.MaxStringLength {
-		return runtime.TooLong().Error()
+	if len(w.b) > value.MaxStringLength {
+		return value.TooLong().Error()
 	}
 	if failure := w.g.Fits(uint64(len(w.b))); failure.IsInvalid() {
 		return failure.Error()
@@ -822,8 +822,8 @@ const hexDigits = "0123456789abcdef"
 // khác bằng thoát u00xx, một nửa cặp đứng một mình bằng thoát u của nó (chữ hex thường), để JSON viết ra luôn đúng
 // UTF-8; một byte hỏng là U+FFFD, như Kitwork đọc nó.
 func (w *jsonWriter) quote(s string) error {
-	if len(w.b)+len(s)+2 > runtime.MaxStringLength {
-		return runtime.TooLong().Error()
+	if len(w.b)+len(s)+2 > value.MaxStringLength {
+		return value.TooLong().Error()
 	}
 	b := append(w.b, '"')
 	for i := 0; i < len(s); {
@@ -846,7 +846,7 @@ func (w *jsonWriter) quote(s string) error {
 		case c < utf8.RuneSelf:
 			b = append(b, c)
 		default:
-			if unit, ok := value.TextOf(s).LoneSurrogateAt(i); ok {
+			if unit, ok := value.String(s).LoneSurrogateAt(i); ok {
 				b = append(b, '\\', 'u', hexDigits[unit>>12], hexDigits[unit>>8&0xF], hexDigits[unit>>4&0xF], hexDigits[unit&0xF])
 				i += 3
 				continue

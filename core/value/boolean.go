@@ -1,6 +1,6 @@
 package value
 
-// undefined, null và boolean: ba loại không mang gì ngoài chính chúng, nên không có struct chữ như Text hay Numeric.
+// undefined, null và boolean: ba loại không mang gì ngoài chính chúng, nên chỉ có vài phép trên Value.
 // File này giữ cách tạo, hỏi, đọc chúng; đúng sai của mọi giá trị (Truthy) ở methods.go. Chữ của chúng
 // ("undefined", "null", "true", "false") là ToString của core/runtime.
 

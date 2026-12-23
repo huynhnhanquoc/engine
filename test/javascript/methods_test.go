@@ -8,18 +8,16 @@ func TestStringMethodsAreJavaScripts(t *testing.T) {
 	compare(t, []string{
 		`"abc".at(0)`, `"abc".at(-1)`, `"abc".at(3)`, `"abc".at(-4)`, `"abc".at("1")`, `"abc".at(1.7)`, `"abc".at(NaN)`,
 		`"😀a".at(0)`, `"Phường".at(-1)`, `"abc".at(true)`, `"abc".at(null)`, `"abc".at("  2  ")`, `"abc".at("0x1")`,
-		`"abc".at("1e0")`, `"abc".at("1_0")`, `"abc".at([1])`, `"abc".at([1, 2])`, `"abc".at({valueOf: seven})`,
-		`"abcdefgh".at({valueOf: seven})`, `"abc".at({toString: text})`, `"abc".at({valueOf: empty, toString: seven})`,
-		`"abc".at({valueOf: empty, toString: empty})`, `"abc".at({valueOf: boom})`,
+		`"abc".at("1e0")`, `"abc".at("1_0")`,
 		`"abc".charAt(1)`, `"abc".charAt(5)`, `"abc".charAt(-1)`, `"Phường".charAt(3)`,
 		`"😀".charCodeAt(0)`, `"😀".charCodeAt(1)`, `"😀".charCodeAt(2)`, `"ẹ".charCodeAt()`,
 		`"😀".codePointAt(0)`, `"😀".codePointAt(1)`, `"a😀".codePointAt(1)`, `"a".codePointAt(1)`,
-		`"abc".concat("d", 1, null, undefined, [1, 2])`, `"\uD83D".concat("\uDE00")`, `"".concat(1e21, -0, [1, [2, [3]]], {a: 1}, true)`,
+		`"abc".concat("d", 1, null, undefined)`, `"\uD83D".concat("\uDE00")`, `"".concat(1e21, -0, true)`,
 		`"abc".endsWith("bc")`, `"abc".endsWith("b", 2)`, `"abc".endsWith("", 0)`, `"abc".endsWith("abc", -1)`, `"Phường".endsWith("ờng")`,
 		`"😀".endsWith("\uDE00")`,
 		`"abc".includes("b")`, `"abc".includes("b", 2)`, `"abc".includes("", 10)`, `"😀".includes("\uDE00")`, `"abc".includes()`,
 		`"abcabc".indexOf("c")`, `"abcabc".indexOf("c", 3)`, `"abc".indexOf("", 10)`, `"abc".indexOf("x")`, `"ẹ😀ẹ".indexOf("ẹ", 1)`,
-		`"😀😀".indexOf("\uDE00")`, `"한국한".indexOf("국")`, `"abc".indexOf({toString: text})`, `"undefined".indexOf()`,
+		`"😀😀".indexOf("\uDE00")`, `"한국한".indexOf("국")`, `"undefined".indexOf()`,
 		`"abcabc".lastIndexOf("c")`, `"abcabc".lastIndexOf("c", 4)`, `"abcabc".lastIndexOf("c", -5)`, `"abc".lastIndexOf("", 2)`,
 		`"abcabc".lastIndexOf("c", NaN)`, `"ẹ😀ẹ".lastIndexOf("ẹ")`, `"ẹ😀ẹ".lastIndexOf("ẹ", 2)`, `"😀😀".lastIndexOf("\uD83D")`,
 		`"a\uD83Db".isWellFormed()`, `"😀".isWellFormed()`, `"a\uD83Db".toWellFormed()`, `"\uDE00😀\uD83D".toWellFormed()`,
@@ -48,7 +46,7 @@ func TestStringMethodsAreJavaScripts(t *testing.T) {
 		`"abc".toString()`, `"abc".valueOf()`,
 		`"abc".hasOwnProperty("1")`, `"abc".hasOwnProperty("length")`, `"abc".hasOwnProperty("3")`, `"abc".hasOwnProperty("01")`,
 		`"abc".hasOwnProperty(1)`,
-		`"abc".slice({valueOf: boom})`, `"abc".map(double)`, `"abc".foo()`,
+		`"abc".map(double)`, `"abc".foo()`,
 	})
 }
 

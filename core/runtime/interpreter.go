@@ -24,54 +24,51 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 	f := closure.function
 	base := at
 	if at < 0 {
-		m.stack = append(m.stack, value.Function(closure))
-		base = len(m.stack)
-		m.stack = append(m.stack, arguments[:min(len(arguments), f.Parameters)]...)
-	} else if len(m.stack) > base+f.Parameters {
-		m.stack = m.stack[:base+f.Parameters] // đối số thừa không phải biến nào
+		m.Stack = append(m.Stack, value.Function(closure))
+		base = len(m.Stack)
+		m.Stack = append(m.Stack, arguments[:min(len(arguments), f.Parameters)]...)
+	} else if len(m.Stack) > base+f.Parameters {
+		m.Stack = m.Stack[:base+f.Parameters] // đối số thừa không phải biến nào
 	}
-	for len(m.stack) < base+f.Locals {
-		m.stack = append(m.stack, value.Value{})
+	for len(m.Stack) < base+f.Locals {
+		m.Stack = append(m.Stack, value.Value{})
 	}
-	cellsAt := len(m.stack)
+	cellsAt := len(m.Stack)
 	var cells []*cell
 	if f.Cells > 0 {
 		cells = make([]*cell, f.Cells)
 		for range f.Cells {
-			m.stack = append(m.stack, value.Value{})
+			m.Stack = append(m.Stack, value.Value{})
 		}
 	}
 	code := f.Code
 	pc := 0
 	fail := func(v value.Value) value.Value {
-		m.stack = m.stack[:base-1]
-		if v.At() == "" {
+		m.Stack = m.Stack[:base-1]
+		if v.Location() == "" {
 			p := f.Positions[pc-1]
 			v = v.Within(fmt.Sprintf("%s:%d:%d", f.File, p.Line, p.Column))
 		}
 		return v
 	}
 	pop := func() value.Value {
-		v := m.stack[len(m.stack)-1]
-		m.stack = m.stack[:len(m.stack)-1]
+		v := m.Stack[len(m.Stack)-1]
+		m.Stack = m.Stack[:len(m.Stack)-1]
 		return v
 	}
-	push := func(v value.Value) { m.stack = append(m.stack, v) }
+	push := func(v value.Value) { m.Stack = append(m.Stack, v) }
 
 	for {
-		if m.energy <= m.watch { // watch là 0 khi không có context để xem: chỉ hết năng lượng, như trước
-			if m.energy > 0 {
+		if m.Units <= m.Watch { // watch là 0 khi không có context để xem: chỉ hết năng lượng, như trước
+			if m.Units > 0 {
 				m.look()
 			}
-			if m.energy <= 0 {
+			if m.Units <= 0 {
 				pc++
-				if m.stopped.IsInvalid() {
-					return fail(m.stopped)
-				}
-				return fail(energyFailure())
+				return fail(m.Ended())
 			}
 		}
-		m.energy--
+		m.Units--
 		in := code[pc]
 		pc++
 		switch in.Op {
@@ -83,14 +80,14 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 				push(f.Constants[in.A])
 			}
 		case compiler.POP:
-			m.stack = m.stack[:len(m.stack)-1]
+			m.Stack = m.Stack[:len(m.Stack)-1]
 		case compiler.DUP:
-			n := len(m.stack)
-			m.stack = append(m.stack, m.stack[n-int(in.A):n]...)
+			n := len(m.Stack)
+			m.Stack = append(m.Stack, m.Stack[n-int(in.A):n]...)
 		case compiler.LOAD:
 			switch in.B {
 			case compiler.Slot:
-				push(m.stack[base+int(in.A)])
+				push(m.Stack[base+int(in.A)])
 			case compiler.Cell:
 				push(cells[in.A].value)
 			default:
@@ -99,16 +96,16 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 		case compiler.STORE:
 			switch in.B {
 			case compiler.Slot:
-				m.stack[base+int(in.A)] = pop()
+				m.Stack[base+int(in.A)] = pop()
 			case compiler.Cell:
 				cells[in.A].value = pop()
 			case compiler.FreshCell:
-				if !m.charge(cellBytes) {
-					return fail(m.stopped)
+				if !m.Charge(cellBytes) {
+					return fail(m.Stopped())
 				}
 				c := &cell{value: pop()}
 				cells[in.A] = c
-				m.stack[cellsAt+int(in.A)] = value.Function(c)
+				m.Stack[cellsAt+int(in.A)] = value.Function(c)
 			default:
 				if closure.shared {
 					return fail(value.TypeError("cannot assign to a variable this function holds: every run shares it " +
@@ -151,8 +148,8 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 				if target.IsArray() {
 					grown = value.ItemBytes
 				}
-				if !m.charge(grown) {
-					return fail(m.stopped)
+				if !m.Charge(grown) {
+					return fail(m.Stopped())
 				}
 			}
 			push(item)
@@ -174,8 +171,8 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			both := a.IsString() && b.IsString()
 			if both {
 				n := len(a.String()) + len(b.String())
-				if !m.charge(uint64(n)) {
-					return fail(m.stopped)
+				if !m.Charge(uint64(n)) {
+					return fail(m.Stopped())
 				}
 				if failure := m.Spend(concatWork(n)); failure.IsInvalid() {
 					return fail(failure)
@@ -185,8 +182,8 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			if r.IsInvalid() {
 				return fail(r)
 			}
-			if !both && r.IsString() && !m.charge(uint64(len(r.String()))) {
-				return fail(m.stopped)
+			if !both && r.IsString() && !m.Charge(uint64(len(r.String()))) {
+				return fail(m.Stopped())
 			}
 			push(r)
 		case compiler.SUB, compiler.MUL, compiler.DIV, compiler.MOD, compiler.POW:
@@ -281,53 +278,53 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 					pc = int(in.A)
 				}
 			case compiler.Keep:
-				if m.stack[len(m.stack)-1].Truthy() {
+				if m.Stack[len(m.Stack)-1].Truthy() {
 					pc = int(in.A)
 				} else {
-					m.stack = m.stack[:len(m.stack)-1]
+					m.Stack = m.Stack[:len(m.Stack)-1]
 				}
 			default: // Present
-				if !m.stack[len(m.stack)-1].IsNullish() {
+				if !m.Stack[len(m.Stack)-1].IsNullish() {
 					pc = int(in.A)
 				} else {
-					m.stack = m.stack[:len(m.stack)-1]
+					m.Stack = m.Stack[:len(m.Stack)-1]
 				}
 			}
 		case compiler.ITER:
 			slot := base + int(in.B)
-			list := m.stack[slot]
+			list := m.Stack[slot]
 			if list.IsString() { // một chuỗi lặp theo ký tự, như JavaScript: đổi một lần thành mảng
 				if list = m.characters(list); list.IsInvalid() {
 					return fail(list)
 				}
-				m.stack[slot] = list
+				m.Stack[slot] = list
 			}
 			if !list.IsArray() {
 				return fail(value.TypeError("%s is not iterable: for…of takes an array or a string", kindPhrase(list)))
 			}
-			i := int(m.stack[slot+1].Number())
+			i := int(m.Stack[slot+1].Number())
 			if i >= list.Len() {
 				pc = int(in.A)
 				continue
 			}
-			m.stack[slot+1] = value.Number(float64(i + 1))
+			m.Stack[slot+1] = value.Number(float64(i + 1))
 			push(list.Index(i))
 		case compiler.FALSE:
 			if in.B == compiler.Pop {
 				if !pop().Truthy() {
 					pc = int(in.A)
 				}
-			} else if !m.stack[len(m.stack)-1].Truthy() { // Keep
+			} else if !m.Stack[len(m.Stack)-1].Truthy() { // Keep
 				pc = int(in.A)
 			} else {
-				m.stack = m.stack[:len(m.stack)-1]
+				m.Stack = m.Stack[:len(m.Stack)-1]
 			}
 
 		// --- Thực thi ---
 		case compiler.CALL:
-			n := len(m.stack)
+			n := len(m.Stack)
 			count := int(in.A)
-			callee := m.stack[n-count-1]
+			callee := m.Stack[n-count-1]
 			var r value.Value
 			if child, ok := callee.Function().(*Closure); ok {
 				// closure và đối số nằm sẵn trên ngăn xếp: đối số thành slot của khung mới tại chỗ; khi trả ngăn xếp
@@ -337,8 +334,8 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 				// hàm có sẵn: đối số là chính khúc ngăn xếp của chúng (không cấp mảng; holding thấy chúng khi nó gọi lại
 				// chương trình), cap cắt ở đó nên một append của nó không ghi lên ngăn xếp; không hàm có sẵn nào giữ mảng
 				// đối số quá lúc nó trả (23/11/2026)
-				r = m.call(callee, m.stack[n-count:n:n])
-				m.stack = m.stack[:n-count-1]
+				r = m.call(callee, m.Stack[n-count:n:n])
+				m.Stack = m.Stack[:n-count-1]
 			}
 			if r.IsInvalid() {
 				return fail(r)
@@ -352,8 +349,8 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			}
 		case compiler.LAMBDA:
 			child := f.Functions[in.A]
-			if !m.charge(closureBytes + uint64(len(child.Captures))*8) {
-				return fail(m.stopped)
+			if !m.Charge(closureBytes + uint64(len(child.Captures))*8) {
+				return fail(m.Stopped())
 			}
 			held := make([]*cell, len(child.Captures))
 			for i, c := range child.Captures {
@@ -366,7 +363,7 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			push(value.Function(&Closure{function: child, cells: held}))
 		case compiler.RETURN:
 			r := pop()
-			m.stack = m.stack[:base-1]
+			m.Stack = m.Stack[:base-1]
 			return r
 		default:
 			return fail(value.Invalid("runtime: no instruction %s", in.Op))
@@ -408,8 +405,8 @@ func (m *Machine) join(segments []value.Value) value.Value {
 		}
 		total += segment.Len()
 	}
-	if !m.charge(value.MadeBytes + uint64(total)*value.ItemBytes) {
-		return m.stopped
+	if !m.Charge(value.MadeBytes + uint64(total)*value.ItemBytes) {
+		return m.Stopped()
 	}
 	items := make([]value.Value, 0, total)
 	for _, segment := range segments {
@@ -446,8 +443,8 @@ func (m *Machine) template(parts []value.Value) value.Value {
 		}
 		length += len(part.String())
 	}
-	if !m.charge(uint64(length)) {
-		return m.stopped
+	if !m.Charge(uint64(length)) {
+		return m.Stopped()
 	}
 	if failure := m.Spend(concatWork(length)); failure.IsInvalid() {
 		return failure

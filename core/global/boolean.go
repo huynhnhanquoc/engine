@@ -6,7 +6,7 @@ import (
 )
 
 // Boolean của JavaScript, một struct gọi được (17/12/2026): Boolean(x) là ToBoolean của x, false khi không có đối số;
-// arr.filter(Boolean) được. Không có chữ nào; chữ của một boolean ở BooleanPrototype.
+// arr.filter(Boolean) được. Không có chữ nào; chữ của một boolean (toString, valueOf) là của mọi giá trị, value.ObjectWords.
 type Boolean struct{}
 
 // Library là tên toàn cục của Boolean (value.Library).
@@ -16,14 +16,3 @@ func (*Boolean) Library() string { return "Boolean" }
 func (*Boolean) Call(_ *runtime.Machine, x value.Value) value.Value {
 	return value.Boolean(x.Truthy())
 }
-
-// BooleanPrototype là chữ của một boolean, như Boolean.prototype của JavaScript (18/12/2026).
-type BooleanPrototype struct{}
-
-// ToString là b.toString(): "true" hay "false".
-func (*BooleanPrototype) ToString(m *runtime.Machine, this value.Value) value.Value {
-	return runtime.ToString(m, this)
-}
-
-// ValueOf là b.valueOf(): chính b.
-func (*BooleanPrototype) ValueOf(_ *runtime.Machine, this value.Value) value.Value { return this }

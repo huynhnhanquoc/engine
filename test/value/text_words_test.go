@@ -1,107 +1,117 @@
 package value_test
 
 import (
+	"maps"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
-// Chữ của chuỗi trên Value có ba nhánh: chuỗi giao xuống Text và ra chuỗi, lỗi đi qua nguyên vẹn, loại khác là
-// TypeError có tên chữ và loại gặp.
-func TestTextWordsOnValue(t *testing.T) {
-	words := []struct {
-		name string
-		call func(value.Value) value.Value
-		in   string
-		want string
+// Phép trả Value của chuỗi có ba nhánh: chuỗi ra chuỗi, lỗi đi qua nguyên vẹn, loại khác là TypeError có tên phép và
+// loại gặp. Nhờ vậy viết nối được: hỏng ở bước đầu thì lỗi ấy tới cuối.
+func TestMergeSurrogatesOnValue(t *testing.T) {
+	merge := value.Value.MergeSurrogates
+	if got := merge(value.String("x\xed\xa0\xbd\xed\xb8\x80y")); got.String() != "x\U0001F600y" {
+		t.Errorf("MergeSurrogates = %q, want the emoji", got.String())
+	}
+	failure := value.RangeError("first step failed")
+	if got := merge(failure); got.Code() != value.RangeCode || got.Message() != failure.Message() {
+		t.Errorf("MergeSurrogates(an error) = %q %q, want the same error back", got.Code(), got.Message())
+	}
+	for kind, other := range map[string]value.Value{"number": value.Number(5), "null": value.Null(), "undefined": {}, "boolean": value.Boolean(true)} {
+		if got := merge(other); got.Code() != value.TypeCode || got.Message() != "MergeSurrogates: expected a string, got "+kind {
+			t.Errorf("MergeSurrogates(%s) = %q %q", kind, got.Code(), got.Message())
+		}
+	}
+	if got := value.Number(1).Cut(0, 1).MergeSurrogates().Cut(0, 1); got.Message() != "Cut: expected a string, got number" {
+		t.Errorf("chain from a number = %q, want the first step's TypeError", got.Message())
+	}
+}
+
+// Bảng chữ dựng từ các phương thức viết hoa của kiểu Go mỗi loại (text, number, datetime, *list): đúng các tên này là chữ của chương trình, không hơn. Một
+// phương thức mới viết hoa thành chữ JavaScript ngay, nên phải thêm tên nó ở đây.
+func TestTheWordsOfEachKind(t *testing.T) {
+	for _, c := range []struct {
+		table string
+		got   []string
+		want  string
 	}{
-		{"TrimSpace", value.Value.TrimSpace, " \t\u00a0a b\u3000\n", "a b"},
-		{"TrimSpaceLeft", value.Value.TrimSpaceLeft, " \ufeffa b ", "a b "},
-		{"TrimSpaceRight", value.Value.TrimSpaceRight, " a b\u2028\u200a", " a b"},
-		{"MergeSurrogates", value.Value.MergeSurrogates, "x\xed\xa0\xbd\xed\xb8\x80y", "x\U0001F600y"},
-	}
-	others := []struct {
-		value value.Value
-		kind  string
-	}{
-		{value.Number(5), "number"},
-		{value.Null(), "null"},
-		{value.Value{}, "undefined"},
-		{value.Boolean(true), "boolean"},
-	}
-	for _, w := range words {
-		got := w.call(value.String(w.in))
-		if !got.IsString() || got.String() != w.want {
-			t.Errorf("%s(%q) = %q (string %v), want %q", w.name, w.in, got.String(), got.IsString(), w.want)
-		}
-		// Text cho cùng kết quả: Value chỉ hỏi loại rồi giao xuống.
-		failure := value.RangeError("first step failed")
-		if got := w.call(failure); !got.IsInvalid() || got.Code() != value.RangeCode || got.Message() != failure.Message() {
-			t.Errorf("%s(an error) = %v %q %q, want the same error back", w.name, got.IsInvalid(), got.Code(), got.Message())
-		}
-		for _, other := range others {
-			got := w.call(other.value)
-			want := w.name + ": expected a string, got " + other.kind
-			if !got.IsInvalid() || got.Code() != value.TypeCode || got.Message() != want {
-				t.Errorf("%s(%s) = %v %q %q, want TypeError %q", w.name, other.kind, got.IsInvalid(), got.Code(), got.Message(), want)
-			}
+		{"TextWords", slices.Sorted(maps.Keys(value.TextWords)), "includes indexOf isWellFormed lastIndexOf substr toLowerCase toUpperCase toWellFormed trim trimEnd trimLeft trimRight trimStart"},
+		{"TextRunWords", slices.Sorted(maps.Keys(value.TextRunWords)), "at charAt charCodeAt codePointAt concat endsWith padEnd padStart repeat replace replaceAll slice split startsWith substring"},
+		{"NumberWords", slices.Sorted(maps.Keys(value.NumberWords)), "toExponential toFixed toPrecision toString"},
+		{"TimeWords", slices.Sorted(maps.Keys(value.TimeWords)), "getTime toISOString"},
+		{"ArrayWords", slices.Sorted(maps.Keys(value.ArrayWords)), "at copyWithin fill includes indexOf lastIndexOf pop push reverse shift slice splice toReversed toSpliced unshift with"},
+		{"ArrayRunWords", slices.Sorted(maps.Keys(value.ArrayRunWords)), "concat every filter find findIndex findLast findLastIndex flat flatMap forEach join map reduce reduceRight some sort toSorted toString"},
+	} {
+		if got := strings.Join(c.got, " "); got != c.want {
+			t.Errorf("%s = %s\nwant %s", c.table, got, c.want)
 		}
 	}
 }
 
-// Nối được: hỏng ở bước đầu thì lỗi ấy tới cuối, không bước nào phải kiểm giữa chừng.
-func TestTextWordsChain(t *testing.T) {
-	if got := value.String("  \xed\xa0\xbd\xed\xb8\x80 ").MergeSurrogates().TrimSpace(); got.String() != "\U0001F600" {
-		t.Errorf("chain = %q, want the emoji", got.String())
-	}
-	got := value.Number(1).TrimSpace().MergeSurrogates().TrimSpaceRight()
-	if got.Code() != value.TypeCode || got.Message() != "TrimSpace: expected a string, got number" {
-		t.Errorf("chain from a number = %q %q, want the first step's TypeError", got.Code(), got.Message())
-	}
-}
-
-// Text làm việc thật và luôn là chuỗi: TextOf và v.Text() cho cùng kết quả như chữ trên Value.
-func TestTextOfMatchesValue(t *testing.T) {
-	s := " \u00a0chào\t"
-	if a, b := value.TextOf(s).TrimSpace().String(), value.String(s).TrimSpace().String(); a != "chào" || a != b {
-		t.Errorf("TextOf(s).TrimSpace() = %q, value.String(s).TrimSpace() = %q, want %q", a, b, "chào")
-	}
-	if got := value.Number(3).Text().String(); got != "" {
-		t.Errorf("Number(3).Text() = %q, want empty as v.String()", got)
-	}
-}
-
-// Text đọc sẵn (Indexed) cho cùng độ dài, cùng lát cắt, cùng chỗ tìm thấy như Text: mọi cặp chuỗi ở những chỗ khó
-// (ASCII, chữ có dấu, emoji, nửa cặp đứng một mình).
-func TestTextReadsMatchTheFunctions(t *testing.T) {
+// Tìm và cắt cho đúng cái đọc từng đơn vị cho, ở mọi cặp chuỗi khó (ASCII, chữ có dấu, emoji, nửa cặp đứng một mình):
+// indexOf và lastIndexOf từ mọi vị trí, split, replaceAll.
+func TestTextSearchesMatchTheUnits(t *testing.T) {
+	run := &newRun(1 << 30).Execution
 	pieces := []string{"", "a", "ab", "-", "ờ", "Phường", "😀", "a😀b", "\xed\xa0\xbd", "\xed\xb8\x80", "x-y-z", "ờ-ờ", "😀-😀"}
-	for _, s := range pieces {
-		for _, form := range []value.IndexedText{value.TextOf(s).Indexed()} {
-			n := value.TextOf(s).Length()
-			if got := form.Length(); got != n {
-				t.Errorf("Indexed(%q).Length() = %d, want %d", s, got, n)
+	for _, a := range pieces {
+		for _, b := range pieces {
+			s, needle := value.String(a), value.String(b)
+			units, search := s.Units(), needle.Units()
+			at := func(i int) bool {
+				return i+len(search) <= len(units) && slices.Equal(units[i:i+len(search)], search)
 			}
-			for a := 0; a <= n; a++ {
-				for b := a; b <= n; b++ {
-					if got, want := form.Slice(a, b), value.TextOf(s).Slice(a, b).String(); got != want {
-						t.Errorf("Indexed(%q).Slice(%d, %d) = %q, want %q", s, a, b, got, want)
+			for from := 0; from <= len(units)+1; from++ {
+				first, last := -1, -1
+				for i := min(from, len(units)); i <= len(units) && first < 0; i++ {
+					if at(i) {
+						first = i
 					}
 				}
-			}
-			for _, needle := range pieces {
-				for _, other := range []value.IndexedText{value.TextOf(needle).Indexed()} {
-					for from := 0; from <= n+1; from++ {
-						if got, want := form.Index(other, from), value.TextOf(s).Index(value.TextOf(needle), from); got != want {
-							t.Errorf("Indexed(%q).Index(%q, %d) = %d, want %d", s, needle, from, got, want)
-						}
+				for i := min(from, len(units)); i >= 0 && last < 0; i-- {
+					if at(i) {
+						last = i
 					}
 				}
+				if got := call(s, "indexOf", needle, value.Number(float64(from))); got.Number() != float64(first) {
+					t.Errorf("%q.indexOf(%q, %d) = %v, want %d", a, b, from, got.Number(), first)
+				}
+				if got := call(s, "lastIndexOf", needle, value.Number(float64(from))); got.Number() != float64(last) {
+					t.Errorf("%q.lastIndexOf(%q, %d) = %v, want %d", a, b, from, got.Number(), last)
+				}
+			}
+			if len(search) == 0 {
+				continue
+			}
+			var want []string
+			start := 0
+			for i := 0; i <= len(units); {
+				if at(i) {
+					want = append(want, value.FromUnits(units[start:i]).String())
+					i += len(search)
+					start = i
+				} else {
+					i++
+				}
+			}
+			want = append(want, value.FromUnits(units[start:]).String())
+			var got []string
+			for _, piece := range callOn(run, s, "split", needle).Items() {
+				got = append(got, piece.String())
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%q.split(%q) = %q, want %q", a, b, got, want)
+			}
+			if got := callOn(run, s, "replaceAll", needle, value.String("+")); got.String() != strings.Join(want, "+") {
+				t.Errorf("%q.replaceAll(%q, \"+\") = %q, want %q", a, b, got.String(), strings.Join(want, "+"))
 			}
 		}
 	}
 }
 
-// Slice nhận một đầu quá cuối là cuối, cả khi cắt giữa một cặp.
+// Cut nhận một đầu quá cuối là cuối, cả khi cắt giữa một cặp.
 func TestTextSlicePastTheEnd(t *testing.T) {
 	cases := []struct {
 		s          string
@@ -116,22 +126,22 @@ func TestTextSlicePastTheEnd(t *testing.T) {
 		{"😀", 3, 100, ""},
 	}
 	for _, c := range cases {
-		if got := value.TextOf(c.s).Slice(c.start, c.end).String(); got != c.want {
-			t.Errorf("TextOf(%q).Slice(%d, %d) = %q, want %q", c.s, c.start, c.end, got, c.want)
+		if got := value.String(c.s).Cut(c.start, c.end).String(); got != c.want {
+			t.Errorf("String(%q).Cut(%d, %d) = %q, want %q", c.s, c.start, c.end, got, c.want)
 		}
 	}
 }
 
 // Concat ghép hai nửa ở chỗ nối, không đụng chữ Hàn (0xED mở đầu U+D000–U+D7FF, không phải nửa cặp).
 func TestTextConcat(t *testing.T) {
-	high, low := value.TextOf("😀").Slice(0, 1).Text(), value.TextOf("😀").Slice(1, 2).Text()
+	high, low := value.String("😀").Cut(0, 1), value.String("😀").Cut(1, 2)
 	if got := high.Concat(low).String(); got != "😀" {
 		t.Errorf("high + low = %q, want the emoji", got)
 	}
 	if got := low.Concat(high).String(); got != "\xed\xb8\x80\xed\xa0\xbd" {
 		t.Errorf("low + high = %q, want the two halves as they are", got)
 	}
-	if got := value.TextOf("한").Concat(value.TextOf("국")).String(); got != "한국" {
+	if got := value.String("한").Concat(value.String("국")).String(); got != "한국" {
 		t.Errorf("한 + 국 = %q", got)
 	}
 }
@@ -139,7 +149,7 @@ func TestTextConcat(t *testing.T) {
 // MergeSurrogates không chép một chuỗi không có cặp nào để ghép, kể cả chữ Hàn có byte 0xED.
 func TestMergeSurrogatesDoesNotCopy(t *testing.T) {
 	for _, s := range []string{"abc", "Phường", "힣한국어", "\xed\xb8\x80\xed\xa0\xbd"} {
-		text := value.TextOf(s)
+		text := value.String(s)
 		var got value.Value
 		if n := testing.AllocsPerRun(10, func() { got = text.MergeSurrogates() }); n != 0 {
 			t.Errorf("MergeSurrogates(%q) made %v allocations, want 0", s, n)
@@ -148,7 +158,7 @@ func TestMergeSurrogatesDoesNotCopy(t *testing.T) {
 			t.Errorf("MergeSurrogates(%q) = %q", s, got.String())
 		}
 	}
-	if got := value.TextOf("힣\xed\xa0\xbd\xed\xb8\x80힣").MergeSurrogates().String(); got != "힣😀힣" {
+	if got := value.String("힣\xed\xa0\xbd\xed\xb8\x80힣").MergeSurrogates().String(); got != "힣😀힣" {
 		t.Errorf("merge after Hangul = %q, want 힣😀힣", got)
 	}
 }
@@ -163,5 +173,48 @@ func TestFromUnits(t *testing.T) {
 	}
 	if got := value.FromUnits([]uint16{0xD83D, 0xDE00}).String(); got != "😀" {
 		t.Errorf("FromUnits(D83D DE00) = %q", got)
+	}
+}
+
+// Chữ thuần của chuỗi: đối số đổi không gọi chương trình, một đối số là lỗi thì lỗi ấy là kết quả.
+func TestTextReadingWords(t *testing.T) {
+	s := value.String("ẹ😀ẹabc")
+	for _, c := range []struct {
+		name string
+		got  value.Value
+		want string
+	}{
+		{"includes", call(s, "includes", value.String("abc")), "true"},
+		{"includes from", call(s, "includes", value.String("ẹ"), value.Number(4)), "false"},
+		{"includes undefined", call(value.String("undefined"), "includes"), "true"},
+		{"indexOf", call(s, "indexOf", value.String("ẹ"), value.Number(1)), "3"},
+		{"indexOf number", call(value.String("a12"), "indexOf", value.Number(12)), "1"},
+		{"indexOf past end", call(s, "indexOf", value.String(""), value.Number(99)), "7"},
+		{"substr", call(s, "substr", value.Number(-3)), "abc"},
+		{"substr length", call(s, "substr", value.Number(1), value.Number(2)), "😀"},
+		{"trim", call(value.String(" \t\u00a0a b\u3000\n"), "trim"), "a b"},
+		{"trimStart", call(value.String(" \ufeffa b "), "trimStart"), "a b "},
+		{"trimLeft", call(value.String(" a "), "trimLeft"), "a "},
+		{"trimEnd", call(value.String(" a b\u2028\u200a"), "trimEnd"), " a b"},
+		{"trimRight", call(value.String(" a "), "trimRight"), " a"},
+		{"toUpperCase", call(value.String("ờß"), "toUpperCase"), "ỜSS"},
+		{"isWellFormed", call(value.FromUnits([]uint16{0x61, 0xD83D, 0x62}), "isWellFormed"), "false"},
+		{"toWellFormed", call(value.FromUnits([]uint16{0x61, 0xD83D, 0x62}), "toWellFormed"), "a\uFFFDb"},
+	} {
+		got := c.got.NumberText()
+		if c.got.IsString() {
+			got = c.got.String()
+		} else if c.got.IsBoolean() {
+			got = c.got.ToString().String()
+		}
+		if c.got.IsInvalid() || got != c.want {
+			t.Errorf("%s = %q (%s), want %q", c.name, got, c.got.Message(), c.want)
+		}
+	}
+	if got := call(s, "indexOf", value.TypeError("boom")); got.Message() != "boom" {
+		t.Errorf("indexOf(an error) = %q, want the error itself", got.Message())
+	}
+	if got := call(s, "indexOf", value.Object()); got.Code() != value.TypeCode {
+		t.Errorf("indexOf(object) = %q, want a TypeError", got.Code())
 	}
 }

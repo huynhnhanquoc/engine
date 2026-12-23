@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// Luật của số viết thành chữ và chữ đọc thành số, như JavaScript, viết thành hàm rời, chữ thường: chỉ Numeric
-// (number.go) và Text (text.go) gọi chúng; bên ngoài gói value đi qua hai cửa ấy (20/12/2026). Dời về đây từ
+// Luật của số viết thành chữ và chữ đọc thành số, như JavaScript, viết thành hàm rời, chữ thường: chỉ phép trên
+// Value ở number.go và text.go gọi chúng; bên ngoài gói value đi qua Value (20/12/2026). Dời về đây từ
 // core/runtime/convert.go (String(n), StringToNumber), core/global/number.go (toFixed, toExponential, toPrecision,
 // toString(radix)) và core/global/functions.go (parseInt, parseFloat).
 
@@ -448,7 +448,7 @@ func parseIntText(text string, radix float64) (float64, int) {
 		negative = text[0] == '-'
 		text = text[1:]
 	}
-	base := int(NumericOf(radix).Int32())
+	base := int(Number(radix).Int32())
 	prefixed := true // 0x được đứng trước các chữ số
 	switch {
 	case base == 0:

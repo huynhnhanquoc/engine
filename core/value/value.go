@@ -1,9 +1,12 @@
 // Package value là giá trị của engine3: Value là cầu nối giữa Go và JS, và giữa một interface{} và một struct cố
-// định, một hình 32 byte mang được mọi thứ của Go. Chỉ là dữ liệu: không VM, không năng lượng. Phương thức JS
-// (toLowerCase, map…) là việc của core/global, phép so sánh và phép chuyển đổi của core/runtime. Ở đây có: Value
-// (value.go); các loại (kind.go); tạo (make.go); hỏi loại (is.go); đọc ra Go (read.go); đọc vào biến Go, địa chỉ lắng
+// định, một hình 32 byte mang được mọi thứ của Go. Mỗi loại có chữ JavaScript của riêng nó có một kiểu Go viết thường (text, number,
+// datetime, *list), và chữ của nó là phương thức viết hoa của kiểu ấy (toLowerCase là text.ToLowerCase; wordsOf dựng
+// bảng). Value giữ những gì engine dùng từ Go. Không có VM ở đây: chữ gọi lại hàm của chương trình nhận *Execution, phần
+// của lượt chạy mà core/runtime.Machine nhúng (execution.go). Phép so sánh và phép chuyển đổi là của core/runtime, tên
+// toàn cục của core/global. Ở đây có: Value (value.go); các loại (kind.go); tạo (make.go); hỏi loại (is.go); đọc ra Go (read.go); đọc vào biến Go, địa chỉ lắng
 // nghe, kích thước bộ nhớ, khoảng thời gian (helper.go); lỗi (error.go); object (object.go); mảng (array.go); chuỗi
-// UTF-16 của JavaScript trên string UTF-8 của Go (text.go); đóng băng (freeze.go); đếm byte (footprint.go); bảng chữ
+// UTF-16 của JavaScript trên string UTF-8 của Go (text.go, units.go, cursor.go, casing.go); số (number.go, digits.go);
+// thời điểm (datetime.go); chữ mọi giá trị có (methods.go); đóng băng (freeze.go); đếm byte (footprint.go); bảng chữ
 // của struct engine (struct.go). Lời báo lỗi viết tiếng Anh.
 package value
 

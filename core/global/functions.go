@@ -42,7 +42,7 @@ type IsFinite struct{}
 
 func (*IsFinite) Library() string { return "isFinite" }
 func (*IsFinite) Call(m *runtime.Machine, x value.Value) value.Value {
-	return numberThen(m, x, func(n float64) bool { return value.NumericOf(n).IsFinite() })
+	return numberThen(m, x, func(n float64) bool { return value.Number(n).IsFinite() })
 }
 
 // EncodeURIComponent là encodeURIComponent(text).
@@ -103,7 +103,7 @@ func parseInt(run *runtime.Machine, textValue, radixValue value.Value) value.Val
 	if err != nil {
 		return value.Error(err)
 	}
-	return value.TextOf(text).ParseInt(radix)
+	return value.String(text).ParseInt(radix)
 }
 
 // parseFloat là parseFloat(text): text đổi thành chữ trước; số thập phân dài nhất ở đầu chữ (khoảng trắng đầu bỏ đi),
@@ -113,7 +113,7 @@ func parseFloat(run *runtime.Machine, textValue value.Value) value.Value {
 	if err != nil {
 		return value.Error(err)
 	}
-	return value.TextOf(text).ParseFloat()
+	return value.String(text).ParseFloat()
 }
 
 // encodeURIComponent, decodeURIComponent, encodeURI, decodeURI theo Encode và Decode của ECMAScript (19.2.6), đối chiếu
@@ -164,9 +164,9 @@ const upperHex = "0123456789ABCDEF"
 
 // encodeURIText là Encode của ECMAScript: chữ đã là UTF-8, nên mỗi byte của một ký tự ngoài tập là một %XX; một nửa
 // cặp đứng một mình (dạng ba byte của nó) không phải ký tự: lỗi. Một byte hỏng là U+FFFD, như Kitwork đọc nó. Kết quả
-// dài quá runtime.MaxStringLength là lỗi trước khi viết gì: mỗi byte có thể thành ba.
+// dài quá value.MaxStringLength là lỗi trước khi viết gì: mỗi byte có thể thành ba.
 func encodeURIText(text, extra string) (string, error) {
-	if len(text) > runtime.MaxStringLength/3 {
+	if len(text) > value.MaxStringLength/3 {
 		length := 0
 		for i := 0; i < len(text); i++ {
 			if c := text[i]; c < utf8.RuneSelf && unescaped(c, extra) {
@@ -175,8 +175,8 @@ func encodeURIText(text, extra string) (string, error) {
 				length += 9 // một byte hỏng thành ba byte của U+FFFD, mỗi byte ba chữ
 			}
 		}
-		if length > runtime.MaxStringLength {
-			return "", runtime.TooLong().Error()
+		if length > value.MaxStringLength {
+			return "", value.TooLong().Error()
 		}
 	}
 	var b strings.Builder
@@ -188,7 +188,7 @@ func encodeURIText(text, extra string) (string, error) {
 			i++
 			continue
 		}
-		if _, lone := value.TextOf(text).LoneSurrogateAt(i); lone {
+		if _, lone := value.String(text).LoneSurrogateAt(i); lone {
 			return "", malformedURI("a lone surrogate cannot be encoded")
 		}
 		r, size := utf8.DecodeRuneInString(text[i:])

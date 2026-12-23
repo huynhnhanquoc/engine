@@ -172,20 +172,20 @@ func TestEnergyChargedForWork(t *testing.T) {
 		}
 	}
 	// reviver, replacer của JSON là lời gọi lại của engine (m.Callback, 17/12/2026): mỗi lời gọi tốn thêm
-	// runtime.CallbackUnits ngoài các lệnh của hàm, như map gọi hàm của chương trình. 1000 phần tử và gốc: 1001 lời gọi.
+	// value.CallbackUnits ngoài các lệnh của hàm, như map gọi hàm của chương trình. 1000 phần tử và gốc: 1001 lời gọi.
 	for _, c := range []struct{ plain, called string }{
 		{"JSON.parse(JSON.stringify(n.slice(0, 1000)))", "JSON.parse(JSON.stringify(n.slice(0, 1000)), (k, v) => v)"},
 		{"JSON.stringify(n.slice(0, 1000))", "JSON.stringify(n.slice(0, 1000), (k, v) => v)"},
 	} {
-		if plain, called := spent(t, c.plain), spent(t, c.called); called-plain < 1001*runtime.CallbackUnits {
-			t.Errorf("%s: %d units, %d without the function: 1001 calls back cost less than %d each", c.called, called, plain, runtime.CallbackUnits)
+		if plain, called := spent(t, c.plain), spent(t, c.called); called-plain < 1001*value.CallbackUnits {
+			t.Errorf("%s: %d units, %d without the function: 1001 calls back cost less than %d each", c.called, called, plain, value.CallbackUnits)
 		}
 	}
 	// valueOf, toString của chương trình mà một phép đổi gọi (ToPrimitive: o * 2, `${o}`) là lời gọi lại của máy: tốn
-	// thêm runtime.CallbackUnits ngoài các lệnh của hàm (18/12/2026)
+	// thêm value.CallbackUnits ngoài các lệnh của hàm (18/12/2026)
 	for _, body := range []string{"({ valueOf: () => 1 }) * 2", "`${({ toString: () => \"a\" })}`"} {
-		if used, plain := spent(t, body), spent(t, "1 * 2"); used-plain < runtime.CallbackUnits {
-			t.Errorf("%s: %d units, %d for 1 * 2: the conversion called back for less than %d", body, used, plain, runtime.CallbackUnits)
+		if used, plain := spent(t, body), spent(t, "1 * 2"); used-plain < value.CallbackUnits {
+			t.Errorf("%s: %d units, %d for 1 * 2: the conversion called back for less than %d", body, used, plain, value.CallbackUnits)
 		}
 	}
 	// Math.max, o.f(): chương trình gọi, như một lệnh CALL, không phải lời gọi lại của engine (callbackUnits)

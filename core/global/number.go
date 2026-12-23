@@ -26,16 +26,16 @@ func (*Number) Call(m *runtime.Machine, arguments ...value.Value) value.Value {
 }
 
 func (*Number) IsFinite(_ *runtime.Machine, x value.Value) value.Value {
-	return value.Boolean(x.IsNumber() && x.Numeric().IsFinite())
+	return value.Boolean(x.IsNumber() && x.IsFinite())
 }
 func (*Number) IsInteger(_ *runtime.Machine, x value.Value) value.Value {
-	return value.Boolean(x.IsNumber() && x.Numeric().IsInteger())
+	return value.Boolean(x.IsNumber() && x.IsInteger())
 }
 func (*Number) IsNaN(_ *runtime.Machine, x value.Value) value.Value {
 	return value.Boolean(x.IsNumber() && math.IsNaN(x.Number()))
 }
 func (*Number) IsSafeInteger(_ *runtime.Machine, x value.Value) value.Value {
-	return value.Boolean(x.IsNumber() && x.Numeric().IsSafeInteger())
+	return value.Boolean(x.IsNumber() && x.IsSafeInteger())
 }
 
 // ParseFloat, ParseInt là khoá: chính hàm toàn cục, nên Number.parseInt === parseInt như JavaScript.
@@ -53,53 +53,3 @@ func (*Number) EPSILON() value.Value           { return value.Number(math.Nextaf
 
 // maxSafeInteger là 2^53 − 1: số nguyên lớn nhất mà số kế nó cũng viết đúng được.
 const maxSafeInteger = 1<<53 - 1
-
-// NumberPrototype là chữ của một số, như Number.prototype của JavaScript: (1.5).toFixed(2) là ToFixed, this là 1.5
-// (18/12/2026). Máy chọn struct này khi this là số (runtime.Prototypes).
-type NumberPrototype struct{}
-
-// ToFixed là n.toFixed(digits): digits từ 0 tới 100; từ 1e21 trở lên viết như String(n).
-func (*NumberPrototype) ToFixed(m *runtime.Machine, this, digits value.Value) value.Value {
-	count, err := integer(m, digits)
-	if err != nil {
-		return value.Error(err)
-	}
-	return this.Numeric().ToFixed(count)
-}
-
-// ToExponential là n.toExponential(fraction): vắng thì ít chữ số nhất đọc lại được n; số không hữu hạn viết thành
-// chữ trước khi kiểm khoảng của fraction, như JavaScript.
-func (*NumberPrototype) ToExponential(m *runtime.Machine, this, fraction value.Value) value.Value {
-	count, err := integer(m, fraction)
-	if err != nil {
-		return value.Error(err)
-	}
-	return this.Numeric().ToExponential(count, fraction.IsUndefined())
-}
-
-// ToPrecision là n.toPrecision(precision): vắng thì String(n); precision từ 1 tới 100.
-func (*NumberPrototype) ToPrecision(m *runtime.Machine, this, precision value.Value) value.Value {
-	if precision.IsUndefined() {
-		return this.Numeric().ToString()
-	}
-	count, err := integer(m, precision)
-	if err != nil {
-		return value.Error(err)
-	}
-	return this.Numeric().ToPrecision(count)
-}
-
-// ToString là n.toString(radix): radix từ 2 tới 36, vắng là 10.
-func (*NumberPrototype) ToString(m *runtime.Machine, this, radix value.Value) value.Value {
-	base := 10.0
-	if !radix.IsUndefined() {
-		var err error
-		if base, err = integer(m, radix); err != nil {
-			return value.Error(err)
-		}
-	}
-	return this.Numeric().ToRadix(base)
-}
-
-// ValueOf là n.valueOf(): chính n.
-func (*NumberPrototype) ValueOf(_ *runtime.Machine, this value.Value) value.Value { return this }

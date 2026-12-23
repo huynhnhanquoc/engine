@@ -52,43 +52,19 @@ const defaultEnergy = 10_000_000
 // Machine là một lượt chạy: ngăn xếp chung của mọi khung, năng lượng còn lại, độ sâu gọi, bộ đếm byte. Không dùng
 // chung giữa hai goroutine.
 type Machine struct {
-	stack      []value.Value
-	energy     int64
-	watch      int64           // năng lượng mà tới đó máy xem context (look); 0 khi không có gì để xem
+	value.Execution // ngăn xếp, năng lượng, bộ đếm byte: phần của lượt chạy các chữ của value dùng; đầu struct, vòng lệnh đọc nó
+
 	done       <-chan struct{} // context.Done() của lượt chạy, lấy một lần; nil khi context không dừng được
 	depth      int
 	location   *time.Location
 	context    context.Context
 	loading    bool        // Options.Loading
 	prototypes *Prototypes // Options.Prototypes
-
-	memory  uint64      // trần byte
-	made    uint64      // byte đã đếm: cái còn giữ ở lần đếm lại trước cộng cái làm ra từ đó
-	counted uint64      // made ngay sau lần đếm lại trước: cái làm ra từ đó tốn năng lượng ở lần sau
-	kept    []Kept      // cái code Go của engine đang giữ cho lượt chạy (Keep, LetGo)
-	stopped value.Value // MEMORY_LIMIT, một khi đã có
-
-	memos    [4]TextMemo // vài chuỗi dài lượt chạy vừa đọc (memo): độ dài, con trỏ; quên khi đếm lại byte
-	nextMemo int         // chỗ thay tiếp theo, vòng quanh
-}
-
-// memo là TextMemo của s, cái đã nhớ hay một cái mới thay cái cũ nhất. s.length trong điều kiện
-// của một vòng for gặp lại cùng chuỗi mỗi vòng: lần thứ hai là O(1).
-func (m *Machine) memo(s string) *TextMemo {
-	for i := range m.memos {
-		if m.memos[i].of(s) {
-			return &m.memos[i]
-		}
-	}
-	slot := &m.memos[m.nextMemo]
-	m.nextMemo = (m.nextMemo + 1) % len(m.memos)
-	*slot = remember(s)
-	return slot
 }
 
 // New là một lượt chạy mới với options.
 func New(options Options) *Machine {
-	m := &Machine{stack: make([]value.Value, 0, startStack)}
+	m := &Machine{Execution: value.Execution{Stack: make([]value.Value, 0, startStack)}}
 	m.start(options)
 	return m
 }
@@ -119,14 +95,11 @@ func Take(options Options) *Machine {
 // của engine dùng Run trong lời gọi, không giữ nó, và không giữ một khúc ngăn xếp (đối số của một hàm có
 // sẵn) sau lời gọi. Mọi ô của ngăn xếp được xoá: lượt chạy sau không thấy, và GC không giữ, giá trị nào của lượt này.
 func (m *Machine) Release() {
-	if cap(m.stack) > keptStack {
+	if cap(m.Stack) > keptStack {
 		return
 	}
-	stack := m.stack[:cap(m.stack)]
-	clear(stack)
-	kept := m.kept[:cap(m.kept)]
-	clear(kept)
-	*m = Machine{stack: stack[:0], kept: kept[:0]}
+	m.Clear()
+	*m = Machine{Execution: m.Execution}
 	machines.Put(m)
 }
 
@@ -140,13 +113,14 @@ func (m *Machine) start(options Options) {
 	if memory <= 0 {
 		memory = defaultMemory
 	}
-	m.energy, m.memory, m.location, m.context = energy, uint64(memory), options.Location, options.Context
+	m.Start(m, energy, uint64(memory))
+	m.location, m.context = options.Location, options.Context
 	m.loading = options.Loading
 	m.prototypes = options.Prototypes
-	m.done, m.watch = nil, 0
+	m.done = nil
 	if options.Context != nil {
 		if m.done = options.Context.Done(); m.done != nil {
-			m.watch = energy // xem ngay ở lệnh đầu: context đã dừng trước khi chạy thì không lệnh nào chạy
+			m.Watch = energy // xem ngay ở lệnh đầu: context đã dừng trước khi chạy thì không lệnh nào chạy
 		}
 	}
 }
@@ -162,32 +136,11 @@ const watchEvery = 64
 func (m *Machine) look() {
 	select {
 	case <-m.done:
-		m.stopped = value.Fail(value.CancelledCode, "the run was cancelled: %w", context.Cause(m.context))
-		m.energy = 0
+		m.Stop(value.Fail(value.CancelledCode, "the run was cancelled: %w", context.Cause(m.context)))
 	default:
-		m.watch = max(m.energy-watchEvery, 0) // không dưới 0: hết năng lượng vẫn dừng ở đúng lệnh ấy
+		m.Watch = max(m.Units-watchEvery, 0) // không dưới 0: hết năng lượng vẫn dừng ở đúng lệnh ấy
 	}
 }
-
-// Energy là năng lượng còn lại.
-func (m *Machine) Energy() int64 { return m.energy }
-
-// Spend trừ units năng lượng cho việc code Go của engine làm cho lượt chạy (bảng giá ở memory.go).
-// Hết thì ENERGY_LIMIT ngay, không đợi lệnh sau: một sort lớn dừng trước khi bắt đầu.
-func (m *Machine) Spend(units uint64) value.Value {
-	if units == 0 || units < uint64(max(m.energy, 0)) {
-		m.energy -= int64(units)
-		return value.Value{}
-	}
-	m.energy = 0
-	if m.stopped.IsInvalid() {
-		return m.stopped
-	}
-	return energyFailure()
-}
-
-// energyFailure là lỗi của một lượt chạy hết năng lượng.
-func energyFailure() value.Value { return value.Fail(value.EnergyCode, "the run used all its energy") }
 
 // Location là múi giờ của nơi chạy.
 func (m *Machine) Location() *time.Location { return m.location }
@@ -213,13 +166,18 @@ func (m *Machine) Call(function value.Value, arguments ...value.Value) value.Val
 	return m.call(function, arguments)
 }
 
-// Callback là Call từ code Go của một thư viện (reviver, replacer, toJSON của JSON; 17/12/2026): tốn thêm giá một lời
-// gọi lại (CallbackUnits), như map, sort gọi hàm của chương trình.
-func (m *Machine) Callback(function value.Value, arguments ...value.Value) value.Value {
-	if failure := m.Spend(CallbackUnits); failure.IsInvalid() {
-		return failure
+// CallStacked là value.Caller: gọi hàm nằm dưới count đối số trên đỉnh ngăn xếp, như lệnh CALL, và bỏ cả chúng.
+func (m *Machine) CallStacked(count int) value.Value {
+	n := len(m.Stack)
+	callee := m.Stack[n-count-1]
+	var r value.Value
+	if child, ok := callee.Function().(*Closure); ok {
+		r = m.execute(child, nil, n-count) // đối số thành slot của khung tại chỗ
+	} else {
+		r = m.call(callee, m.Stack[n-count:n:n])
 	}
-	return m.call(function, arguments)
+	m.Stack = m.Stack[:n-count-1]
+	return r
 }
 
 // Các đối số Go đưa vào không thoát khỏi lời gọi (25/11/2026): một closure chép chúng lên ngăn xếp khi vào khung; một
@@ -230,10 +188,10 @@ func (m *Machine) call(function value.Value, arguments []value.Value) value.Valu
 	case *Closure:
 		return m.execute(f, arguments, -1)
 	case *Native:
-		n := len(m.stack)
-		m.stack = append(m.stack, arguments...)
-		r := f.Call(m, m.stack[n:len(m.stack):len(m.stack)]...)
-		m.stack = m.stack[:n]
+		n := len(m.Stack)
+		m.Stack = append(m.Stack, arguments...)
+		r := f.Call(m, m.Stack[n:len(m.Stack):len(m.Stack)]...)
+		m.Stack = m.Stack[:n]
 		return r
 	}
 	return value.TypeError("%s is not a function", kindPhrase(function))
@@ -245,46 +203,46 @@ func (m *Machine) call(function value.Value, arguments []value.Value) value.Valu
 //
 //go:noinline
 func (m *Machine) make(f *compiler.Function, in compiler.Instruction) value.Value {
-	n := len(m.stack)
+	n := len(m.Stack)
 	var v value.Value
 	switch in.B {
 	case compiler.Shaped: // các khoá là một Shape của hàm: object mượn chúng, chỉ các giá trị là của nó
 		shape, _ := f.Constants[in.A].Struct().(*value.Shape)
 		count := shape.Len()
-		if !m.charge(value.MadeBytes + uint64(count)*value.ItemBytes) {
-			return m.stopped
+		if !m.Charge(value.MadeBytes + uint64(count)*value.ItemBytes) {
+			return m.Stopped()
 		}
 		items := make([]value.Value, count)
-		copy(items, m.stack[n-count:])
-		m.stack = m.stack[:n-count]
+		copy(items, m.Stack[n-count:])
+		m.Stack = m.Stack[:n-count]
 		return value.ObjectFrom(shape, items)
 	case compiler.Array:
-		if !m.charge(value.MadeBytes + uint64(in.A)*value.ItemBytes) {
-			return m.stopped
+		if !m.Charge(value.MadeBytes + uint64(in.A)*value.ItemBytes) {
+			return m.Stopped()
 		}
 		items := make([]value.Value, in.A)
-		copy(items, m.stack[n-int(in.A):])
-		m.stack = m.stack[:n-int(in.A)]
+		copy(items, m.Stack[n-int(in.A):])
+		m.Stack = m.Stack[:n-int(in.A)]
 		return value.ArrayOf(items)
 	case compiler.Object:
-		if !m.charge(value.MadeBytes + uint64(in.A)*value.KeyBytes) {
-			return m.stopped
+		if !m.Charge(value.MadeBytes + uint64(in.A)*value.KeyBytes) {
+			return m.Stopped()
 		}
-		pairs := m.stack[n-2*int(in.A):]
+		pairs := m.Stack[n-2*int(in.A):]
 		v = value.Object()
 		for i := 0; i < len(pairs); i += 2 {
 			v.Set(pairs[i].String(), pairs[i+1])
 		}
-		m.stack = m.stack[:n-2*int(in.A)]
+		m.Stack = m.Stack[:n-2*int(in.A)]
 		return v
 	case compiler.Copy, compiler.Merge, compiler.Extend:
 		return m.spread(f, in)
 	case compiler.Join:
-		v = m.join(m.stack[n-int(in.A):])
+		v = m.join(m.Stack[n-int(in.A):])
 	default:
-		v = m.template(m.stack[n-int(in.A):])
+		v = m.template(m.Stack[n-int(in.A):])
 	}
-	m.stack = m.stack[:n-int(in.A)]
+	m.Stack = m.Stack[:n-int(in.A)]
 	return v
 }
 
@@ -295,37 +253,37 @@ func (m *Machine) make(f *compiler.Function, in compiler.Instruction) value.Valu
 // object lớn thêm như Shallow thấy: một khoá mới, các giá trị chép, các khoá mượn chép thành của riêng nó khi nó thêm
 // khoá.
 func (m *Machine) spread(f *compiler.Function, in compiler.Instruction) value.Value {
-	n := len(m.stack)
+	n := len(m.Stack)
 	switch in.B {
 	case compiler.Copy:
-		target := Spread(m, value.Object(), m.stack[n-1], int(in.A))
-		if !target.IsInvalid() && !m.charge(target.Shallow()) {
-			target = m.stopped
+		target := Spread(m, value.Object(), m.Stack[n-1], int(in.A))
+		if !target.IsInvalid() && !m.Charge(target.Shallow()) {
+			target = m.Stopped()
 		}
-		m.stack = m.stack[:n-1]
+		m.Stack = m.Stack[:n-1]
 		return target
 	case compiler.Merge:
-		target := m.stack[n-2]
+		target := m.Stack[n-2]
 		before := target.Shallow()
-		if r := Spread(m, target, m.stack[n-1], 0); r.IsInvalid() {
+		if r := Spread(m, target, m.Stack[n-1], 0); r.IsInvalid() {
 			return r
 		}
-		m.stack = m.stack[:n-2]
-		if after := target.Shallow(); after > before && !m.charge(after-before) {
-			return m.stopped
+		m.Stack = m.Stack[:n-2]
+		if after := target.Shallow(); after > before && !m.Charge(after-before) {
+			return m.Stopped()
 		}
 		return target
 	}
 	shape, _ := f.Constants[in.A].Struct().(*value.Shape)
 	count := shape.Len()
-	target, items := m.stack[n-count-1], m.stack[n-count:]
+	target, items := m.Stack[n-count-1], m.Stack[n-count:]
 	before := target.Shallow()
 	for i, key := range shape.Keys() {
 		target.Set(key, items[i])
 	}
-	m.stack = m.stack[:n-count-1]
-	if after := target.Shallow(); after > before && !m.charge(after-before) {
-		return m.stopped
+	m.Stack = m.Stack[:n-count-1]
+	if after := target.Shallow(); after > before && !m.Charge(after-before) {
+		return m.Stopped()
 	}
 	return target
 }
@@ -336,10 +294,10 @@ func (m *Machine) spread(f *compiler.Function, in compiler.Instruction) value.Va
 //
 //go:noinline
 func (m *Machine) invoke(f *compiler.Function, in compiler.Instruction) value.Value {
-	n := len(m.stack)
+	n := len(m.Stack)
 	count := int(in.A)
-	r := m.method(m.methodNames(f)[in.B], m.stack[n-count-1:n:n])
-	m.stack = m.stack[:n-count-1]
+	r := m.method(m.methodNames(f)[in.B], m.Stack[n-count-1:n:n])
+	m.Stack = m.Stack[:n-count-1]
 	return r
 }
 
@@ -439,21 +397,6 @@ func (c *Closure) Captured(name string) (value.Value, bool) {
 // RANGE, SyntaxError của JSON.parse và URIError là INVALID_INPUT. Bộ đối chiếu với node (test/javascript) so mã ấy với
 // loại lỗi node ném. Lỗi dựng bằng value.TypeError, value.RangeError; code trả error của Go thì dùng value.Errorf cùng
 // mã.
-
-// HolesRefused là lỗi của written trên một mảng còn dấu lỗ (Array(n) dựng n lỗ của JavaScript; core/global
-// array.go nói luật): Object.keys, { ...a } ở đây, các chữ bỏ qua lỗ ở core/global.
-func HolesRefused(written string) error {
-	return value.Errorf(value.TypeCode, "%s: the array Array(n) made still has holes, which JavaScript passes over here and a Kitwork "+
-		"array does not have: fill it first, Array(n).fill(x), or write Array.from({ length: n }, (_, i) => …)", written)
-}
-
-// MaxStringLength là của JavaScript (V8): một chuỗi dài hơn là RangeError, không phải một gigabyte. Đếm bằng byte, mà
-// chuỗi ngoài ASCII có nhiều byte hơn đơn vị: chuỗi ấy chạm trần sớm hơn. Mọi cách dựng chuỗi dài (concat, join,
-// repeat, padStart, padEnd, replace) kiểm nó trước khi cấp phát.
-const MaxStringLength = 1<<29 - 24
-
-// TooLong là lỗi của một chuỗi quá MaxStringLength.
-func TooLong() value.Value { return value.RangeError("invalid string length") }
 
 // kindPhrase là loại của v cho lời báo của máy: "an array", "a struct of the engine", hay typeof.
 func kindPhrase(v value.Value) string {

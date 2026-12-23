@@ -164,8 +164,8 @@ func (v Value) Message() string {
 	return err.Error() // lỗi của Invalid hay Error: không có chỗ, lời báo là cả lỗi
 }
 
-// At là chỗ của lỗi v (error.at): "" khi chưa gắn, hay v không phải lỗi. Chỉ Within gắn chỗ, và nó luôn cất một fault.
-func (v Value) At() string {
+// Location là chỗ của lỗi v (error.at): "" khi chưa gắn, hay v không phải lỗi. Chỉ Within gắn chỗ, và nó luôn cất một fault.
+func (v Value) Location() string {
 	if v.kind != _invalid_ {
 		return ""
 	}

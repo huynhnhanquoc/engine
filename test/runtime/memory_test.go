@@ -60,8 +60,8 @@ for (let i = 0; i < 100; i++) { kept.push("y".repeat(1000000) + i); }
 return kept.length;`
 	result := runMetered(t, source, 16*mib)
 	wantMemoryLimit(t, result)
-	if result.Message() != "the run used all its memory (16mb)" || !strings.HasPrefix(result.At(), "test.work:2:") {
-		t.Errorf("message %q at %q", result.Message(), result.At())
+	if result.Message() != "the run used all its memory (16mb)" || !strings.HasPrefix(result.Location(), "test.work:2:") {
+		t.Errorf("message %q at %q", result.Message(), result.Location())
 	}
 	if r := runMetered(t, source, 256*mib); r.Number() != 100 {
 		t.Errorf("under 256mb: %v %v", r, r.Error())
@@ -265,6 +265,10 @@ const kept = [];
 for (let i = 0; i < 100; i++) { kept.push(JSON.stringify(s)); }`},
 		{"what push adds", `const kept = [];
 for (let i = 0; i < 1000000; i++) { kept.push(i); }`},
+		{"what unshift adds", `const kept = [];
+for (let i = 0; i < 70000; i++) { const a = []; a.unshift(i, i, i, i, i, i, i, i, i, i, i, i, i, i, i, i); kept.push(a); }`},
+		{"what splice adds", `const kept = [];
+for (let i = 0; i < 70000; i++) { const a = []; a.splice(0, 0, i, i, i, i, i, i, i, i, i, i, i, i, i, i, i, i); kept.push(a); }`},
 		{"what an index write adds", `const kept = [];
 for (let i = 0; i < 1000000; i++) { kept[i] = i; }`},
 		{"an array literal", `const kept = [];
@@ -277,6 +281,12 @@ for (let i = 0; i < 300000; i++) { kept.push(() => 1); }`},
 		{"a spread", `const big = Array.from({ length: 1000 }, (_, i) => i);
 const kept = [];
 for (let i = 0; i < 1000; i++) { kept.push([...big]); }`},
+		{"what map makes", `const big = Array.from({ length: 1000 }, (_, i) => i);
+const kept = [];
+for (let i = 0; i < 1000; i++) { kept.push(big.map((x) => x)); }`},
+		{"what filter makes", `const big = Array.from({ length: 1000 }, (_, i) => i);
+const kept = [];
+for (let i = 0; i < 1000; i++) { kept.push(big.filter((x) => true)); }`},
 		{"two texts added", `const s = "y".repeat(100000);
 const kept = [];
 for (let i = 0; i < 200; i++) { kept.push(s + "x"); }`},

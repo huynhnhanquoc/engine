@@ -84,7 +84,7 @@ func consoleText(m *runtime.Machine, a value.Value) (string, error) {
 		}
 		return "[Function (anonymous)]", nil
 	case a.IsTime():
-		return isoText(a.Time()), nil
+		return string(a.AppendISO(nil)), nil
 	case a.IsStruct():
 		return "", runtime.NotData(a)
 	}

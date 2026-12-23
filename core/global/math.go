@@ -211,12 +211,12 @@ func fround(x float64) float64 { return float64(float32(x)) }
 
 // countLeadingZeros là Math.clz32: số bit 0 trên bit 1 cao nhất của ToUint32(x), 32 cho 0.
 func countLeadingZeros(x float64) float64 {
-	return float64(bits.LeadingZeros32(value.NumericOf(x).Uint32()))
+	return float64(bits.LeadingZeros32(value.Number(x).Uint32()))
 }
 
 // imul là Math.imul: 32 bit thấp của tích ToInt32(a) và ToInt32(b), có dấu.
 func imul(a, b float64) float64 {
-	return float64(int32(value.NumericOf(a).Uint32() * value.NumericOf(b).Uint32()))
+	return float64(int32(value.Number(a).Uint32() * value.Number(b).Uint32()))
 }
 
 // Chép nguyên từ engine2 (core/builtins/ieee754.go), nơi từng hàm đã đối chiếu với node tới bit cuối. Chú thích giữ

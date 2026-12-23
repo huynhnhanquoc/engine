@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"fmt"
 	"unsafe"
 
 	"github.com/huynhnhanquoc/engine/core/value"
@@ -30,90 +29,12 @@ import (
 // defaultMemory là trần byte của một lượt chạy khi Options không nói, như một request của engine2.
 const defaultMemory = 64 << 20
 
-// madeBytesPerUnit là số byte làm ra tốn một đơn vị năng lượng khi lượt chạy được đếm lại (engine2: 32).
-const madeBytesPerUnit = 32
-
 // closureBytes là một closure lượt chạy làm ra (chưa kể các ô nó bắt, mỗi ô một con trỏ); cellBytes là một ô của biến
 // bị bắt.
 const (
 	closureBytes = uint64(unsafe.Sizeof(Closure{})) + value.MadeBytes
 	cellBytes    = uint64(unsafe.Sizeof(cell{})) + 16
 )
-
-// charge đếm n byte lượt chạy vừa làm ra (chưa nằm ở chỗ holding thấy); false khi quá trần, lượt chạy đã dừng.
-func (m *Machine) charge(n uint64) bool {
-	if m.made += n; m.made <= m.memory {
-		return true
-	}
-	return m.chargeAfterCount(n)
-}
-
-// chargeAfterCount là charge khi quá trần: đếm lại bằng cái còn giữ, rồi n trên đó. Để ngoài, cho charge inline được.
-//
-//go:noinline
-func (m *Machine) chargeAfterCount(n uint64) bool {
-	if !m.recount(n) {
-		return false
-	}
-	m.made += n
-	return true
-}
-
-// recount đếm lại lượt chạy bằng cái nó còn với tới; false (và lượt chạy dừng) khi nó giữ quá nửa trần, hay cái giữ
-// cộng extra (cái sắp làm ra, hay vừa làm ra mà holding chưa thấy) quá trần.
-func (m *Machine) recount(extra uint64) bool {
-	if m.stopped.IsInvalid() {
-		return false
-	}
-	m.spendMade()
-	// các chỗ nhớ chuỗi là cache: giữ lại thì giữ cả chuỗi chương trình đã bỏ (một vòng làm chuỗi 3 MB rồi đọc .length
-	// sẽ giữ bốn cái), đếm chúng thì dừng oan một lượt chạy chẳng giữ gì; nên quên chúng, cái nào cần sẽ nhớ lại
-	m.memos, m.nextMemo = [len(m.memos)]TextMemo{}, 0
-	half := m.memory / 2
-	held := m.holding(half)
-	m.made, m.counted = held, held
-	if held > half || extra > m.memory-held {
-		m.stop()
-		return false
-	}
-	return true
-}
-
-// spendMade tính năng lượng cho cái làm ra từ lần đếm trước: lệnh sau sẽ dừng ở ENERGY_LIMIT nếu hết.
-func (m *Machine) spendMade() {
-	if m.made > m.counted {
-		m.energy -= int64((m.made - m.counted) / madeBytesPerUnit)
-	}
-}
-
-// stop là MEMORY_LIMIT: lỗi ghi lại, và năng lượng về 0 để lệnh sau cũng dừng dù một hàm có sẵn đã nuốt lỗi.
-func (m *Machine) stop() {
-	m.stopped = value.Fail(value.MemoryCode, "the run used all its memory (%s)", size(m.memory))
-	m.energy = 0
-}
-
-// holding là cái lượt chạy còn với tới, đếm tới limit: ngăn xếp (slot của mọi khung, closure và các ô của mỗi khung
-// nằm ngay sau slot của nó, phép tính đang dở, this và đối số của hàm có sẵn đang chạy), và cái code Go của engine
-// đang giữ cho lượt chạy (kept). Thứ dùng chung từ lúc boot không đếm (value.Holding).
-func (m *Machine) holding(limit uint64) uint64 {
-	h := value.Holding{Limit: limit}
-	for _, v := range m.stack {
-		h.Add(v)
-	}
-	for _, kept := range m.kept {
-		if kept.Items != nil {
-			h.Bytes(uint64(len(*kept.Items)) * value.ItemBytes)
-			for _, v := range *kept.Items {
-				h.Add(v)
-			}
-		}
-		if kept.Bytes != nil {
-			h.Bytes(uint64(*kept.Bytes))
-		}
-	}
-	h.Walk()
-	return h.Total
-}
 
 // Hold là value.Holder: một ô trên ngăn xếp của khung khai nó (execute).
 func (c *cell) Hold(h *value.Holding) { holdCell(h, c) }
@@ -137,58 +58,6 @@ func (c *Closure) Hold(h *value.Holding) {
 	}
 }
 
-// Room hỏi bytes nữa còn vừa trần không, đếm lại bằng cái còn giữ khi cần; không đếm gì.
-func (m *Machine) Room(bytes uint64) value.Value {
-	if !m.stopped.IsInvalid() && bytes <= m.memory-min(m.made, m.memory) {
-		return value.Value{}
-	}
-	if m.recount(bytes) {
-		return value.Value{}
-	}
-	return m.stopped
-}
-
-// Made đếm bytes một hàm có sẵn làm ra.
-func (m *Machine) Made(bytes uint64) value.Value {
-	if m.charge(bytes) {
-		return value.Value{}
-	}
-	return m.stopped
-}
-
-// Keep giữ cái code Go đang giữ cho lượt chạy, tới LetGo.
-func (m *Machine) Keep(kept Kept) int {
-	m.kept = append(m.kept, kept)
-	return len(m.kept) - 1
-}
-
-// LetGo quên cái giữ từ mark trở đi.
-func (m *Machine) LetGo(mark int) {
-	if mark < len(m.kept) {
-		clear(m.kept[mark:])
-		m.kept = m.kept[:mark]
-	}
-}
-
-// Bytes là số byte lượt chạy đã đếm từ lần đếm lại trước (cho test: một máy có trần lớn không đếm lại).
-func (m *Machine) Bytes() uint64 { return m.made }
-
-// Memory là trần byte của lượt chạy.
-func (m *Machine) Memory() uint64 { return m.memory }
-
-// size viết một số byte như cách người viết viết memory: "64mb", "1gb", "512kb".
-func size(n uint64) string {
-	switch {
-	case n >= 1<<30 && n%(1<<30) == 0:
-		return fmt.Sprintf("%dgb", n>>30)
-	case n >= 1<<20 && n%(1<<20) == 0:
-		return fmt.Sprintf("%dmb", n>>20)
-	case n >= 1<<10 && n%(1<<10) == 0:
-		return fmt.Sprintf("%dkb", n>>10)
-	}
-	return fmt.Sprintf("%d bytes", n)
-}
-
 // Bộ đếm byte của lượt chạy, nhìn từ các hàm có sẵn (23/11/2026). Runtime đếm cái lệnh làm ra (chuỗi của +, mảng,
 // object, closure); kết quả một hàm có sẵn làm ra thì cửa của nó đếm (value.Count: cửa StructFor cho một chữ,
 // NewNative cho một hàm của module), trừ khi nó là một phần của cái lời gọi được đưa. Phần còn lại chữ tự làm, trên máy
@@ -198,38 +67,6 @@ func size(n uint64) string {
 //   - đếm cái bên trong kết quả mà Shallow không thấy (cây của JSON.parse, các cặp của Object.entries), và cái nó thêm
 //     vào this (push, Object.assign): Made;
 //   - cho runtime thấy cái nó đang giữ trong khi chương trình nó gọi lại chạy (các phần tử map đã làm): Keep.
-
-// Kept là cái code Go đang giữ cho lượt chạy trong khi chương trình nó gọi lại chạy: các phần tử đã làm (đọc khi lớn
-// dần), số byte của một chữ đang viết.
-type Kept struct {
-	Items *[]value.Value
-	Bytes *int
-}
-
-// Grower hỏi run chỗ khi code Go dựng một thứ lớn dần mà lượt chạy sẽ giữ (một chữ, các phần tử): mỗi khi nó lớn quá
-// lần hỏi trước một phần tư (ít nhất 64 KB), nên hỏi O(log n) lần và đi quá chỗ được cho không hơn một phần tư.
-type Grower struct {
-	run  *Machine
-	next uint64
-}
-
-// NewGrower là Grower hỏi chỗ của run.
-func NewGrower(run *Machine) Grower { return Grower{run: run} }
-
-// growStep là bước nhỏ nhất giữa hai lần hỏi.
-const growStep = 64 << 10
-
-// fits là size byte (cả thứ đang dựng) còn vừa; lỗi MEMORY_LIMIT khi không.
-func (g *Grower) Fits(size uint64) value.Value {
-	if size <= g.next {
-		return value.Value{}
-	}
-	if failure := g.run.Room(size); failure.IsInvalid() {
-		return failure
-	}
-	g.next = size + max(size/4, growStep)
-	return value.Value{}
-}
 
 // grownBy là số byte v lớn thêm từ khi có before phần tử hay khoá.
 func grownBy(v value.Value, before int) uint64 {
@@ -251,30 +88,11 @@ func grownBy(v value.Value, before int) uint64 {
 // Một đơn vị là một lệnh thường, 3,3 ns trên máy đo (vòng cộng, 23/11); mỗi loại việc một tỉ lệ, đo trên cùng máy
 // (bench: test/runtime/work_test.go). Một tỉ lệ cho một loại việc mà các ca khác nhau, nên một lời gọi tốn đúng việc
 // nó làm trong vài lần hơn kém: chuỗi ASCII đọc tám byte một bước, chuỗi tiếng Việt từng ký tự, nên hai tỉ lệ.
-// Việc nhỏ (chuỗi dưới SmallText byte) là giá của lệnh, không tính thêm, không kiểm gì.
+// Việc nhỏ (chuỗi dưới value.SmallText byte) là giá của lệnh, không tính thêm, không kiểm gì.
 const (
-	// SmallText là độ dài từ đó việc đọc một chuỗi được tính: dưới nó, đọc tốn ít hơn vài đơn vị.
-	SmallText = 256
-	// asciiBytesPerUnit là số byte ASCII một phương thức đọc một đơn vị: Text.IsASCII, tìm, chép (0,07–0,25 ns/B).
-	asciiBytesPerUnit = 16
-	// textBytesPerUnit là số byte của một chuỗi có chữ ngoài ASCII đọc một đơn vị: đi từng ký tự (1,0–3,1 ns/B;
-	// endsWith 6).
-	textBytesPerUnit = 1
-	// EqualBytesPerUnit là số byte hai chuỗi cùng độ dài so bằng nhau (===), hay một chuỗi ASCII đếm độ dài, một
-	// đơn vị (0,03–0,07 ns/B).
-	EqualBytesPerUnit = 64
-	// unitsBytesPerUnit là số byte một chuỗi có chữ ngoài ASCII đếm độ dài hay đổi thành đơn vị UTF-16 (s.length,
-	// s[i], <: 1,5–3,9 ns/B).
-	unitsBytesPerUnit = 2
-	// numberBytesPerUnit là số byte một chuỗi đổi thành số (Number, -, so với số: 2,1 ns/B).
-	numberBytesPerUnit = 2
-
 	// FromItemUnits là một phần tử Array.from đọc (8–50 ns), cũng là một ký tự máy đi qua một chuỗi (characters). Các
 	// tỉ lệ chỉ chữ của loại dùng (mảng, split, replace, Object.entries) ở core/global, cạnh chữ của chúng.
 	FromItemUnits = 10
-	// CallbackUnits là một lời gọi hàm của chương trình từ code của engine (map, sort, replace…): ≈90 ns ngoài các
-	// lệnh của chính hàm ấy, mà lệnh CALL của VM thì gọi bằng giá của một lệnh.
-	CallbackUnits = 27
 	// keyUnits là một khoá Object.keys, values, entries đọc (20–40 ns); writeKeyUnits một khoá Object.assign,
 	// fromEntries, { ...o } ghi (≈165 ns cả đọc); copyKeyUnits một khoá { ...o } hay Object.assign({}, o) chép vào
 	// một object chưa có khoá, mượn khoá của o (chỉ chép giá trị).
@@ -283,30 +101,22 @@ const (
 	copyKeyUnits  = 2
 )
 
-// TextReading là units năng lượng đọc n byte của một chuỗi, ascii hay không.
-func TextReading(n int, ascii bool) uint64 {
-	if ascii {
-		return uint64(n) / asciiBytesPerUnit
-	}
-	return uint64(n) / textBytesPerUnit
-}
-
 // concatWork là units năng lượng của một phép nối làm ra n byte (+, template của hai chuỗi): chép rồi tìm nửa cặp để
-// ghép, như chữ chỉ chép của chuỗi (core/global, making); 0 dưới SmallText.
+// ghép, như chữ chỉ chép của chuỗi (value, making); 0 dưới value.SmallText.
 func concatWork(n int) uint64 {
-	if n < SmallText {
+	if n < value.SmallText {
 		return 0
 	}
-	return uint64(n) / asciiBytesPerUnit
+	return uint64(n) / value.ASCIIBytesPerUnit
 }
 
-// equalWork là units năng lượng của a === b khi cả hai là chuỗi cùng độ dài từ SmallText (so từng byte); 0 khác.
+// equalWork là units năng lượng của a === b khi cả hai là chuỗi cùng độ dài từ value.SmallText (so từng byte); 0 khác.
 func equalWork(a, b value.Value) uint64 {
 	if !a.IsString() || !b.IsString() {
 		return 0
 	}
-	if n := len(a.String()); n >= SmallText && n == len(b.String()) {
-		return uint64(n) / EqualBytesPerUnit
+	if n := len(a.String()); n >= value.SmallText && n == len(b.String()) {
+		return uint64(n) / value.EqualBytesPerUnit
 	}
 	return 0
 }

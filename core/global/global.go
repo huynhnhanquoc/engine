@@ -1,7 +1,7 @@
 // Package global là các tên toàn cục của JavaScript viết thành thư viện nằm trên máy (17/12/2026, như thư viện của
 // Starlark nằm trên gói của máy): Math, JSON, Object, Number, String, Array, Boolean, Date, parseInt, parseFloat, isNaN,
-// isFinite, bốn hàm URI, và console; và chữ của các giá trị, mỗi loại một struct như String.prototype
-// (StringPrototype, ArrayPrototype…, 18/12/2026), máy nhận qua Prototypes. Luật của máy (các phép đổi, +, ===, đọc khoá) ở core/runtime.
+// isFinite, bốn hàm URI, và console; và bốn chữ của giá trị còn cần struct (format của
+// thời điểm, call và apply của hàm, hasOwnProperty), máy nhận qua Prototypes. Chữ khác của giá trị ở core/value. Luật của máy (các phép đổi, +, ===, đọc khoá) ở core/runtime.
 //
 // Mỗi tên là một struct: các chữ của nó (Math.abs, JSON.stringify) là phương thức nhận *runtime.Machine rồi đúng các
 // đối số hàm JavaScript khai (runtime.Struct, value.StructFor). Tên gọi được (Number(x), parseInt(s)) có thêm phương
@@ -47,15 +47,10 @@ var table = map[string]value.Value{
 	"decodeURI":          runtime.NewCallable(runtime.Struct(&DecodeURI{})),
 }
 
-// prototypes là chữ của các loại giá trị ("a".slice(1)), dựng một lần, chỉ đọc, mọi máy dùng chung như table.
+// prototypes là các chữ của giá trị còn viết bằng struct (chữ khác ở core/value), dựng một lần, chỉ đọc, mọi máy dùng chung như table.
 var prototypes = &runtime.Prototypes{
-	String:   runtime.Struct(&StringPrototype{}),
-	Number:   runtime.Struct(&NumberPrototype{}),
-	Boolean:  runtime.Struct(&BooleanPrototype{}),
 	Time:     runtime.Struct(&DatePrototype{}),
-	Bytes:    runtime.Struct(&BytesPrototype{}),
 	Function: runtime.Struct(&FunctionPrototype{}),
-	Array:    runtime.Struct(&ArrayPrototype{}),
 	Object:   runtime.Struct(&ObjectPrototype{}),
 }
 

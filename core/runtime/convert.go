@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"math"
-	"strings"
 
 	"github.com/huynhnhanquoc/engine/core/value"
 )
@@ -33,162 +32,14 @@ func ToString(run *Machine, v value.Value) value.Value {
 	return value.String(s)
 }
 
-// NumberOf là ToNumber(v) dạng Go: số, hay lỗi khi đổi không được (valueOf riêng ném, struct của engine).
-func NumberOf(run *Machine, v value.Value) (float64, error) {
-	switch {
-	case v.IsNumber():
-		return v.Number(), nil
-	case v.IsUndefined():
-		return math.NaN(), nil
-	case v.IsNull():
-		return 0, nil
-	case v.IsBoolean():
-		if v.Boolean() {
-			return 1, nil
-		}
-		return 0, nil
-	case v.IsString():
-		if s := v.String(); len(s) >= SmallText {
-			if failure := run.Spend(uint64(len(s)) / numberBytesPerUnit); failure.IsInvalid() {
-				return 0, failure.Error()
-			}
-		}
-		return value.TextOf(v.String()).ToNumber().Number(), nil
-	case v.IsTime():
-		return float64(v.Time().UnixMilli()), nil
-	case v.IsInvalid():
-		return 0, v.Error()
-	case v.IsObject(), v.IsArray():
-		primitive, err := ToPrimitive(run, v, "number")
-		if err != nil {
-			return 0, err
-		}
-		return NumberOf(run, primitive)
-	}
-	return math.NaN(), nil
-}
+// NumberOf là ToNumber(v) dạng Go, Text là ToString(v) dạng Go, ToPrimitive của một object hay một mảng: việc của lượt
+// chạy (value.Execution), máy và core/global gọi qua đây.
+func NumberOf(run *Machine, v value.Value) (float64, error) { return run.NumberOf(v) }
 
-// Text là ToString(v) dạng Go: chữ, hay lỗi khi đổi không được.
-func Text(run *Machine, v value.Value) (string, error) {
-	switch {
-	case v.IsString():
-		return v.String(), nil
-	case v.IsNumber():
-		return value.NumericOf(v.Number()).String(), nil
-	case v.IsUndefined():
-		return "undefined", nil
-	case v.IsNull():
-		return "null", nil
-	case v.IsBoolean():
-		if v.Boolean() {
-			return "true", nil
-		}
-		return "false", nil
-	case v.IsBytes():
-		return string(v.Bytes()), nil
-	case v.IsInvalid():
-		return "", v.Error()
-	case v.IsTime():
-		return "", value.Errorf(value.TypeCode, `a time has no text of its own: JavaScript writes it in the zone of the machine; write t.toISOString()`)
-	case v.IsFunction():
-		return "", value.Errorf(value.TypeCode, "a function has no text: JavaScript writes its source, which Kitwork does not keep")
-	case v.IsStruct():
-		return "", value.Errorf(value.TypeCode, "a struct of the engine has no text")
-	case v.IsArray():
-		return join(run, v, ",", nil)
-	}
-	primitive, err := ToPrimitive(run, v, "string")
-	if err != nil {
-		return "", err
-	}
-	return Text(run, primitive)
-}
+func Text(run *Machine, v value.Value) (string, error) { return run.TextOf(v) }
 
-// ToPrimitive là ToPrimitive của một object hay một mảng; loại khác là chính nó. Mảng là các phần tử nối bằng dấu
-// phẩy. Object qua valueOf và toString riêng của nó, theo thứ tự của gợi ý (hint "string": toString trước); không có
-// toString riêng thì là "[object Object]" của Object.prototype, còn valueOf của Object.prototype trả chính object, không
-// phải giá trị nguyên thuỷ. Một khoá cùng tên không phải hàm thì bị bỏ qua, như JavaScript.
 func ToPrimitive(run *Machine, v value.Value, hint string) (value.Value, error) {
-	switch {
-	case v.IsArray():
-		s, err := join(run, v, ",", nil)
-		return value.String(s), err
-	case !v.IsObject():
-		return v, nil
-	}
-	order := [2]string{"valueOf", "toString"}
-	if hint == "string" {
-		order = [2]string{"toString", "valueOf"}
-	}
-	for _, name := range order {
-		own, found := v.Get(name)
-		if !found {
-			if name == "toString" {
-				return value.String("[object Object]"), nil
-			}
-			continue
-		}
-		if !own.IsFunction() {
-			continue
-		}
-		result := run.Callback(own) // valueOf, toString của chương trình: một lời gọi lại từ code của máy
-		if result.IsInvalid() {
-			return value.Value{}, result.Error()
-		}
-		if isPrimitive(result) {
-			return result, nil
-		}
-	}
-	return value.Value{}, value.Errorf(value.TypeCode, "cannot convert object to primitive value")
-}
-
-// isPrimitive là v là giá trị nguyên thuỷ của JavaScript: undefined, null, số, boolean, chuỗi.
-func isPrimitive(v value.Value) bool {
-	return v.IsNullish() || v.IsNumber() || v.IsBoolean() || v.IsString()
-}
-
-// Join là a.join(separator) của một mảng: chữ của từng phần tử, null và undefined là "", một mảng chứa chính nó là "".
-func Join(run *Machine, v value.Value, separator string) (string, error) {
-	return join(run, v, separator, nil)
-}
-
-// join là các phần tử của mảng v, mỗi cái thành chữ (undefined và null là ""), nối bằng separator: Array.prototype.join.
-// seen là các mảng đang được nối ở trên: một mảng chứa chính nó là "" ở chỗ ấy, như V8, không phải vòng lặp mãi.
-func join(run *Machine, v value.Value, separator string, seen []value.Value) (string, error) {
-	for _, outer := range seen {
-		if outer.Identical(v) {
-			return "", nil
-		}
-	}
-	seen = append(seen, v)
-	var b strings.Builder
-	g := Grower{run: run}
-	for i := range v.Len() {
-		if i > 0 {
-			b.WriteString(separator)
-		}
-		item := v.Index(i)
-		var piece string
-		var err error
-		switch {
-		case item.IsNullish():
-		case item.IsArray():
-			piece, err = join(run, item, ",", seen)
-		default:
-			piece, err = Text(run, item)
-		}
-		if err != nil {
-			return "", err
-		}
-		if b.Len()+len(piece) > MaxStringLength {
-			return "", TooLong().Error()
-		}
-		if failure := g.Fits(uint64(b.Len() + len(separator) + len(piece))); failure.IsInvalid() {
-			return "", failure.Error()
-		}
-		b.WriteString(piece)
-	}
-	return value.TextOf(b.String()).MergeSurrogates().String(), nil
+	return run.Primitive(v, hint)
 }
 
 // Các phép toán của JavaScript cho runtime: a + b, a - b…, a < b…, -a, +a. Mỗi phép theo đặc tả: ToPrimitive, rồi
@@ -234,10 +85,10 @@ func add(run *Machine, a, b value.Value) value.Value {
 
 // concatenate nối hai chuỗi, gộp một nửa cặp cuối a với nửa cặp đầu b thành một ký tự, như mọi chuỗi của Kitwork.
 func concatenate(a, b string) value.Value {
-	if len(a)+len(b) > MaxStringLength {
-		return TooLong()
+	if len(a)+len(b) > value.MaxStringLength {
+		return value.TooLong()
 	}
-	return value.TextOf(a).Concat(value.TextOf(b))
+	return value.String(a).Concat(value.String(b))
 }
 
 // arithmetic là a - b, a * b, a / b, a % b, a ** b (op là "-", "*", "/", "%", "**"): ToNumber của hai vế, rồi phép số
@@ -298,15 +149,15 @@ func Relation(run *Machine, op string, a, b value.Value) value.Value {
 		// phần đầu chung đọc tám byte một bước như ===, tính trước theo chuỗi ngắn hơn; từ chỗ khác, các byte đọc từng đơn vị
 		// tính sau, theo số đã đọc: thường vài byte; hai chuỗi dài chỉ dài khi chúng khác nhau ở những byte hỏng (mọi byte
 		// hỏng là U+FFFD), đọc từng byte (≈7 ns/B)
-		if n := min(len(sa), len(sb)); n >= SmallText {
-			if failure := run.Spend(uint64(n) / EqualBytesPerUnit); failure.IsInvalid() {
+		if n := min(len(sa), len(sb)); n >= value.SmallText {
+			if failure := run.Spend(uint64(n) / value.EqualBytesPerUnit); failure.IsInvalid() {
 				return failure
 			}
 		}
 		var walked int
-		order, walked = value.TextOf(sa).Compare(value.TextOf(sb))
-		if walked >= SmallText {
-			if failure := run.Spend(uint64(walked) / textBytesPerUnit); failure.IsInvalid() {
+		order, walked = value.String(sa).Compare(value.String(sb))
+		if walked >= value.SmallText {
+			if failure := run.Spend(value.TextReading(walked, false)); failure.IsInvalid() {
 				return failure
 			}
 		}

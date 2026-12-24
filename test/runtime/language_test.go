@@ -92,6 +92,37 @@ for (let i = 0; i < 3; i++) { s = { ...s, n: s.n + 1, last: i }; } return [first
 	}
 }
 
+// Một biến một hàm con bắt sống trong một ô; ô ấy có trước mọi đoạn code nhìn thấy nó được (23/12/2026). Trước đó giá trị
+// mặc định của tham số đọc một ô chưa có và làm máy panic, còn mặc định trong pattern của for…of bắt ô của vòng trước. Kết
+// quả như node.
+func TestDefaultsSeeCapturedVariables(t *testing.T) {
+	for _, c := range []struct{ name, source, want string }{
+		{"a default reads a parameter the body captures", `const f = (list, size = list.length) => list.map((x) => x + size + list.length); return f([1, 2]);`, `[5,6]`},
+		{"a default captures a parameter before it", `const f = (a, b = () => a) => b(); return [f(3), f(3, () => 4)];`, `[3,4]`},
+		{"a default captures a parameter after it", `const f = (a = () => b, b = 2) => a(); return [f(), f(undefined, 7)];`, `[2,7]`},
+		{"a captured parameter takes its default", `const f = (a = 1, b = a + 1) => () => a + b; return [f()(), f(5)(), f(5, 6)()];`, `[3,11,11]`},
+		{"null is not a missing argument", `const f = (a = 1, b = () => a) => b(); return [f(null), f(undefined)];`, `[null,1]`},
+		{"a default writes the parameter the body reads", `const f = (a, b = () => { a = a + 1; return a; }) => { b(); return a; }; return f(3);`, `4`},
+		{"the body writes the parameter a default captured", `const f = (a, b = () => a) => { a = 9; return b(); }; return f(3);`, `9`},
+		{"each call has its own", `const f = (a, b = () => a) => b; const x = f(1), y = f(2); return [x(), y(), x()];`, `[1,2,1]`},
+		{"for of: a default captures a name after it", `const fs = []; for (const { a = () => b, b } of [{ b: 1 }, { b: 2 }]) fs.push(a); return fs.map((f) => f());`, `[1,2]`},
+		{"for of: a default called in its own turn", `const seen = []; for (const { a = () => b, b = 5 } of [{ b: 1 }, {}]) seen.push(a()); return seen;`, `[1,5]`},
+		{"for of: a default captures its turn, not the one before", `const seen = []; for (const { a = () => b, b } of [{ a: () => 0, b: 1 }, { b: 2 }]) { const read = () => b; seen.push(a(), read()); } return seen;`, `[0,1,2,2]`},
+		// JavaScript ném ReferenceError; ở đây undefined (lát sau), không panic
+		{"a counter read before it has a value", `for (let i = (() => i)(); i < 1; i++) { return "in"; } return "out";`, `"out"`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			v, err := run(t, c.source, 0)
+			if err != nil {
+				t.Fatalf("%v", err)
+			}
+			if got := text(t, v); got != c.want {
+				t.Errorf("got %s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
 func TestLanguageErrors(t *testing.T) {
 	for _, c := range []struct{ name, source, want string }{
 		{"an endless for", "for (;;) {}", "test.work:1:6: loops are for (let i = 0; i < n; i++) and for (const x of list)"},

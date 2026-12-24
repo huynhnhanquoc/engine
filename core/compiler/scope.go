@@ -9,8 +9,8 @@ import (
 
 // Phân giải tên: một lượt đi trước khi sinh mã. Mỗi khai báo (const, let, tham số, import) là một binding; mỗi tên được
 // đọc hay ghi trỏ tới binding của nó. let và const được nâng lên đầu tầng của chúng như JavaScript, nên một hàm gọi
-// được một hàm khai sau nó; đọc một tên trước khai báo của nó trong cùng hàm là lỗi biên dịch (JavaScript ném lúc
-// chạy). Một binding được đọc từ một hàm con là "bị bắt": nó sống trong một ô (cell) thay vì một slot, để closure và
+// được một hàm khai sau nó; đọc một tên trước khai báo của nó trong cùng hàm là lỗi biên dịch, từ một hàm con chạy quá
+// sớm là lỗi lúc chạy cùng lời báo (JavaScript ném lúc chạy cả hai). Một binding được đọc từ một hàm con là "bị bắt": nó sống trong một ô (cell) thay vì một slot, để closure và
 // khung cùng thấy một giá trị.
 
 // bindingKind là binding ở đâu.
@@ -30,6 +30,7 @@ type binding struct {
 	slot        int
 	cell        int // chỉ số ô khi captured
 	captured    bool
+	early       bool // một hàm con thấy nó trước khi khai báo của nó chạy: ô của nó có từ đầu tầng (cells)
 	initialized bool // khai báo của nó đã đi qua (trong lượt phân giải)
 	value       value.Value
 }
@@ -164,6 +165,7 @@ func (r *resolver) lookup(at syntax.Pos, name string) *binding {
 				}
 				if b.kind == localBinding && b.owner != r.current {
 					b.captured = true
+					b.early = b.early || !b.initialized
 					r.captureOf(r.current, b)
 				}
 				return b

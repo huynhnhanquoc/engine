@@ -88,4 +88,15 @@ return db.filter((items) => items.id === 1);`), 0o644)
 	if !bad.IsInvalid() || !strings.Contains(bad.Error().Error(), `write .where((t) => …)`) {
 		t.Fatalf("expected helpful statement word hint, got %v", bad.Error())
 	}
+
+	// điều kiện đọc một biến khai sau câu lệnh: câu lệnh không chạy hàm ấy mà đọc biến của nó, vẫn cùng lỗi
+	earlyFile := filepath.Join(root, "early.work")
+	_ = os.WriteFile(earlyFile, []byte(strings.Replace(source, "const first", "const early = db.first((products) => products.id === wanted);\nconst wanted = 1;\nconst first", 1)), 0o644)
+	early := vm.New().
+		Library("schema", database.SchemaLibrary()).
+		Library("database", database.Library(files, root, "apps/shop")).
+		Run(earlyFile)
+	if !early.IsInvalid() || !strings.Contains(early.Error().Error(), "wanted is used before its declaration at 14:7") {
+		t.Fatalf("expected the error of a variable read too early, got %v %v", early, early.Error())
+	}
 }

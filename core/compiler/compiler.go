@@ -217,15 +217,15 @@ func (c *compiler) constant(v value.Value) int {
 func (c *compiler) push(v value.Value) { c.emit(PUSH, c.constant(v), 0) }
 func (c *compiler) undefined()         { c.emit(PUSH, 0, Undefined) }
 
-// lift tạo ô cho các binding bị bắt mà block khai, trước câu đầu của block.
+// lift chuẩn bị ô cho các tên block khai, trước câu đầu của block.
 func (c *compiler) lift(block *syntax.Block) { c.cells(c.scope.lifted[block]) }
 
-// cells tạo một ô mới cho mỗi binding bị bắt. Luật chung: ô có trước mọi đoạn code nhìn thấy nó được, để một closure tạo
-// trước khai báo vẫn bắt đúng ô. Đọc ô trước khi khai báo của nó chạy là undefined (JavaScript ném; lát sau).
+// cells tạo ô cho các binding một hàm con thấy được trước khai báo của chúng (early): tới khi khai báo chạy, ô giữ chính
+// lỗi mà đọc hay ghi nó sẽ báo. Mọi binding bị bắt khác có ô ngay ở khai báo của nó (declare).
 func (c *compiler) cells(bindings []*binding) {
 	for _, b := range bindings {
-		if b.captured {
-			c.undefined()
+		if b.early {
+			c.push(value.Invalid("%s is used before its declaration at %s", b.name, b.declared))
 			c.emit(STORE, b.cell, FreshCell)
 		}
 	}
@@ -274,13 +274,13 @@ func (c *compiler) statement(s syntax.Statement) {
 			c.undefined()
 		}
 		c.at = s.Pos
-		c.store(c.declared[s])
+		c.declare(c.declared[s])
 	case *syntax.For:
 		counter := c.loopBindings[s][0]
 		c.cells(c.loopBindings[s])
 		c.expression(s.Init.Init)
 		c.at = s.Pos
-		c.store(counter)
+		c.declare(counter)
 		start := len(c.out.Code)
 		c.expression(s.Test)
 		exit := c.emit(FALSE, 0, Pop)
@@ -308,7 +308,7 @@ func (c *compiler) statement(s syntax.Statement) {
 		c.emit(STORE, names[1].slot, Slot)
 		start := c.emit(ITER, 0, list.slot)
 		if s.Pattern != nil {
-			c.cells(names[2:]) // mỗi vòng một ô
+			c.cells(names[2:])
 			next := 0
 			c.destructure(s.Pattern, names[2:], &next)
 			c.emit(POP, 0, 0)
@@ -375,9 +375,10 @@ func (c *compiler) leave(l *loop, exit int) {
 	}
 }
 
-// declare lấy đỉnh ghi vào tên của một vòng for…of: bị bắt thì vào một ô mới, để mỗi vòng có ô riêng.
+// declare lấy đỉnh ghi vào một binding ở khai báo của nó: bị bắt thì vào một ô mới, nên mỗi vòng của một vòng lặp có ô
+// riêng; ô đã có từ trước (cells) thì vào ô ấy.
 func (c *compiler) declare(b *binding) {
-	if b.captured {
+	if b.captured && !b.early {
 		c.emit(STORE, b.cell, FreshCell)
 		return
 	}
@@ -385,7 +386,7 @@ func (c *compiler) declare(b *binding) {
 }
 
 // destructure đọc pattern từ object trên đỉnh (để nó lại): mỗi khoá GET, undefined thì giá trị mặc định, rồi ghi vào
-// tên của nó hay đọc tiếp một pattern lồng. Ô của các tên đã có (cells).
+// tên của nó hay đọc tiếp một pattern lồng.
 func (c *compiler) destructure(pattern *syntax.ObjectPattern, bindings []*binding, next *int) {
 	for _, p := range pattern.Properties {
 		c.at = p.Pos
@@ -405,7 +406,7 @@ func (c *compiler) destructure(pattern *syntax.ObjectPattern, bindings []*bindin
 			c.emit(POP, 0, 0)
 			continue
 		}
-		c.store(bindings[*next])
+		c.declare(bindings[*next])
 		*next++
 	}
 }
@@ -798,27 +799,26 @@ func (c *compiler) fail(at syntax.Pos, format string, arguments ...any) {
 func (c *compiler) arrow(e *syntax.Arrow, name string) {
 	params := c.params[e]
 	child := c.function(e, name, params, func(f *Function) {
-		// tham số bị bắt chuyển từ slot vào một ô mới của nó, trước mọi giá trị mặc định: chúng đọc và bắt được tham số
-		for _, b := range params {
-			if b.captured {
-				c.at = b.declared
-				c.emit(LOAD, b.slot, Slot)
-				c.emit(STORE, b.cell, FreshCell)
-			}
-		}
-		// giá trị mặc định: tham số còn undefined thì tính biểu thức của nó
+		// từng tham số, theo thứ tự viết: còn undefined thì tính giá trị mặc định của nó, rồi bị bắt thì chuyển từ slot vào
+		// ô của nó, để giá trị mặc định của tham số sau đọc và bắt được nó
+		c.at = e.Pos
+		c.cells(params)
 		for i, p := range e.Parameters {
-			if p.Default == nil {
-				continue
-			}
+			b := params[i]
 			c.at = p.Pos
-			c.load(params[i])
-			c.undefined()
-			c.emit(COMPARE, Same, 0)
-			skip := c.emit(FALSE, 0, 0)
-			c.expression(p.Default)
-			c.store(params[i])
-			c.patch(skip)
+			if p.Default != nil {
+				c.emit(LOAD, b.slot, Slot)
+				c.undefined()
+				c.emit(COMPARE, Same, 0)
+				skip := c.emit(FALSE, 0, 0)
+				c.expression(p.Default)
+				c.emit(STORE, b.slot, Slot)
+				c.patch(skip)
+			}
+			if b.captured {
+				c.emit(LOAD, b.slot, Slot)
+				c.declare(b)
+			}
 		}
 		switch body := e.Body.(type) {
 		case *syntax.Block:

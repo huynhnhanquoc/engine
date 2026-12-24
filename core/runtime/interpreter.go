@@ -91,7 +91,11 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			case compiler.Cell:
 				push(cells[in.A].value)
 			default:
-				push(closure.cells[in.A].value)
+				v := closure.cells[in.A].value
+				if v.IsInvalid() { // khai báo của nó chưa chạy: ô giữ lỗi của nó (compiler.cells)
+					return fail(v)
+				}
+				push(v)
 			}
 		case compiler.STORE:
 			switch in.B {
@@ -111,7 +115,11 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 					return fail(value.TypeError("cannot assign to a variable this function holds: every run shares it " +
 						"(made as the site booted) and only reads it; keep what a run writes in the run"))
 				}
-				closure.cells[in.A].value = pop()
+				held := closure.cells[in.A]
+				if held.value.IsInvalid() { // khai báo của nó chưa chạy, như LOAD
+					return fail(held.value)
+				}
+				held.value = pop()
 			}
 
 		// --- Cấu trúc ---

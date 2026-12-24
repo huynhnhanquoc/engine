@@ -412,6 +412,9 @@ func (p param) value(closure *runtime.Closure) (any, value.Value) {
 		if v, found = closure.Captured(p.path[0]); !found {
 			return nil, value.Fail(value.TypeCode, "%s is not a variable the condition can read", p.path[0])
 		}
+		if v.IsInvalid() { // khai báo của nó chưa chạy
+			return nil, v
+		}
 		for _, key := range p.path[1:] {
 			if v = runtime.Member(v, key); v.IsInvalid() {
 				return nil, v

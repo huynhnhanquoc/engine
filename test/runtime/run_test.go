@@ -128,6 +128,14 @@ func TestErrors(t *testing.T) {
 		{"a method an array lacks", "const a = [1];\nreturn a.nope();", "TYPE test.work:2:10: array has no method \"nope\""},
 		{"calling what is not a function", "const a = 1;\nreturn a();", "TYPE test.work:2:8: number is not a function"},
 		{"a range error", `return "x".repeat(-1);`, `RANGE test.work:1:12: invalid count value: -1`},
+		// một hàm con chạy trước khai báo của tên nó đọc hay ghi: ReferenceError của JavaScript, cùng lời báo với lỗi biên dịch
+		{"called before the declaration", "const f = () => b;\nconst a = f();\nconst b = 1;", " test.work:1:17: b is used before its declaration at 3:7"},
+		{"called in its own declaration", "const x = (() => x)();", " test.work:1:18: x is used before its declaration at 1:7"},
+		{"written before the declaration", "const f = () => { b = 5; };\nf();\nlet b = 1;", " test.work:1:21: b is used before its declaration at 3:5"},
+		{"in the second turn of a loop", "for (const i of [0, 1]) {\n  const f = () => k;\n  if (i === 1) f();\n  const k = i;\n}", " test.work:2:19: k is used before its declaration at 4:9"},
+		{"a default calls for a parameter after it", "const f = (a = (() => b)(), b) => a;\nreturn f(undefined, 5);", " test.work:1:23: b is used before its declaration at 1:29"},
+		{"a pattern's default calls for a name after it", "const { a = (() => b)(), b } = { b: 4 };", " test.work:1:20: b is used before its declaration at 1:26"},
+		{"a counter called for in its first value", "for (let i = (() => i)(); i < 1; i++) {}", " test.work:1:21: i is used before its declaration at 1:10"},
 		{"too deep", "const f = (n) => f(n + 1);\nreturn f(0);", "RANGE test.work:1:18: maximum call stack size exceeded"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

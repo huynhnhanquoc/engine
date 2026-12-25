@@ -54,6 +54,7 @@ type resolution struct {
 	declared     map[*syntax.Declaration]*binding
 	patterns     map[*syntax.Declaration][]*binding // mỗi tên của một khai báo giải cấu trúc, theo thứ tự Names()
 	loopBindings map[syntax.Statement][]*binding    // For: biến đếm; ForOf: danh sách, chỉ số (hai slot liền nhau), rồi các tên của mỗi vòng
+	assigned     map[*syntax.Assign][]*binding      // mỗi tên của một phép gán theo mẫu, theo thứ tự Names()
 	temps        map[*syntax.Update]*binding        // a.b++, a[k]++: slot giữ giá trị cũ
 	params       map[*syntax.Arrow][]*binding       // mỗi tham số, theo thứ tự (một tham số { … } là một slot ẩn), rồi mọi tên của các tham số { … }
 	functions    map[syntax.Node]*function          // *syntax.Arrow, và *syntax.Program cho thân file
@@ -139,9 +140,24 @@ func (r *resolver) pattern(pattern *syntax.Pattern, bindings []*binding, next *i
 	}
 }
 
+// assign phân giải một mẫu của phép gán theo thứ tự viết: các giá trị mặc định, và biến đã khai của mỗi tên.
+func (r *resolver) assign(pattern *syntax.Pattern) (list []*binding) {
+	for _, p := range pattern.Properties {
+		if p.Default != nil {
+			r.expression(p.Default)
+		}
+		if p.Pattern != nil {
+			list = append(list, r.assign(p.Pattern)...)
+		} else {
+			list = append(list, r.assignable(p.Pos, p.Name))
+		}
+	}
+	return list
+}
+
 // assignable là binding của một tên được gán (=, +=, ++): const, import, tên toàn cục là lỗi.
-func (r *resolver) assignable(target *syntax.Identifier) {
-	b := r.lookup(target.Pos, target.Name)
+func (r *resolver) assignable(at syntax.Pos, name string) *binding {
+	b := r.lookup(at, name)
 	if b == nil || b.constant {
 		what := "a const"
 		switch {
@@ -150,9 +166,9 @@ func (r *resolver) assignable(target *syntax.Identifier) {
 		case b.kind == constantBinding:
 			what = "an import or a global name"
 		}
-		r.fail(target.Pos, "cannot assign to %s: it is %s", target.Name, what)
+		r.fail(at, "cannot assign to %s: it is %s", name, what)
 	}
-	r.names[target] = b
+	return b
 }
 
 // lookup tìm binding của name từ tầng trong cùng ra ngoài, qua các hàm ngoài, rồi các tên toàn cục.
@@ -369,16 +385,20 @@ func (r *resolver) expression(e syntax.Expression) {
 		r.expression(e.Otherwise)
 	case *syntax.Assign:
 		r.expression(e.Value)
+		if e.Pattern != nil {
+			r.assigned[e] = r.assign(e.Pattern)
+			return
+		}
 		switch target := e.Target.(type) {
 		case *syntax.Identifier:
-			r.assignable(target)
+			r.names[target] = r.assignable(target.Pos, target.Name)
 		default:
 			r.expression(e.Target)
 		}
 	case *syntax.Update:
 		switch target := e.Target.(type) {
 		case *syntax.Identifier:
-			r.assignable(target)
+			r.names[target] = r.assignable(target.Pos, target.Name)
 		default:
 			r.expression(e.Target)
 			if !e.Prefix {

@@ -48,7 +48,7 @@ type Declaration struct {
 	Init    Expression // nil: let x;
 }
 
-// Pattern là { a, b: c, d = 1, e: { f } } hay, khi List, [a, , b = 1, ...c] bên trái một khai báo: khoá của mỗi tên trong
+// Pattern là { a, b: c, d = 1, e: { f } } hay, khi List, [a, , b = 1, ...c] bên trái một khai báo hay một phép gán: khoá của mỗi tên trong
 // một mẫu List là chỗ của nó, "0", "1"…
 type Pattern struct {
 	Pos        Pos
@@ -90,7 +90,7 @@ type ForOf struct {
 type Break struct{ Pos Pos }
 type Continue struct{ Pos Pos }
 
-// Names là các tên một mẫu khai, theo thứ tự viết.
+// Names là các tên của một mẫu, theo thứ tự viết.
 func (p *Pattern) Names() []PatternProperty {
 	var names []PatternProperty
 	for _, property := range p.Properties {
@@ -299,12 +299,14 @@ type Spread struct {
 	Value Expression
 }
 
-// Assign là a = b, a.b = c, a[b] = c, và a += b… (Op là "=" hay "+=", "-="…).
+// Assign là a = b, a.b = c, a[b] = c, và a += b… (Op là "=" hay "+=", "-="…); hay [a, b] = c, ({ a } = c): Pattern khác
+// nil, Target nil, các tên của mẫu là các biến đã khai.
 type Assign struct {
-	Pos    Pos
-	Op     string
-	Target Expression // *Identifier, *Member, *Index
-	Value  Expression
+	Pos     Pos
+	Op      string
+	Target  Expression // *Identifier, *Member, *Index
+	Pattern *Pattern
+	Value   Expression
 }
 
 func (e *Identifier) At() Pos  { return e.Pos }

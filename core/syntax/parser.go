@@ -287,6 +287,9 @@ func (p *parser) statement() Statement {
 		}
 	}
 	if p.is("{") {
+		if p.closedBefore("=") {
+			p.fail(t.Pos, "a line that starts with { is a block: write ({ a, b } = …) to give to names")
+		}
 		return p.block()
 	}
 	s := &ExpressionStatement{Pos: t.Pos, Value: p.expression()}
@@ -399,6 +402,9 @@ func (p *parser) target(property *PatternProperty) {
 	property.Pos = p.peek().Pos
 	property.Name = p.name("a name")
 	p.checkBindable(property.Pos, property.Name)
+	if t := p.peek(); p.is(".") || p.is("[") {
+		p.fail(t.Pos, "a pattern gives to names: take the value in a name, then write %s%s… = name", property.Name, t.Text)
+	}
 }
 
 // listPattern là [a, , b = 1, { c }, ...rest]: một chỗ trống bỏ qua phần tử ấy.
@@ -524,6 +530,10 @@ func (p *parser) assignment() Expression {
 	if arrow := p.arrow(); arrow != nil {
 		return arrow
 	}
+	if (p.is("[") || p.is("{")) && p.closedBefore("=") {
+		pattern := p.pattern()
+		return &Assign{Pos: p.take().Pos, Op: "=", Pattern: pattern, Value: p.assignment()}
+	}
 	left := p.conditional()
 	t := p.peek()
 	if t.Kind == Punct && assignOperators[t.Text] {
@@ -543,6 +553,28 @@ func (p *parser) assignment() Expression {
 	return left
 }
 
+// closedBefore là dấu đóng khớp với dấu mở đang đứng ( [ { có text ngay sau nó: (…) => là các tham số, […] = là một mẫu.
+func (p *parser) closedBefore(text string) bool {
+	depth := 0
+	for i := p.at; p.tokens[i].Kind != EOF; i++ {
+		t := p.tokens[i]
+		if t.Kind != Punct {
+			continue
+		}
+		switch t.Text {
+		case "(", "[", "{":
+			depth++
+		case ")", "]", "}":
+			depth--
+		}
+		if depth == 0 {
+			next := p.tokens[i+1]
+			return next.Kind == Punct && next.Text == text
+		}
+	}
+	return false
+}
+
 // arrow đọc một hàm mũi tên ở chỗ đang đứng, hay trả nil (không phải hàm mũi tên): x => …, (…) => ….
 func (p *parser) arrow() Expression {
 	t := p.peek()
@@ -554,31 +586,8 @@ func (p *parser) arrow() Expression {
 		p.take()
 		return &Arrow{Pos: t.Pos, Parameters: []Parameter{{Pos: t.Pos, Name: t.Text}}, Body: p.arrowBody()}
 	}
-	if !p.is("(") {
+	if !p.is("(") || !p.closedBefore("=>") {
 		return nil
-	}
-	// (…) là tham số khi dấu ) khớp với nó đứng ngay trước =>
-	depth := 0
-	for i := p.at; i < len(p.tokens); i++ {
-		u := p.tokens[i]
-		if u.Kind == EOF {
-			return nil
-		}
-		if u.Kind != Punct {
-			continue
-		}
-		switch u.Text {
-		case "(", "[", "{":
-			depth++
-		case ")", "]", "}":
-			depth--
-		}
-		if depth == 0 {
-			if next := p.tokens[min(i+1, len(p.tokens)-1)]; next.Kind != Punct || next.Text != "=>" {
-				return nil
-			}
-			break
-		}
 	}
 	at := p.take().Pos // (
 	var parameters []Parameter
@@ -834,6 +843,9 @@ func (p *parser) postfix() Expression {
 		case "[":
 			p.take()
 			e = &Index{Pos: t.Pos, Object: e, Index: p.expression(), Optional: optional}
+			if t.Newline && p.is(",") {
+				p.fail(t.Pos, "this [ goes on with the line above, as in JavaScript: end that line with ;")
+			}
 			p.expect("]")
 		case "(":
 			p.take()

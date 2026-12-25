@@ -46,6 +46,7 @@ func Compile(program *syntax.Program, options Options) (main *Function, err erro
 			names:        map[*syntax.Identifier]*binding{},
 			declared:     map[*syntax.Declaration]*binding{},
 			patterns:     map[*syntax.Declaration][]*binding{},
+			assigned:     map[*syntax.Assign][]*binding{},
 			loopBindings: map[syntax.Statement][]*binding{},
 			temps:        map[*syntax.Update]*binding{},
 			params:       map[*syntax.Arrow][]*binding{},
@@ -266,7 +267,7 @@ func (c *compiler) statement(s syntax.Statement) {
 		if s.Pattern != nil {
 			c.expression(s.Init)
 			next := 0
-			c.destructure(s.Pattern, c.patterns[s], &next)
+			c.destructure(s.Pattern, c.patterns[s], &next, c.declare)
 			c.emit(POP, 0, 0)
 			return
 		}
@@ -312,7 +313,7 @@ func (c *compiler) statement(s syntax.Statement) {
 		if s.Pattern != nil {
 			c.cells(names[2:])
 			next := 0
-			c.destructure(s.Pattern, names[2:], &next)
+			c.destructure(s.Pattern, names[2:], &next, c.declare)
 			c.emit(POP, 0, 0)
 		} else {
 			c.declare(names[2])
@@ -388,8 +389,8 @@ func (c *compiler) declare(b *binding) {
 }
 
 // destructure đọc pattern từ giá trị trên đỉnh (để nó, hay mảng của nó, lại): mỗi khoá hay chỗ GET, undefined thì giá trị mặc định, rồi ghi vào
-// tên của nó hay đọc tiếp một pattern lồng.
-func (c *compiler) destructure(pattern *syntax.Pattern, bindings []*binding, next *int) {
+// tên của nó hay đọc tiếp một pattern lồng. write là declare với các tên mẫu khai, store với các biến đã có.
+func (c *compiler) destructure(pattern *syntax.Pattern, bindings []*binding, next *int, write func(*binding)) {
 	if pattern.List {
 		c.at = pattern.Pos
 		c.emit(MAKE, 0, List)
@@ -400,7 +401,7 @@ func (c *compiler) destructure(pattern *syntax.Pattern, bindings []*binding, nex
 		place, _ := strconv.Atoi(p.Key) // của một mẫu List
 		if p.Rest && pattern.List {
 			c.emit(MAKE, place, Tail)
-			c.declare(bindings[*next])
+			write(bindings[*next])
 			*next++
 			continue
 		}
@@ -412,7 +413,7 @@ func (c *compiler) destructure(pattern *syntax.Pattern, bindings []*binding, nex
 				}
 			}
 			c.emit(MAKE, c.constant(value.Struct(value.NewShape(taken))), Rest)
-			c.declare(bindings[*next])
+			write(bindings[*next])
 			*next++
 			continue
 		}
@@ -432,11 +433,11 @@ func (c *compiler) destructure(pattern *syntax.Pattern, bindings []*binding, nex
 			c.patch(keep)
 		}
 		if p.Pattern != nil {
-			c.destructure(p.Pattern, bindings, next)
+			c.destructure(p.Pattern, bindings, next, write)
 			c.emit(POP, 0, 0)
 			continue
 		}
-		c.declare(bindings[*next])
+		write(bindings[*next])
 		*next++
 	}
 }
@@ -764,8 +765,17 @@ func (c *compiler) expression(e syntax.Expression) {
 	}
 }
 
-// assign là a = v, a.b = v, a[k] = v, và các phép gộp (a += v): giá trị của phép gán ở lại trên ngăn xếp.
+// assign là a = v, a.b = v, a[k] = v, [a, b] = v, và các phép gộp (a += v): giá trị của phép gán ở lại trên ngăn xếp.
 func (c *compiler) assign(e *syntax.Assign) {
+	if e.Pattern != nil { // [a, b] = [b, a]: vế phải có trọn trước khi ghi tên nào, và là giá trị của phép gán
+		c.expression(e.Value)
+		c.at = e.Pos
+		c.emit(DUP, 1, 0)
+		next := 0
+		c.destructure(e.Pattern, c.assigned[e], &next, c.store)
+		c.emit(POP, 0, 0)
+		return
+	}
 	compound := e.Op != "="
 	op := strings.TrimSuffix(e.Op, "=")
 	switch target := e.Target.(type) {
@@ -941,7 +951,7 @@ func (c *compiler) arrow(e *syntax.Arrow, name string) {
 			}
 			if p.Pattern != nil {
 				c.emit(LOAD, b.slot, Slot)
-				c.destructure(p.Pattern, names, &next)
+				c.destructure(p.Pattern, names, &next, c.declare)
 				c.emit(POP, 0, 0)
 			} else if b.captured {
 				c.emit(LOAD, b.slot, Slot)

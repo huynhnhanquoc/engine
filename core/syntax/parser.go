@@ -276,7 +276,7 @@ func (p *parser) statement() Statement {
 		case "try", "catch", "finally":
 			p.fail(t.Pos, "Kitwork has no try: wrap one call in safe(() => …)")
 		case "throw":
-			p.fail(t.Pos, "throw comes in a later slice of the engine3 runtime")
+			p.fail(t.Pos, "Kitwork has no throw: write return error(\"…\")")
 		case "switch":
 			p.fail(t.Pos, "switch comes in a later slice of the engine3 runtime")
 		case "export":

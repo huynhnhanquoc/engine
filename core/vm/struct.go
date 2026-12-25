@@ -78,11 +78,12 @@ func (vm VM) Library(name string, library value.Value) VM {
 	return vm
 }
 
-// rootGlobals là các tên toàn cục của một VM chưa đặt: các tên thuần của core/global, cùng console viết ra os.Stdout,
+// rootGlobals là các tên toàn cục của một VM chưa đặt: các tên thuần của core/global (Table, Program), cùng console viết ra os.Stdout,
 // không đầu dòng (quyền của gốc). Một VM cấp console khác cho code của nó bằng Global("console", global.Console(w,
 // lead)) (17/12/2026: console là quyền của nút, không của cả tiến trình).
 var rootGlobals = func() map[string]value.Value {
 	globals := maps.Clone(global.Table())
+	maps.Copy(globals, global.Program())
 	globals["console"] = global.Console(os.Stdout, "")
 	return globals
 }()

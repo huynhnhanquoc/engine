@@ -21,6 +21,8 @@ import (
 // Tập mã đóng (owner 23/11: chỉ các mã engine3 đang sinh, thêm một mã khi một việc thật cần, như TIMEOUT khi http tới;
 // tên theo engine đầu tiên). test/value/codes_test.go giữ mọi Fail và Errorf của engine3 trong tập này.
 const (
+	// FailCode là lỗi code .work tự báo: return error("…") (25/12 thêm khi safe tới). Tên của engine2.
+	FailCode = "FAIL"
 	// TypeCode là một phép trên loại nó không nhận: đọc thuộc tính của undefined, gọi thứ không phải hàm, ghi vào
 	// object đã đóng băng. TypeError của JavaScript.
 	TypeCode = "TYPE"
@@ -45,6 +47,10 @@ const (
 	// thêm), lỗi của SQLite. Tên của engine2 (24/11 thêm khi database của engine3 tới).
 	DatabaseCode = "DATABASE"
 )
+
+// ErrTooDeep là lỗi của các lời gọi lồng nhau quá sâu (runtime.maxDepth): errors.Is nhận ra nó, vì mã RANGE của nó là
+// của JavaScript và nhiều lỗi khác cũng mang.
+var ErrTooDeep = errors.New("maximum call stack size exceeded")
 
 // Invalid là một lỗi, lời báo tiếng Anh dựng bằng fmt.Errorf. Chuỗi định dạng luôn là hằng: %q cho chữ người viết,
 // %s cho Typeof, %d cho số nguyên, %w để bọc một lỗi của Go (value.Invalid("listen: %w", err)).

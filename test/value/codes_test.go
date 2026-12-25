@@ -62,7 +62,7 @@ func d() { _ = value.Fail("ANOTHER_MODULE", "its codes are its own") }`)
 // outsideTheSet đọc mọi file .go dưới root (trừ thư mục test, thư mục ẩn, module khác, file _test.go) và trả một dòng cho mỗi lời
 // gọi Fail hay Errorf mà mã không phải một hằng của tập; seen là các thư mục có lời gọi, đường dẫn tính từ root.
 func outsideTheSet(root string) (problems []string, seen map[string]bool, err error) {
-	set := map[string]bool{"TypeCode": true, "RangeCode": true, "InvalidInputCode": true, "EnergyCode": true, "MemoryCode": true, "CancelledCode": true, "DatabaseCode": true}
+	set := map[string]bool{"TypeCode": true, "RangeCode": true, "InvalidInputCode": true, "EnergyCode": true, "MemoryCode": true, "CancelledCode": true, "DatabaseCode": true, "FailCode": true}
 	seen = map[string]bool{}
 	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -120,7 +120,7 @@ func outsideTheSet(root string) (problems []string, seen map[string]bool, err er
 			}
 			// Fail chuyển tiếp tham số code của nó cho Errorf: chỗ duy nhất mã không phải một hằng
 			if !set[code] && !(inValue && code == "code") {
-				problems = append(problems, path+": "+name+" takes a code of the set (TypeCode, RangeCode, InvalidInputCode, EnergyCode, MemoryCode, CancelledCode, DatabaseCode), got "+written(call.Args[0]))
+				problems = append(problems, path+": "+name+" takes a code of the set (TypeCode, RangeCode, InvalidInputCode, EnergyCode, MemoryCode, CancelledCode, DatabaseCode, FailCode), got "+written(call.Args[0]))
 			}
 			return true
 		})

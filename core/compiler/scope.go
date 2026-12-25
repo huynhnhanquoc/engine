@@ -183,6 +183,23 @@ func (r *resolver) lookup(at syntax.Pos, name string) *binding {
 	return nil
 }
 
+// builtin là e gọi đúng tên toàn cục name: chương trình khai hay import một tên như thế thì đó là của nó.
+func (r *resolver) builtin(e syntax.Expression, name string) bool {
+	id, ok := e.(*syntax.Identifier)
+	return ok && id.Name == name && r.names[id] != nil && r.names[id].kind == constantBinding && r.names[id].declared == (syntax.Pos{})
+}
+
+// safe kiểm đối số của safe(…): safe(JSON.parse(text)) chạy JSON.parse trước safe, nên lỗi của nó không ai giữ.
+func (r *resolver) safe(call *syntax.Call) {
+	if len(call.Arguments) == 1 {
+		switch call.Arguments[0].(type) {
+		case *syntax.Arrow, *syntax.Identifier, *syntax.Member, *syntax.Index, *syntax.Chain, *syntax.Logical, *syntax.Conditional:
+			return
+		}
+	}
+	r.fail(call.Callee.At(), "safe takes one function: write safe(() => …)")
+}
+
 // captureOf thêm b vào các ô f bắt được, và vào của mọi hàm giữa f và hàm giữ b.
 func (r *resolver) captureOf(f *function, b *binding) int {
 	if i, found := f.capture[b]; found {
@@ -267,6 +284,10 @@ func (r *resolver) statement(s syntax.Statement) {
 		f.blocks = f.blocks[:len(f.blocks)-1]
 	case *syntax.ExpressionStatement:
 		r.expression(s.Value)
+		// error(…) dừng hàm như return: dòng ấy phải nói thế. Cấp cao nhất của file thì đứng riêng được
+		if call, ok := s.Value.(*syntax.Call); ok && r.current.parent != nil && r.builtin(call.Callee, "error") {
+			r.fail(s.Pos, "error(…) stops the function: write return error(…)")
+		}
 	case *syntax.Return:
 		if s.Value != nil {
 			r.expression(s.Value)
@@ -316,6 +337,9 @@ func (r *resolver) expression(e syntax.Expression) {
 		r.expression(e.Index)
 	case *syntax.Call:
 		r.expression(e.Callee)
+		if r.builtin(e.Callee, "safe") {
+			r.safe(e)
+		}
 		for _, a := range e.Arguments {
 			r.expression(a)
 		}

@@ -89,6 +89,22 @@ return db.filter((items) => items.id === 1);`), 0o644)
 		t.Fatalf("expected helpful statement word hint, got %v", bad.Error())
 	}
 
+	// safe thu lỗi của database: thiếu bảng là mã DATABASE, chương trình chạy tiếp
+	safeFile := filepath.Join(root, "safe.work")
+	_ = os.WriteFile(safeFile, []byte(`import { id, struct } from "schema";
+import { connection } from "database";
+const ghosts = struct({ id: id() });
+const db = connection().tables({ ghosts });
+const found = safe(() => db.first((ghosts) => ghosts.id === 1));
+return JSON.stringify([typeof found.value, found.error.code, found.error.at.slice(-4)]);`), 0o644)
+	held := vm.New().
+		Library("schema", database.SchemaLibrary()).
+		Library("database", database.Library(files, root, "apps/shop")).
+		Run(safeFile)
+	if held.String() != `["undefined","DATABASE","5:29"]` {
+		t.Fatalf("safe of a statement that fails: %s %v", held.String(), held.Error())
+	}
+
 	// ...products là mọi đối số, không phải một bảng
 	restFile := filepath.Join(root, "rest.work")
 	_ = os.WriteFile(restFile, []byte(strings.Replace(source, "const first", "const all = db.first((...products) => products.id === 1);\nconst first", 1)), 0o644)

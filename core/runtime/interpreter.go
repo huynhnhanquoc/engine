@@ -16,7 +16,7 @@ import (
 // (chỗ trong cùng thắng: lỗi từ một hàm được gọi giữ chỗ trong hàm ấy).
 func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) value.Value {
 	if m.depth >= maxDepth {
-		return value.RangeError("maximum call stack size exceeded")
+		return value.RangeError("%w", value.ErrTooDeep)
 	}
 	m.depth++
 	defer func() { m.depth-- }()

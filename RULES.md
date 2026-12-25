@@ -209,7 +209,7 @@ không có, lỗi) và quyết ngay ở đó. Không có chữ `.tenant(…)` ha
 const web = website()
   .guard((context) => {
     const found = safe(() => domains.first(({ domains }) => domains.host === context.request.hostname));
-    if (!found.ok) return context.status(503).text("Try again later");      // lỗi
+    if (found.error) return context.status(503).text("Try again later");    // lỗi
     if (!found.value) return context.status(404).text("Domain not set up"); // không có
     return context.next({ tenant: found.value });                           // có
   })

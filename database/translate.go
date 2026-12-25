@@ -111,7 +111,7 @@ func (t *translator) body(word string) (syntax.Expression, error) {
 	if arrow == nil {
 		return nil, fmt.Errorf("%s takes a function (table) => …", word)
 	}
-	if len(arrow.Parameters) != 1 || arrow.Parameters[0].Default != nil {
+	if len(arrow.Parameters) != 1 || arrow.Parameters[0].Name == "" || arrow.Parameters[0].Default != nil {
 		return nil, t.fail(arrow.Pos, "%s takes a function of one table, like (orders) => …", word)
 	}
 	t.param = arrow.Parameters[0].Name

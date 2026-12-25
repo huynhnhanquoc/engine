@@ -55,8 +55,8 @@ type resolution struct {
 	patterns     map[*syntax.Declaration][]*binding // mỗi tên của một khai báo giải cấu trúc, theo thứ tự Names()
 	loopBindings map[syntax.Statement][]*binding    // For: biến đếm; ForOf: danh sách, chỉ số (hai slot liền nhau), rồi các tên của mỗi vòng
 	temps        map[*syntax.Update]*binding        // a.b++, a[k]++: slot giữ giá trị cũ
-	params       map[*syntax.Arrow][]*binding
-	functions    map[syntax.Node]*function // *syntax.Arrow, và *syntax.Program cho thân file
+	params       map[*syntax.Arrow][]*binding       // mỗi tham số, theo thứ tự (một tham số { … } là một slot ẩn), rồi mọi tên của các tham số { … }
+	functions    map[syntax.Node]*function          // *syntax.Arrow, và *syntax.Program cho thân file
 	program      *function
 }
 
@@ -359,17 +359,30 @@ func (r *resolver) expression(e syntax.Expression) {
 func (r *resolver) arrow(e *syntax.Arrow) {
 	f := r.enterFunction(e)
 	f.blocks = append(f.blocks, map[string]*binding{})
-	var params []*binding
-	for _, p := range e.Parameters {
-		b := r.declare(p.Pos, p.Name, false)
-		params = append(params, b)
+	var params, names []*binding
+	for _, p := range e.Parameters { // đối số thứ i ở slot i: các tên của { … } tới sau mọi tham số
+		if p.Pattern != nil {
+			params = append(params, r.hidden())
+		} else {
+			params = append(params, r.declare(p.Pos, p.Name, false))
+		}
 	}
+	for _, p := range e.Parameters {
+		if p.Pattern != nil {
+			names = append(names, r.declarePattern(p.Pattern, false)...)
+		}
+	}
+	next := 0
 	for i, p := range e.Parameters {
 		if p.Default != nil {
 			r.expression(p.Default)
 		}
 		params[i].initialized = true
+		if p.Pattern != nil {
+			r.pattern(p.Pattern, names, &next)
+		}
 	}
+	params = append(params, names...)
 	r.params[e] = params
 	switch body := e.Body.(type) {
 	case *syntax.Block:

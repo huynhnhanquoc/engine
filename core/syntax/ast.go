@@ -234,10 +234,12 @@ type Arrow struct {
 	Body       Node
 }
 
-// Parameter là một tham số: tên, và giá trị mặc định (nil khi không có).
+// Parameter là một tham số: một tên, hay { a, b: c } giải cấu trúc đối số (Pattern, Name trống), và giá trị mặc định
+// (nil khi không có).
 type Parameter struct {
 	Pos     Pos
 	Name    string
+	Pattern *ObjectPattern
 	Default Expression
 }
 

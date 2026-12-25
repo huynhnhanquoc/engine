@@ -89,6 +89,17 @@ return db.filter((items) => items.id === 1);`), 0o644)
 		t.Fatalf("expected helpful statement word hint, got %v", bad.Error())
 	}
 
+	// tham số của một điều kiện là tên của bảng: { … } không nêu bảng nào
+	patternFile := filepath.Join(root, "pattern.work")
+	_ = os.WriteFile(patternFile, []byte(strings.Replace(source, "const first", "const picked = db.first(({ id }) => id === 1);\nconst first", 1)), 0o644)
+	picked := vm.New().
+		Library("schema", database.SchemaLibrary()).
+		Library("database", database.Library(files, root, "apps/shop")).
+		Run(patternFile)
+	if !picked.IsInvalid() || !strings.Contains(picked.Error().Error(), "takes a function of one table, like (orders) => …") {
+		t.Fatalf("expected the error of a condition without a table, got %v %v", picked, picked.Error())
+	}
+
 	// điều kiện đọc một biến khai sau câu lệnh: câu lệnh không chạy hàm ấy mà đọc biến của nó, vẫn cùng lỗi
 	earlyFile := filepath.Join(root, "early.work")
 	_ = os.WriteFile(earlyFile, []byte(strings.Replace(source, "const first", "const early = db.first((products) => products.id === wanted);\nconst wanted = 1;\nconst first", 1)), 0o644)

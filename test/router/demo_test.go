@@ -370,6 +370,27 @@ func TestRouterCheck(t *testing.T) {
 	}
 }
 
+// TestRouterDestructuredContext: guard và handler nhận context bằng { … }; bộ đọc lúc nạp vẫn đếm một tham số.
+func TestRouterDestructuredContext(t *testing.T) {
+	s := one(t, `return router()
+  .guard(({ request, status, next }) => {
+    if (request.header("x-stop") !== null) {
+      return status(403).error("stopped");
+    }
+    return next();
+  })
+  .get(({ request, json }) => json({ path: request.path }));`)
+	if err := load(s); err != nil {
+		t.Fatal(err)
+	}
+	if w := fetch(t, s, "GET", "/", nil); w.Code != 200 || !strings.Contains(w.Body.String(), `"path":"/"`) {
+		t.Errorf("got %d %s", w.Code, w.Body)
+	}
+	if w := fetch(t, s, "GET", "/", map[string]string{"x-stop": "1"}); w.Code != 403 {
+		t.Errorf("got %d %s", w.Code, w.Body)
+	}
+}
+
 // TestRouterCheckPasses: hàm đúng không bao giờ bị từ chối; thứ engine không hiểu chắc (gọi một hàm khác, trả một biến)
 // để lúc chạy kiểm, và lúc chạy vẫn bắt nó.
 func TestRouterCheckPasses(t *testing.T) {

@@ -347,7 +347,7 @@ func (p *parser) declarations() []Statement {
 	return list
 }
 
-// pattern là { a, b: c, d = 1, e: { f } } bên trái một khai báo hay của for…of.
+// pattern là { a, b: c, d = 1, e: { f } } bên trái một khai báo, của for…of hay của một tham số.
 func (p *parser) pattern() *ObjectPattern {
 	pattern := &ObjectPattern{Pos: p.expect("{").Pos}
 	for !p.is("}") {
@@ -544,20 +544,24 @@ func (p *parser) arrow() Expression {
 	var parameters []Parameter
 	for !p.is(")") {
 		u := p.peek()
-		if p.is("{") || p.is("[") {
-			p.fail(u.Pos, "destructuring parameters come in a later slice of the engine3 runtime: write (context) => context.x")
+		if p.is("[") {
+			p.fail(u.Pos, "array destructuring comes in a later slice of the engine3 runtime: write (pair) => pair[0]")
 		}
 		if p.is("...") {
 			p.fail(u.Pos, "rest parameters come in a later slice of the engine3 runtime")
 		}
-		name := p.name("a parameter name")
-		p.checkBindable(u.Pos, name)
-		for _, other := range parameters {
-			if other.Name == name {
-				p.fail(u.Pos, "the parameter %s is written twice", name)
+		parameter := Parameter{Pos: u.Pos}
+		if p.is("{") {
+			parameter.Pattern = p.pattern()
+		} else {
+			parameter.Name = p.name("a parameter name")
+			p.checkBindable(u.Pos, parameter.Name)
+			for _, other := range parameters {
+				if other.Name == parameter.Name {
+					p.fail(u.Pos, "the parameter %s is written twice", parameter.Name)
+				}
 			}
 		}
-		parameter := Parameter{Pos: u.Pos, Name: name}
 		if p.accept("=") {
 			parameter.Default = p.assignment()
 		}

@@ -74,6 +74,19 @@ return [c.k11, c.k3, o.k3, o.extra, Object.keys(c).length, Object.keys(o).length
 		{"a spread in a function its calls share", `const tag = (row) => ({ ...row, seen: true });
 const a = tag({ id: 1 }), b = tag({ id: 2, x: 0 }); a.more = 1; return [a, b, tag({})];`,
 			`[{"id":1,"seen":true,"more":1},{"id":2,"x":0,"seen":true},{"seen":true}]`},
+		// --- tham số { … } (25/12/2026): kết quả như node ---
+		{"a destructured parameter", "return [{ id: 1, name: \"a\" }, { id: 2, name: \"b\" }].map(({ id, name }) => `${id}: ${name}`);", `["1: a","2: b"]`},
+		{"its defaults, renames and nested patterns", `const f = ({ a, b: c, d: { e = 3 } = {} } = {}, x = a, { y } = { y: x }) => [a, c, e, x, y];
+return [f(), f({ a: 1, b: 2, d: { e: 9 } }), f({ a: 1 }, 5, { y: 6 }), f(undefined, 1)];`, `[[null,null,3,null,null],[1,2,9,1,1],[1,null,3,5,6],[null,null,3,1,1]]`},
+		{"among other parameters", `const f = (x, { a }, y, { b }) => [x, a, y, b]; return f(1, { a: 2 }, 3, { b: 4 }, 5);`, `[1,2,3,4]`},
+		{"two in a comparison", `return [3, 1, 2].map((n) => ({ n })).sort(({ n: a }, { n: b }) => a - b).map(({ n }) => n);`, `[1,2,3]`},
+		{"a name an inner function reads and writes", `const f = ({ a, get = () => a }) => { a = a + 1; const add = () => { a = a + 10; }; add(); return [a, get()]; };
+return [f({ a: 1 }), f({ a: 2 })];`, `[[12,12],[13,13]]`},
+		{"an earlier default reads it later", `const f = (get = () => a, { a }) => get(); return f(undefined, { a: 4 });`, `4`},
+		{"each call has its own names", `const f = ({ k }) => () => k; const x = f({ k: 1 }), y = f({ k: 2 }); return [x(), y(), x()];`, `[1,2,1]`},
+		{"writing a name leaves the argument", `const o = { a: 1 }; const f = ({ a }) => { a = 9; return a; }; return [f(o), o];`, `[9,{"a":1}]`},
+		{"of a text and an array", `const f = ({ length }) => length; return [f("abc"), f([1, 2]), f({})];`, `[3,2,null]`},
+		{"a parameter hides a name around it", `const id = 1; const f = ({ id }) => id; return [f({ id: 2 }), id];`, `[2,1]`},
 		// --- delete (25/12/2026): kết quả như node ---
 		{"delete a key", `const o = { a: 1, b: 2, c: 3 }; const k = "c"; return [delete o.a, delete o[k], o, Object.keys(o)];`, `[true,true,{"b":2},["b"]]`},
 		{"delete a key it has not", `const o = Object.freeze({ a: 1 }); return [delete o.b, delete o["c"], o];`, `[true,true,{"a":1}]`},
@@ -175,6 +188,12 @@ func TestLanguageErrors(t *testing.T) {
 		{"spread of a number", "return [...5];", "TYPE test.work:1:8: number is not iterable: ... spreads an array or a string"},
 		{"spread of a library", "return { ...Math };", "TYPE test.work:1:10: Math is a library, not data"},
 		{"spread of a library after a key", "return { a: 1, ...Math };", "TYPE test.work:1:16: Math is a library, not data"},
+		{"a destructured parameter without its argument", "const f = ({ a, b }) => a;\nf();", "TYPE test.work:1:14: cannot read properties of undefined (reading \"a\")"},
+		{"a parameter twice, once in a pattern", "const f = ({ a }, a) => a;", "test.work:1:14: a is declared twice: first at 1:19"},
+		{"a name twice in a parameter", "const f = ({ a, b: a }) => a;", "test.work:1:20: a is declared twice: first at 1:14"},
+		{"let of a name a pattern took", "const f = ({ a }) => { let a = 1; return a; };", "test.work:1:28: a is declared twice: first as a parameter at 1:14"},
+		{"a default that calls for a name after it", "const f = ({ a = (() => b)(), b }) => a;\nreturn f({ b: 1 });", " test.work:1:25: b is used before its declaration at 1:31"},
+		{"an array pattern", "const f = ([a]) => a;", "test.work:1:12: array destructuring comes in a later slice of the engine3 runtime: write (pair) => pair[0]"},
 		{"delete a name", "let a = 1;\ndelete a;", "test.work:2:1: delete takes a key: delete a.b or delete a[b]"},
 		{"delete a call", "const f = () => 1; delete f();", "test.work:1:20: delete takes a key: delete a.b or delete a[b]"},
 		{"delete on undefined", "const o = {};\ndelete o.a.b;", "TYPE test.work:2:12: cannot delete properties of undefined (deleting \"b\")"},

@@ -119,7 +119,7 @@ func Compile(program *syntax.Program, options Options) (main *Function, err erro
 	r.leaveFunction()
 
 	c := &compiler{resolution: r.resolution}
-	main = c.function(program, "", nil, func(f *Function) {
+	main = c.function(program, "", 0, func(f *Function) {
 		c.lift(top)
 		for _, s := range program.Body {
 			c.statement(s)
@@ -169,10 +169,10 @@ func (c *compiler) exports(program *syntax.Program) {
 }
 
 // function sinh một Function cho node (thân file hay một hàm mũi tên): body viết các lệnh.
-func (c *compiler) function(node syntax.Node, name string, parameters []*binding, body func(*Function)) *Function {
+func (c *compiler) function(node syntax.Node, name string, parameters int, body func(*Function)) *Function {
 	outer, outerScope := c.out, c.scope
 	scope := c.functions[node]
-	f := &Function{Name: name, File: c.file, Pos: node.At(), Parameters: len(parameters), Locals: scope.locals, Cells: scope.cells}
+	f := &Function{Name: name, File: c.file, Pos: node.At(), Parameters: parameters, Locals: scope.locals, Cells: scope.cells}
 	for _, b := range scope.captures {
 		if b.owner == scope.parent {
 			f.Captures = append(f.Captures, Capture{FromCell: true, Index: b.cell, Name: b.name})
@@ -835,9 +835,10 @@ func (c *compiler) fail(at syntax.Pos, format string, arguments ...any) {
 // arrow sinh hàm con cho một hàm mũi tên rồi đẩy closure của nó (LAMBDA).
 func (c *compiler) arrow(e *syntax.Arrow, name string) {
 	params := c.params[e]
-	child := c.function(e, name, params, func(f *Function) {
+	names, next := params[len(e.Parameters):], 0 // các tên của tham số { … }
+	child := c.function(e, name, len(e.Parameters), func(f *Function) {
 		// từng tham số, theo thứ tự viết: còn undefined thì tính giá trị mặc định của nó, rồi bị bắt thì chuyển từ slot vào
-		// ô của nó, để giá trị mặc định của tham số sau đọc và bắt được nó
+		// ô của nó, để giá trị mặc định của tham số sau đọc và bắt được nó; tham số { … } thì giải cấu trúc đối số của nó
 		c.at = e.Pos
 		c.cells(params)
 		for i, p := range e.Parameters {
@@ -852,7 +853,11 @@ func (c *compiler) arrow(e *syntax.Arrow, name string) {
 				c.emit(STORE, b.slot, Slot)
 				c.patch(skip)
 			}
-			if b.captured {
+			if p.Pattern != nil {
+				c.emit(LOAD, b.slot, Slot)
+				c.destructure(p.Pattern, names, &next)
+				c.emit(POP, 0, 0)
+			} else if b.captured {
 				c.emit(LOAD, b.slot, Slot)
 				c.declare(b)
 			}

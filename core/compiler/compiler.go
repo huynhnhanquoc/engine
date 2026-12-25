@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/huynhnhanquoc/engine/core/syntax"
@@ -386,12 +387,23 @@ func (c *compiler) declare(b *binding) {
 	c.store(b)
 }
 
-// destructure đọc pattern từ object trên đỉnh (để nó lại): mỗi khoá GET, undefined thì giá trị mặc định, rồi ghi vào
+// destructure đọc pattern từ giá trị trên đỉnh (để nó, hay mảng của nó, lại): mỗi khoá hay chỗ GET, undefined thì giá trị mặc định, rồi ghi vào
 // tên của nó hay đọc tiếp một pattern lồng.
-func (c *compiler) destructure(pattern *syntax.ObjectPattern, bindings []*binding, next *int) {
+func (c *compiler) destructure(pattern *syntax.Pattern, bindings []*binding, next *int) {
+	if pattern.List {
+		c.at = pattern.Pos
+		c.emit(MAKE, 0, List)
+	}
 	for i, p := range pattern.Properties {
 		c.at = p.Pos
 		c.emit(DUP, 1, 0)
+		place, _ := strconv.Atoi(p.Key) // của một mẫu List
+		if p.Rest && pattern.List {
+			c.emit(MAKE, place, Tail)
+			c.declare(bindings[*next])
+			*next++
+			continue
+		}
 		if p.Rest {
 			var taken []string
 			for _, before := range pattern.Properties[:i] {
@@ -404,7 +416,12 @@ func (c *compiler) destructure(pattern *syntax.ObjectPattern, bindings []*bindin
 			*next++
 			continue
 		}
-		c.emit(GET, c.constant(value.String(p.Key)), Named)
+		if pattern.List {
+			c.push(value.Number(float64(place)))
+			c.emit(GET, 0, Keyed)
+		} else {
+			c.emit(GET, c.constant(value.String(p.Key)), Named)
+		}
 		if p.Default != nil {
 			c.emit(DUP, 1, 0)
 			c.undefined()

@@ -44,23 +44,26 @@ type Declaration struct {
 	Const   bool
 	Export  bool // export const x = …: một tên file khác import được
 	Name    string
-	Pattern *ObjectPattern // giải cấu trúc; nil khi khai một tên
-	Init    Expression     // nil: let x;
+	Pattern *Pattern   // giải cấu trúc; nil khi khai một tên
+	Init    Expression // nil: let x;
 }
 
-// ObjectPattern là { a, b: c, d = 1, e: { f } } bên trái một khai báo.
-type ObjectPattern struct {
+// Pattern là { a, b: c, d = 1, e: { f } } hay, khi List, [a, , b = 1, ...c] bên trái một khai báo: khoá của mỗi tên trong
+// một mẫu List là chỗ của nó, "0", "1"…
+type Pattern struct {
 	Pos        Pos
+	List       bool
 	Properties []PatternProperty
 }
 
-// PatternProperty là một khoá của ObjectPattern: khoá đọc, rồi tên nhận nó (Name) hay một mẫu lồng (Pattern), và giá
-// trị mặc định khi khoá đọc ra undefined. Rest là ...rest, sau cùng: Name nhận một object của các khoá mẫu không nêu.
+// PatternProperty là một khoá của Pattern: khoá đọc, rồi tên nhận nó (Name) hay một mẫu lồng (Pattern), và giá
+// trị mặc định khi khoá đọc ra undefined. Rest là ...rest, sau cùng: Name nhận một object của các khoá mẫu không nêu, hay
+// một mảng của các phần tử từ Key.
 type PatternProperty struct {
 	Pos     Pos
 	Key     string
 	Name    string
-	Pattern *ObjectPattern
+	Pattern *Pattern
 	Default Expression
 	Rest    bool
 }
@@ -78,7 +81,7 @@ type For struct {
 type ForOf struct {
 	Pos      Pos
 	Name     string
-	Pattern  *ObjectPattern
+	Pattern  *Pattern
 	Iterable Expression
 	Body     Statement
 }
@@ -88,7 +91,7 @@ type Break struct{ Pos Pos }
 type Continue struct{ Pos Pos }
 
 // Names là các tên một mẫu khai, theo thứ tự viết.
-func (p *ObjectPattern) Names() []PatternProperty {
+func (p *Pattern) Names() []PatternProperty {
 	var names []PatternProperty
 	for _, property := range p.Properties {
 		if property.Pattern != nil {
@@ -245,12 +248,12 @@ type Arrow struct {
 	Body       Node
 }
 
-// Parameter là một tham số: một tên, hay { a, b: c } giải cấu trúc đối số (Pattern, Name trống), và giá trị mặc định
+// Parameter là một tham số: một tên, hay { a, b: c }, [a, b] giải cấu trúc đối số (Pattern, Name trống), và giá trị mặc định
 // (nil khi không có). Rest là ...rest, tham số cuối: một mảng của các đối số còn lại.
 type Parameter struct {
 	Pos     Pos
 	Name    string
-	Pattern *ObjectPattern
+	Pattern *Pattern
 	Default Expression
 	Rest    bool
 }

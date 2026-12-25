@@ -27,7 +27,7 @@ const (
 	GET    // B = Named: obj → obj[Constants[A]]; B = Keyed: obj key → obj[key]
 	SET    // B = Named: obj v → v, sau khi obj[Constants[A]] = v; B = Keyed: obj key v → v
 	DELETE // B = Named: obj → true, sau khi gỡ khoá Constants[A] của obj; B = Keyed: obj key → true
-	MAKE   // A phần tử trên ngăn xếp → loại B: Array, Object (A cặp khoá, giá trị), Template (A phần nối thành chữ), Join (A mảng hay giá trị trải ra, nối thành một mảng: [...a, b]), Shaped (A là hằng của một value.Shape: các giá trị của các khoá của nó trên ngăn xếp, theo thứ tự, thành một object mượn khoá của Shape). Object có ... dựng dần theo thứ tự viết: Copy (o → một object mới có các khoá riêng của o, mượn khoá của nó, chỗ cho A khoá viết sau: { ...o }), Merge (target o → target, các khoá riêng của o viết vào: { a, ...o }), Extend (target và các giá trị của các khoá của Shape ở hằng A → target, các khoá ấy viết vào: { ...o, a, b }). Rest là const { a, ...rest } = o: o → một object mới có các khoá riêng của o, trừ các khoá của Shape ở hằng A
+	MAKE   // A phần tử trên ngăn xếp → loại B: Array, Object (A cặp khoá, giá trị), Template (A phần nối thành chữ), Join (A mảng hay giá trị trải ra, nối thành một mảng: [...a, b]), Shaped (A là hằng của một value.Shape: các giá trị của các khoá của nó trên ngăn xếp, theo thứ tự, thành một object mượn khoá của Shape). Object có ... dựng dần theo thứ tự viết: Copy (o → một object mới có các khoá riêng của o, mượn khoá của nó, chỗ cho A khoá viết sau: { ...o }), Merge (target o → target, các khoá riêng của o viết vào: { a, ...o }), Extend (target và các giá trị của các khoá của Shape ở hằng A → target, các khoá ấy viết vào: { ...o, a, b }). Rest là const { a, ...rest } = o: o → một object mới có các khoá riêng của o, trừ các khoá của Shape ở hằng A. Một mẫu [a, ...b]: List (đỉnh thành mảng nó đi qua: chính một mảng, các ký tự của một chuỗi), Tail (mảng → một mảng mới của các phần tử từ chỗ A)
 
 	// --- Phép toán ---
 	ADD     // a + b
@@ -93,6 +93,8 @@ const (
 	Copy     = 6
 	Extend   = 7
 	Rest     = 8
+	List     = 9
+	Tail     = 10
 )
 
 // Toán hạng A của APPLY.

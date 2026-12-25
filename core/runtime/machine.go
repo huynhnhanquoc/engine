@@ -15,6 +15,7 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -237,6 +238,23 @@ func (m *Machine) make(f *compiler.Function, in compiler.Instruction) value.Valu
 		return v
 	case compiler.Copy, compiler.Merge, compiler.Extend, compiler.Rest:
 		return m.spread(f, in)
+	case compiler.List:
+		list := m.Stack[n-1]
+		if list.IsString() {
+			list = m.characters(list)
+		} else if !list.IsArray() {
+			return value.TypeError("%s is not iterable: a pattern [a, b] takes an array or a string", kindPhrase(list))
+		}
+		m.Stack = m.Stack[:n-1]
+		return list
+	case compiler.Tail:
+		items := m.Stack[n-1].ReadItems()
+		items = items[min(int(in.A), len(items)):]
+		if !m.Charge(value.MadeBytes + uint64(len(items))*value.ItemBytes) {
+			return m.Stopped()
+		}
+		m.Stack = m.Stack[:n-1]
+		return value.ArrayOf(slices.Clone(items))
 	case compiler.Join:
 		v = m.join(m.Stack[n-int(in.A):])
 	default:

@@ -319,14 +319,11 @@ func (p *parser) declarations() []Statement {
 	var list []Statement
 	for {
 		at := p.peek().Pos
-		if p.is("[") {
-			p.fail(at, "array destructuring comes in a later slice of the engine3 runtime: write const x = a[0]")
-		}
 		d := &Declaration{Pos: at, Const: t.Text == "const"}
-		if p.is("{") {
+		if p.is("{") || p.is("[") {
 			d.Pattern = p.pattern()
 			if !p.accept("=") {
-				p.fail(at, "a pattern takes a value: %s { … } = …", t.Text)
+				p.fail(at, "a pattern takes a value: %s { … } = … or %s [ … ] = …", t.Text, t.Text)
 			}
 			d.Init = p.assignment()
 		} else {
@@ -348,8 +345,11 @@ func (p *parser) declarations() []Statement {
 }
 
 // pattern là { a, b: c, d = 1, e: { f } } bên trái một khai báo, của for…of hay của một tham số.
-func (p *parser) pattern() *ObjectPattern {
-	pattern := &ObjectPattern{Pos: p.expect("{").Pos}
+func (p *parser) pattern() *Pattern {
+	if p.is("[") {
+		return p.listPattern()
+	}
+	pattern := &Pattern{Pos: p.expect("{").Pos}
 	for !p.is("}") {
 		t := p.peek()
 		if p.accept("...") {
@@ -370,17 +370,7 @@ func (p *parser) pattern() *ObjectPattern {
 		}
 		switch {
 		case p.accept(":"):
-			switch {
-			case p.is("{"):
-				property.Pattern = p.pattern()
-			case p.is("["):
-				p.fail(p.peek().Pos, "array destructuring comes in a later slice of the engine3 runtime")
-			default:
-				n := p.peek()
-				property.Name = p.name("a name")
-				p.checkBindable(n.Pos, property.Name)
-				property.Pos = n.Pos
-			}
+			p.target(&property)
 		case t.Kind == String:
 			p.fail(t.Pos, "a key written as text needs a name: %q: name", property.Key)
 		default:
@@ -399,12 +389,45 @@ func (p *parser) pattern() *ObjectPattern {
 	return pattern
 }
 
+// target là chỗ nhận một giá trị trong một mẫu: một tên, hay một mẫu lồng.
+func (p *parser) target(property *PatternProperty) {
+	if p.is("{") || p.is("[") {
+		property.Pattern = p.pattern()
+		return
+	}
+	property.Pos = p.peek().Pos
+	property.Name = p.name("a name")
+	p.checkBindable(property.Pos, property.Name)
+}
+
+// listPattern là [a, , b = 1, { c }, ...rest]: một chỗ trống bỏ qua phần tử ấy.
+func (p *parser) listPattern() *Pattern {
+	pattern := &Pattern{Pos: p.expect("[").Pos, List: true}
+	for i := 0; !p.is("]"); i++ {
+		if p.accept(",") {
+			continue
+		}
+		property := PatternProperty{Pos: p.peek().Pos, Key: strconv.Itoa(i)}
+		if property.Rest = p.accept("..."); property.Rest {
+			property.Pos, property.Name = p.rest()
+		} else if p.target(&property); p.accept("=") {
+			property.Default = p.assignment()
+		}
+		pattern.Properties = append(pattern.Properties, property)
+		if !p.accept(",") {
+			break
+		}
+	}
+	p.expect("]")
+	return pattern
+}
+
 // rest là tên sau ... của một mẫu hay của các tham số: nó ở cuối, không giá trị mặc định, không dấu phẩy sau nó.
 func (p *parser) rest() (Pos, string) {
 	at := p.peek().Pos
 	name := p.name("a name after ...")
 	p.checkBindable(at, name)
-	if t := p.peek(); !p.is("}") && !p.is(")") {
+	if t := p.peek(); !p.is("}") && !p.is("]") && !p.is(")") {
 		p.fail(t.Pos, "...%s takes what is left: nothing comes after it, found %s", name, describe(t))
 	}
 	return at, name
@@ -421,8 +444,8 @@ func (p *parser) forStatement() Statement {
 	p.take()
 	binding := p.peek()
 	var name string
-	var pattern *ObjectPattern
-	if p.is("{") {
+	var pattern *Pattern
+	if p.is("{") || p.is("[") {
 		pattern = p.pattern()
 	} else {
 		name = p.name("a name")
@@ -560,13 +583,10 @@ func (p *parser) arrow() Expression {
 	var parameters []Parameter
 	for !p.is(")") {
 		u := p.peek()
-		if p.is("[") {
-			p.fail(u.Pos, "array destructuring comes in a later slice of the engine3 runtime: write (pair) => pair[0]")
-		}
 		parameter := Parameter{Pos: u.Pos, Rest: p.accept("...")}
 		if parameter.Rest {
 			parameter.Pos, parameter.Name = p.rest()
-		} else if p.is("{") {
+		} else if p.is("{") || p.is("[") {
 			parameter.Pattern = p.pattern()
 		} else {
 			parameter.Name = p.name("a parameter name")

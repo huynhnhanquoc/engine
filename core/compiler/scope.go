@@ -115,7 +115,7 @@ func (r *resolver) hidden() *binding {
 }
 
 // declarePattern khai mọi tên của pattern ở tầng trong cùng, theo thứ tự Names().
-func (r *resolver) declarePattern(pattern *syntax.ObjectPattern, constant bool) []*binding {
+func (r *resolver) declarePattern(pattern *syntax.Pattern, constant bool) []*binding {
 	var list []*binding
 	for _, p := range pattern.Names() {
 		list = append(list, r.declare(p.Pos, p.Name, constant))
@@ -125,7 +125,7 @@ func (r *resolver) declarePattern(pattern *syntax.ObjectPattern, constant bool) 
 
 // pattern phân giải giá trị mặc định của pattern theo thứ tự viết, và đánh dấu mỗi tên đã khai khi tới nó: mặc định của
 // một khoá đọc được các tên trước nó, như JavaScript.
-func (r *resolver) pattern(pattern *syntax.ObjectPattern, bindings []*binding, next *int) {
+func (r *resolver) pattern(pattern *syntax.Pattern, bindings []*binding, next *int) {
 	for _, p := range pattern.Properties {
 		if p.Default != nil {
 			r.expression(p.Default)

@@ -54,6 +54,7 @@ func TestMemorySpreadCalls(t *testing.T) {
 	for _, body := range []string{
 		"const f = (...all) => f(...all); return f(...big);",
 		"const f = () => [1].map(f, ...big); return f();",
+		"const kept = []; for (let i = 0; i < 1000; i++) { const [a, ...left] = big; kept.push(left); } return kept;",
 		"const w = {}; for (const i of big) { w[\"k\" + i] = i; } const kept = []; for (let i = 0; i < 1000; i++) { const { k1, ...left } = w; kept.push(left); } return kept;",
 	} {
 		m, main := metered(t, big+body, 16*mib)

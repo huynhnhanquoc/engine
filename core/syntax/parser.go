@@ -30,10 +30,11 @@ func Parse(file, source string) (*Program, error) {
 }
 
 type parser struct {
-	file   string
-	tokens []Token
-	at     int
-	loops  int // số vòng lặp quanh chỗ đang đọc, trong hàm đang đọc: break, continue chỉ viết được khi > 0
+	file    string
+	tokens  []Token
+	at      int
+	loops   int        // số vòng lặp quanh chỗ đang đọc, trong hàm đang đọc: break, continue chỉ viết được khi > 0
+	wrapped Expression // biểu thức vừa đóng ngoặc: (a || b) ?? c, (-a) ** b thì được, không ngoặc thì không
 }
 
 // failure là lỗi parser ném lên bằng panic, bắt ở program: mỗi hàm đọc không phải trả lỗi qua từng tầng.
@@ -643,12 +644,12 @@ func (p *parser) nullish() Expression {
 		if t.Kind != Punct || t.Text != "??" {
 			return left
 		}
-		if l, ok := left.(*Logical); ok && l.Op != "??" {
+		if l, ok := left.(*Logical); ok && l.Op != "??" && left != p.wrapped {
 			p.fail(t.Pos, "?? and %s need parentheses to be written together: (a %s b) ?? c", l.Op, l.Op)
 		}
 		p.take()
 		right := p.or()
-		if r, ok := right.(*Logical); ok {
+		if r, ok := right.(*Logical); ok && right != p.wrapped {
 			p.fail(t.Pos, "?? and %s need parentheses to be written together: a ?? (b %s c)", r.Op, r.Op)
 		}
 		left = &Logical{Pos: t.Pos, Op: "??", Left: left, Right: right}
@@ -747,7 +748,7 @@ func (p *parser) multiplicative() Expression {
 func (p *parser) exponent() Expression {
 	left := p.unary()
 	if t := p.peek(); t.Kind == Punct && t.Text == "**" {
-		if _, ok := left.(*Unary); ok {
+		if _, ok := left.(*Unary); ok && left != p.wrapped {
 			p.fail(t.Pos, "write (-a) ** b or -(a ** b): JavaScript does not read -a ** b")
 		}
 		p.take()
@@ -905,6 +906,7 @@ func (p *parser) primary() Expression {
 			p.take()
 			e := p.expression()
 			p.expect(")")
+			p.wrapped = e
 			return e
 		case "[":
 			return p.array()

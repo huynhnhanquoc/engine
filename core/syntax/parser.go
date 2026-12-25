@@ -895,13 +895,26 @@ func (p *parser) array() Expression {
 }
 
 // object là { a: 1, b, "c": 2, 3: x, ...o }: dấu phẩy cuối được; một ...o là một Property có Value *Spread, không khoá;
-// khoá tính ([k]: v), phương thức tới sau.
+// [k]: v là một khoá tính lúc chạy (Computed). Phương thức không có: viết hàm mũi tên.
 func (p *parser) object() Expression {
 	e := &Object{Pos: p.take().Pos}
 	for !p.is("}") {
 		t := p.peek()
 		if p.accept("...") {
 			e.Properties = append(e.Properties, Property{Pos: t.Pos, Value: &Spread{Pos: t.Pos, Value: p.assignment()}})
+			if !p.accept(",") {
+				break
+			}
+			continue
+		}
+		if p.accept("[") {
+			key := p.assignment()
+			p.expect("]")
+			if p.is("(") {
+				p.fail(p.peek().Pos, "Kitwork has arrow functions only: write [key]: (…) => …")
+			}
+			p.expect(":")
+			e.Properties = append(e.Properties, Property{Pos: t.Pos, Computed: key, Value: p.assignment()})
 			if !p.accept(",") {
 				break
 			}
@@ -915,8 +928,6 @@ func (p *parser) object() Expression {
 			key = t.Value
 		case t.Kind == Number:
 			key = strconv.FormatFloat(t.Number, 'f', -1, 64)
-		case p.is("["):
-			p.fail(t.Pos, "a computed key [k]: comes in a later slice of the engine3 runtime")
 		default:
 			p.fail(t.Pos, "expected a key, found %s", describe(t))
 		}

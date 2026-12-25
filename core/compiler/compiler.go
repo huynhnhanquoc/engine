@@ -451,11 +451,12 @@ func (c *compiler) shapeValues(properties []syntax.Property) []string {
 	return keys
 }
 
-// object viết một object literal. Không có ...: một lệnh MAKE (plainObject). Có: object dựng dần theo thứ tự viết,
+// object viết một object literal. Không có ... hay [k]: một lệnh MAKE (plainObject). Có: object dựng dần theo thứ tự viết,
 // như JavaScript: đoạn đầu là các khoá viết thẳng (plainObject), hay một ...o (MAKE Copy: bản chép mượn khoá của o, chỗ
 // cho mọi khoá viết thẳng sau nó); mỗi ...o sau đó chép vào ngay khi gặp (MAKE Merge), mỗi đoạn khoá viết thẳng ghi
 // vào (extend). Nên một giá trị viết sau không đổi được cái một ...o trước nó đã chép: { ...o, a: f() } chép o trước
 // khi f chạy, như JavaScript (trước 24/11/2026: mọi đoạn tính xong mới gộp, và một object tạm cho mỗi đoạn khoá).
+// Một [k]: v ghi vào ngay khi gặp (computed); đứng đầu thì ghi vào một object rỗng.
 func (c *compiler) object(e *syntax.Object) {
 	properties := e.Properties
 	plain := plainRun(properties)
@@ -463,10 +464,7 @@ func (c *compiler) object(e *syntax.Object) {
 		c.plainObject(properties, e.Pos)
 		return
 	}
-	if plain > 0 {
-		c.plainObject(properties[:plain], e.Pos)
-	} else {
-		spread := properties[0].Value.(*syntax.Spread)
+	if spread, ok := properties[0].Value.(*syntax.Spread); ok {
 		c.expression(spread.Value)
 		written := 0
 		for _, p := range properties {
@@ -477,6 +475,8 @@ func (c *compiler) object(e *syntax.Object) {
 		c.at = spread.Pos
 		c.emit(MAKE, written, Copy)
 		plain = 1
+	} else {
+		c.plainObject(properties[:plain], e.Pos)
 	}
 	for properties = properties[plain:]; len(properties) > 0; properties = properties[plain:] {
 		if spread, ok := properties[0].Value.(*syntax.Spread); ok {
@@ -486,15 +486,33 @@ func (c *compiler) object(e *syntax.Object) {
 			plain = 1
 			continue
 		}
+		if properties[0].Computed != nil {
+			c.computed(properties[0])
+			plain = 1
+			continue
+		}
 		plain = plainRun(properties)
 		c.extend(properties[:plain], e.Pos)
 	}
 }
 
-// plainRun là số khoá viết thẳng ở đầu properties, tới ... đầu tiên.
+// computed viết [k]: v vào object đang dựng ở đỉnh ngăn xếp, như target[k] = v, rồi để lại object. Khoá thành chữ trước
+// khi v chạy (một template một phần), như JavaScript: toString của một khoá là object chạy trước v.
+func (c *compiler) computed(p syntax.Property) {
+	c.emit(DUP, 1, 0)
+	c.expression(p.Computed)
+	c.at = p.Pos
+	c.emit(MAKE, 1, Template)
+	c.expression(p.Value)
+	c.at = p.Pos
+	c.emit(SET, 0, Keyed)
+	c.emit(POP, 0, 0)
+}
+
+// plainRun là số khoá viết thẳng ở đầu properties, tới ... hay [k] đầu tiên.
 func plainRun(properties []syntax.Property) int {
 	for i, p := range properties {
-		if _, ok := p.Value.(*syntax.Spread); ok {
+		if _, ok := p.Value.(*syntax.Spread); ok || p.Computed != nil {
 			return i
 		}
 	}

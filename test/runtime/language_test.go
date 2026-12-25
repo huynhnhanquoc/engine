@@ -74,6 +74,26 @@ return [c.k11, c.k3, o.k3, o.extra, Object.keys(c).length, Object.keys(o).length
 		{"a spread in a function its calls share", `const tag = (row) => ({ ...row, seen: true });
 const a = tag({ id: 1 }), b = tag({ id: 2, x: 0 }); a.more = 1; return [a, b, tag({})];`,
 			`[{"id":1,"seen":true,"more":1},{"id":2,"x":0,"seen":true},{"seen":true}]`},
+		// --- [k]: v, khoá tính lúc chạy (25/12/2026): kết quả như node ---
+		{"a computed key", `const k = "a"; return { [k]: 1, ["b" + 2]: 2, [` + "`c${3}`" + `]: 3 };`, `{"a":1,"b2":2,"c3":3}`},
+		{"computed keys among written ones", `const k = "x"; return { a: 1, [k]: 2, b: 3, [k + 1]: 4, };`, `{"a":1,"x":2,"b":3,"x1":4}`},
+		{"a computed key becomes text", `return { [null]: 1, [undefined]: 2, [true]: 3, [1.5]: 4, [[1, 2]]: 5, [-0]: 6 };`,
+			`{"0":6,"null":1,"undefined":2,"true":3,"1.5":4,"1,2":5}`},
+		{"a computed key written before keeps its place", `const k = "a"; return { a: 1, b: 2, [k]: 3 };`, `{"a":3,"b":2}`},
+		{"a written key after the same computed one wins", `const k = "a"; return { [k]: 1, b: 2, a: 3 };`, `{"a":3,"b":2}`},
+		{"computed keys and spreads", `const o = { a: 1, b: 2 }; const k = "b";
+return [{ ...o, [k]: 3, c: 4 }, { [k]: 5, ...o }, { ...o, [k]: 6, ...{ b: 7 } }, o];`,
+			`[{"a":1,"b":3,"c":4},{"b":2,"a":1},{"a":1,"b":7},{"a":1,"b":2}]`},
+		{"key, its toString, then value, in the order written", `const log = []; const say = (x) => { log.push(x); return x; };
+const key = (x) => { log.push("key " + x); return { toString: () => { log.push("text " + x); return x; } }; };
+const o = { [key("a")]: say(1), b: say(2), [key("c")]: say(3) }; return [o, log];`,
+			`[{"a":1,"b":2,"c":3},["key a","text a",1,2,"key c","text c",3]]`},
+		{"each object with a computed key is its own", `const make = (k) => ({ id: 1, [k]: k }); const a = make("x"), b = make("y"); a.z = 0;
+return [a, b, make("id")];`, `[{"id":1,"x":"x","z":0},{"id":1,"y":"y"},{"id":"id"}]`},
+		{"rows grouped by a computed key", `return [{ id: 1, tag: "x" }, { id: 2, tag: "y" }, { id: 3, tag: "x" }]
+  .reduce((groups, row) => ({ ...groups, [row.tag]: [...(groups[row.tag] ?? []), row.id] }), {});`, `{"x":[1,3],"y":[2]}`},
+		{"a closure made with a computed key", `const makers = []; for (const k of ["a", "b"]) makers.push(() => ({ [k]: () => k }));
+return makers.map((make) => { const o = make(); const name = Object.keys(o)[0]; return [name, o[name]()]; });`, `[["a","a"],["b","b"]]`},
 		{"a state updated copy by copy", `let s = { n: 0, last: null }; const first = s;
 for (let i = 0; i < 3; i++) { s = { ...s, n: s.n + 1, last: i }; } return [first, s];`, `[{"n":0,"last":null},{"n":3,"last":2}]`},
 	} {
@@ -142,6 +162,10 @@ func TestLanguageErrors(t *testing.T) {
 		{"spread of a number", "return [...5];", "TYPE test.work:1:8: number is not iterable: ... spreads an array or a string"},
 		{"spread of a library", "return { ...Math };", "TYPE test.work:1:10: Math is a library, not data"},
 		{"spread of a library after a key", "return { a: 1, ...Math };", "TYPE test.work:1:16: Math is a library, not data"},
+		{"a computed key without a value", "const k = 1; return { [k] };", "test.work:1:27: expected :, found \"}\""},
+		{"a method of a computed key", "const k = 1; return { [k]() { } };", "test.work:1:26: Kitwork has arrow functions only: write [key]: (…) => …"},
+		{"a computed key that has no text", "const k = { toString: () => ({}) };\nreturn { a: 1, [k]: 2 };", "TYPE test.work:2:16: cannot convert object to primitive value"},
+		{"a computed key read before its declaration", "return { [k]: 1 };\nconst k = 1;", "test.work:1:11: k is used before its declaration at 2:7"},
 		{"export in the program", "export const a = 1;", "test.work:1:14: this file exports nothing: it is the program, it returns its blueprint"},
 		{"spread in a call", "const f = () => 1; f(...[1]);", "test.work:1:22: spread in a call, f(...list), comes in a later slice of the engine3 runtime"},
 	} {

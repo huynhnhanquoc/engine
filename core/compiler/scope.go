@@ -304,6 +304,9 @@ func (r *resolver) expression(e syntax.Expression) {
 		}
 	case *syntax.Object:
 		for _, p := range e.Properties {
+			if p.Computed != nil {
+				r.expression(p.Computed)
+			}
 			r.expression(p.Value)
 		}
 	case *syntax.Member:

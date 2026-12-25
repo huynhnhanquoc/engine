@@ -196,10 +196,12 @@ type Object struct {
 	Properties []Property
 }
 
-// Property là một khoá của Object: key: value, hay key (Shorthand, value là tên cùng chữ).
+// Property là một khoá của Object: key: value, [Computed]: value (khoá tính lúc chạy, Key trống), hay key (Shorthand,
+// value là tên cùng chữ).
 type Property struct {
 	Pos       Pos
 	Key       string
+	Computed  Expression // nil với khoá viết thẳng
 	Value     Expression
 	Shorthand bool
 }

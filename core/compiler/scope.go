@@ -32,6 +32,7 @@ type binding struct {
 	captured    bool
 	early       bool // một hàm con thấy nó trước khi khai báo của nó chạy: ô của nó có từ đầu tầng (cells)
 	initialized bool // khai báo của nó đã đi qua (trong lượt phân giải)
+	passed      bool // khai trong một case đã đọc xong: các case sau không dùng được, case ấy có thể không chạy
 	value       value.Value
 }
 
@@ -44,7 +45,7 @@ type function struct {
 	bindings []*binding // mọi binding cục bộ của hàm, theo thứ tự khai
 	captures []*binding // binding của hàm ngoài mà hàm này bắt; chỉ số là chỉ số ô bắt được
 	capture  map[*binding]int
-	lifted   map[*syntax.Block][]*binding // binding được nâng lên đầu mỗi block
+	lifted   map[syntax.Statement][]*binding // binding được nâng lên đầu mỗi block, mỗi switch
 }
 
 // resolution là kết quả của lượt phân giải cho cả file.
@@ -53,7 +54,7 @@ type resolution struct {
 	names        map[*syntax.Identifier]*binding // mỗi tên đọc, hay đích của một phép gán
 	declared     map[*syntax.Declaration]*binding
 	patterns     map[*syntax.Declaration][]*binding // mỗi tên của một khai báo giải cấu trúc, theo thứ tự Names()
-	loopBindings map[syntax.Statement][]*binding    // For: biến đếm; ForOf: danh sách, chỉ số (hai slot liền nhau), rồi các tên của mỗi vòng
+	loopBindings map[syntax.Statement][]*binding    // For: biến đếm; ForOf: danh sách, chỉ số (hai slot liền nhau), rồi các tên của mỗi vòng; Switch: slot giữ giá trị đang so
 	assigned     map[*syntax.Assign][]*binding      // mỗi tên của một phép gán theo mẫu, theo thứ tự Names()
 	temps        map[syntax.Expression]*binding     // a.b++, a[k]++: slot giữ giá trị cũ; đích a.b, a[k] của một mẫu: slot giữ giá trị đang tách
 	params       map[*syntax.Arrow][]*binding       // mỗi tham số, theo thứ tự (một tham số { … } là một slot ẩn), rồi mọi tên của các tham số { … }
@@ -75,7 +76,7 @@ func (r *resolver) fail(at syntax.Pos, format string, arguments ...any) {
 type failure struct{ err *syntax.Error }
 
 func (r *resolver) enterFunction(node syntax.Node) *function {
-	f := &function{parent: r.current, capture: map[*binding]int{}, lifted: map[*syntax.Block][]*binding{}}
+	f := &function{parent: r.current, capture: map[*binding]int{}, lifted: map[syntax.Statement][]*binding{}}
 	r.functions[node] = f
 	r.current = f
 	return f
@@ -180,6 +181,9 @@ func (r *resolver) lookup(at syntax.Pos, name string) *binding {
 	for f := r.current; f != nil; f = f.parent {
 		for i := len(f.blocks) - 1; i >= 0; i-- {
 			if b, found := f.blocks[i][name]; found {
+				if b.passed {
+					r.fail(at, "%s is declared in another case, at %s, which may not have run: declare it before the switch", name, b.declared)
+				}
 				if b.kind == localBinding && b.owner == r.current && !b.initialized {
 					r.fail(at, "%s is used before its declaration at %s", name, b.declared)
 				}
@@ -237,6 +241,15 @@ func (r *resolver) captureOf(f *function, b *binding) int {
 func (r *resolver) block(owner *syntax.Block, body []syntax.Statement) {
 	f := r.current
 	f.blocks = append(f.blocks, map[string]*binding{})
+	r.lift(owner, body)
+	for _, s := range body {
+		r.statement(s)
+	}
+	f.blocks = f.blocks[:len(f.blocks)-1]
+}
+
+// lift khai let và const của body ở tầng trong cùng, tầng của owner, trước khi đi câu nào.
+func (r *resolver) lift(owner syntax.Statement, body []syntax.Statement) {
 	for _, s := range body {
 		d, ok := s.(*syntax.Declaration)
 		if !ok {
@@ -251,14 +264,8 @@ func (r *resolver) block(owner *syntax.Block, body []syntax.Statement) {
 			r.declared[d] = b
 			bindings = []*binding{b}
 		}
-		if owner != nil {
-			f.lifted[owner] = append(f.lifted[owner], bindings...)
-		}
+		r.current.lifted[owner] = append(r.current.lifted[owner], bindings...)
 	}
-	for _, s := range body {
-		r.statement(s)
-	}
-	f.blocks = f.blocks[:len(f.blocks)-1]
 }
 
 func (r *resolver) statement(s syntax.Statement) {
@@ -301,6 +308,28 @@ func (r *resolver) statement(s syntax.Statement) {
 		}
 		r.loopBindings[s] = append([]*binding{list, index}, names...)
 		r.single(s.Body)
+		f.blocks = f.blocks[:len(f.blocks)-1]
+	case *syntax.Switch:
+		r.expression(s.Value)
+		r.loopBindings[s] = []*binding{r.hidden()}
+		f := r.current
+		f.blocks = append(f.blocks, map[string]*binding{})
+		for _, one := range s.Cases {
+			r.lift(s, one.Body)
+		}
+		for _, one := range s.Cases { // mọi biểu thức của case chạy trước mọi thân
+			if one.Test != nil {
+				r.expression(one.Test)
+			}
+		}
+		for _, one := range s.Cases {
+			for _, inner := range one.Body {
+				r.statement(inner)
+			}
+			for _, b := range f.lifted[s] {
+				b.passed = b.initialized
+			}
+		}
 		f.blocks = f.blocks[:len(f.blocks)-1]
 	case *syntax.ExpressionStatement:
 		r.expression(s.Value)

@@ -87,6 +87,20 @@ type ForOf struct {
 	Body     Statement
 }
 
+// Switch là switch (…) { case …: … default: … }: mọi case chung một tầng tên, như JavaScript.
+type Switch struct {
+	Pos   Pos
+	Value Expression
+	Cases []Case
+}
+
+// Case là một case …: hay default: (Test nil) và các câu của nó, tới case sau.
+type Case struct {
+	Pos  Pos
+	Test Expression
+	Body []Statement
+}
+
 // Break là break; Continue là continue; (không nhãn).
 type Break struct{ Pos Pos }
 type Continue struct{ Pos Pos }
@@ -131,10 +145,12 @@ type ExpressionStatement struct {
 
 func (s *For) At() Pos                 { return s.Pos }
 func (s *ForOf) At() Pos               { return s.Pos }
+func (s *Switch) At() Pos              { return s.Pos }
 func (s *Break) At() Pos               { return s.Pos }
 func (s *Continue) At() Pos            { return s.Pos }
 func (*For) statement()                {}
 func (*ForOf) statement()              {}
+func (*Switch) statement()             {}
 func (*Break) statement()              {}
 func (*Continue) statement()           {}
 func (s *Declaration) At() Pos         { return s.Pos }

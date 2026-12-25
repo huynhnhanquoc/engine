@@ -33,7 +33,8 @@ type parser struct {
 	file    string
 	tokens  []Token
 	at      int
-	loops   int        // số vòng lặp quanh chỗ đang đọc, trong hàm đang đọc: break, continue chỉ viết được khi > 0
+	loops   int        // số vòng lặp quanh chỗ đang đọc, trong hàm đang đọc: continue chỉ viết được khi > 0
+	choices int        // số switch quanh chỗ đang đọc, trong hàm đang đọc: break viết được trong một switch hay một vòng lặp
 	wrapped Expression // biểu thức vừa đóng ngoặc: (a || b) ?? c, (-a) ** b thì được, không ngoặc thì không
 }
 
@@ -266,8 +267,11 @@ func (p *parser) statement() Statement {
 			return p.forStatement()
 		case "break", "continue":
 			p.take()
-			if p.loops == 0 {
-				p.fail(t.Pos, "%s is written inside a loop", t.Text)
+			if t.Text == "break" && p.loops+p.choices == 0 {
+				p.fail(t.Pos, "break is written inside a loop or a switch")
+			}
+			if t.Text == "continue" && p.loops == 0 {
+				p.fail(t.Pos, "continue is written inside a loop")
 			}
 			p.end()
 			if t.Text == "break" {
@@ -279,7 +283,9 @@ func (p *parser) statement() Statement {
 		case "throw":
 			p.fail(t.Pos, "Kitwork has no throw: write return error(\"…\")")
 		case "switch":
-			p.fail(t.Pos, "switch comes in a later slice of the engine3 runtime")
+			return p.switchStatement()
+		case "case", "default":
+			p.fail(t.Pos, "%s is written inside a switch", t.Text)
 		case "export":
 			p.fail(t.Pos, "export is written at the top of the file: export const x = …")
 		case "else":
@@ -294,6 +300,41 @@ func (p *parser) statement() Statement {
 	}
 	s := &ExpressionStatement{Pos: t.Pos, Value: p.expression()}
 	p.end()
+	return s
+}
+
+// switchStatement là switch (…) { case …: … default: … }; default đứng ở đâu cũng được, một lần.
+func (p *parser) switchStatement() Statement {
+	at := p.take().Pos
+	p.expect("(")
+	s := &Switch{Pos: at, Value: p.expression()}
+	p.expect(")")
+	p.expect("{")
+	p.choices++
+	defer func() { p.choices-- }()
+	var otherwise *Pos
+	for !p.accept("}") {
+		t := p.peek()
+		one := Case{Pos: t.Pos}
+		switch {
+		case p.accept("case"):
+			one.Test = p.expression()
+		case p.accept("default"):
+			if otherwise != nil {
+				p.fail(t.Pos, "a switch has one default: first at %s", otherwise)
+			}
+			otherwise = &one.Pos
+		case t.Kind == EOF:
+			p.fail(at, "a switch { is never closed")
+		default:
+			p.fail(t.Pos, "expected case or default, found %s", describe(t))
+		}
+		p.expect(":")
+		for !p.is("case") && !p.is("default") && !p.is("}") && p.peek().Kind != EOF {
+			one.Body = append(one.Body, p.statements()...)
+		}
+		s.Cases = append(s.Cases, one)
+	}
 	return s
 }
 
@@ -640,9 +681,9 @@ func (p *parser) arrow() Expression {
 
 // arrowBody là thân hàm mũi tên: một block, hay một biểu thức (object trả về phải trong ngoặc: x => ({ … })).
 func (p *parser) arrowBody() Node {
-	loops := p.loops // vòng lặp quanh hàm không phải của thân nó: break trong hàm là lỗi
-	p.loops = 0
-	defer func() { p.loops = loops }()
+	loops, choices := p.loops, p.choices // vòng lặp, switch quanh hàm không phải của thân nó: break trong hàm là lỗi
+	p.loops, p.choices = 0, 0
+	defer func() { p.loops, p.choices = loops, choices }()
 	if p.is("{") {
 		return p.block()
 	}

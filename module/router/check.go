@@ -131,8 +131,40 @@ func checkStmt(file string, kind role, param string, s syntax.Statement) (bool, 
 	case *syntax.ForOf:
 		_, err := checkStmt(file, kind, param, s.Body)
 		return false, err
+	case *syntax.Switch:
+		// chắc chắn return khi luôn vào một thân (có default), thân cuối return, và không break nào ra ngoài
+		every, last, out := false, false, false
+		for _, one := range s.Cases {
+			returned, err := checkBlock(file, kind, param, one.Body)
+			if err != nil {
+				return false, err
+			}
+			every, last, out = every || one.Test == nil, returned, out || breaks(one.Body)
+		}
+		return every && last && !out, nil
 	}
 	return false, nil
+}
+
+// breaks là stmts có một break của switch quanh chúng; một break sau return không chạy tới.
+func breaks(stmts []syntax.Statement) bool {
+	for _, s := range stmts {
+		switch s := s.(type) {
+		case *syntax.Return:
+			return false
+		case *syntax.Break:
+			return true
+		case *syntax.Block:
+			if breaks(s.Body) {
+				return true
+			}
+		case *syntax.If:
+			if breaks([]syntax.Statement{s.Then}) || s.Else != nil && breaks([]syntax.Statement{s.Else}) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func checkReturnExpr(file string, kind role, param string, expr syntax.Expression) error {

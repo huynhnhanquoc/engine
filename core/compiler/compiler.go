@@ -140,12 +140,16 @@ type compiler struct {
 	out   *Function
 	scope *function
 	at    syntax.Pos
-	loops []*loop // vòng lặp quanh chỗ đang sinh mã, trong hàm đang sinh mã
+	loops []*loop // vòng lặp, switch quanh chỗ đang sinh mã, trong hàm đang sinh mã
 	short []int   // các lệnh nhảy của ?. ra cuối chuỗi đang sinh mã
 }
 
-// loop là các lệnh nhảy của break, continue trong một vòng lặp, chờ đích của chúng.
-type loop struct{ breaks, continues []int }
+// loop là các lệnh nhảy của break, continue trong một vòng lặp, chờ đích của chúng. Một switch (choice) chỉ có break:
+// continue trong nó là của vòng lặp quanh nó.
+type loop struct {
+	breaks, continues []int
+	choice            bool
+}
 
 // exports là kết quả của một module: object các export const của nó, theo thứ tự viết.
 func (c *compiler) exports(program *syntax.Program) {
@@ -221,7 +225,7 @@ func (c *compiler) push(v value.Value) { c.emit(PUSH, c.constant(v), 0) }
 func (c *compiler) undefined()         { c.emit(PUSH, 0, Undefined) }
 
 // lift chuẩn bị ô cho các tên block khai, trước câu đầu của block.
-func (c *compiler) lift(block *syntax.Block) { c.cells(c.scope.lifted[block]) }
+func (c *compiler) lift(block syntax.Statement) { c.cells(c.scope.lifted[block]) }
 
 // cells tạo ô cho các binding một hàm con thấy được trước khai báo của chúng (early): tới khi khai báo chạy, ô giữ chính
 // lỗi mà đọc hay ghi nó sẽ báo. Mọi binding bị bắt khác có ô ngay ở khai báo của nó (declare).
@@ -300,7 +304,8 @@ func (c *compiler) statement(s syntax.Statement) {
 		c.expression(s.Update)
 		c.emit(POP, 0, 0)
 		c.emit(JUMP, start, 0)
-		c.leave(l, exit)
+		c.patch(exit)
+		c.leave(l)
 	case *syntax.ForOf:
 		names := c.loopBindings[s]
 		list := names[0]
@@ -324,12 +329,19 @@ func (c *compiler) statement(s syntax.Statement) {
 			c.out.Code[j].A = int32(start)
 		}
 		c.emit(JUMP, start, 0)
-		c.leave(l, start)
+		c.patch(start)
+		c.leave(l)
+	case *syntax.Switch:
+		c.choice(s)
 	case *syntax.Break:
 		l := c.loops[len(c.loops)-1]
 		l.breaks = append(l.breaks, c.emit(JUMP, 0, 0))
 	case *syntax.Continue:
-		l := c.loops[len(c.loops)-1]
+		i := len(c.loops) - 1
+		for c.loops[i].choice {
+			i--
+		}
+		l := c.loops[i]
 		l.continues = append(l.continues, c.emit(JUMP, 0, 0))
 	case *syntax.ExpressionStatement:
 		c.expression(s.Value)
@@ -363,16 +375,53 @@ func (c *compiler) statement(s syntax.Statement) {
 	}
 }
 
-// enter mở một vòng lặp cho break, continue; leave đặt đích của chúng: break và lệnh thoát exit nhảy tới sau vòng lặp.
+// choice viết một switch: giá trị giữ ở một slot ẩn, so === với từng case theo thứ tự viết tới khi khớp, rồi nhảy tới
+// thân của case ấy; các thân nối liền nhau, nên một thân không break rơi xuống thân sau. Không case nào khớp thì tới
+// default, hay ra ngoài.
+func (c *compiler) choice(s *syntax.Switch) {
+	held := c.loopBindings[s][0].slot
+	c.expression(s.Value)
+	c.at = s.Pos
+	c.emit(STORE, held, Slot)
+	c.lift(s)
+	l := c.enter()
+	l.choice = true
+	entries, otherwise := make([]int, len(s.Cases)), -1
+	for i, one := range s.Cases {
+		if one.Test == nil {
+			otherwise = i
+			continue
+		}
+		c.at = one.Pos
+		c.emit(LOAD, held, Slot)
+		c.expression(one.Test)
+		c.at = one.Pos
+		c.emit(COMPARE, Same, 0)
+		entries[i] = c.emit(TRUE, 0, Pop)
+	}
+	if missed := c.emit(JUMP, 0, 0); otherwise >= 0 {
+		entries[otherwise] = missed
+	} else {
+		l.breaks = append(l.breaks, missed)
+	}
+	for i, one := range s.Cases {
+		c.patch(entries[i])
+		for _, inner := range one.Body {
+			c.statement(inner)
+		}
+	}
+	c.leave(l)
+}
+
+// enter mở một vòng lặp hay một switch cho break, continue; leave đặt đích của break: ngay sau nó.
 func (c *compiler) enter() *loop {
 	l := &loop{}
 	c.loops = append(c.loops, l)
 	return l
 }
 
-func (c *compiler) leave(l *loop, exit int) {
+func (c *compiler) leave(l *loop) {
 	c.loops = c.loops[:len(c.loops)-1]
-	c.patch(exit)
 	for _, j := range l.breaks {
 		c.patch(j)
 	}

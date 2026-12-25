@@ -360,6 +360,29 @@ func TestRouterCheck(t *testing.T) {
     return context.text("b");
   }
 });`, "this handler can end without a return"},
+		{"switch không default", `return router().get((context) => {
+  switch (context.request.header("x")) {
+    case "a": return context.text("a");
+  }
+});`, "this handler can end without a return"},
+		{"switch có break ra ngoài", `return router().get((context) => {
+  switch (context.request.header("x")) {
+    case "a": if (context.request.header("y") === null) { break; }
+    default: return context.text("b");
+  }
+});`, "this handler can end without a return"},
+		{"switch mà case cuối không return", `return router().get((context) => {
+  switch (context.request.header("x")) {
+    default: return context.text("b");
+    case "a": context.text("a");
+  }
+});`, "this handler can end without a return"},
+		{"một case trả next", `return router().get((context) => {
+  switch (context.request.header("x")) {
+    case "a": return context.next();
+    default: return context.text("b");
+  }
+});`, "a handler does not return context.next()"},
 		{"chỗ của lỗi", "return router().get((context) => context.next());", "router.work:19:34: a handler does not return"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -367,6 +390,21 @@ func TestRouterCheck(t *testing.T) {
 				t.Fatalf("got %v, want an error with %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// TestRouterCheckSwitch: một switch có default mà mọi đường đều tới một return là một return; break sau return, và break
+// của một vòng lặp trong nó, không tính.
+func TestRouterCheckSwitch(t *testing.T) {
+	if err := load(one(t, `return router().get((context) => {
+  switch (context.request.header("x")) {
+    case "a":
+    case "b": return context.text("ab"); break;
+    default: context.request.header("y");
+    case "c": { for (const x of [1]) { break; } return context.text("c"); }
+  }
+});`)); err != nil {
+		t.Fatal(err)
 	}
 }
 

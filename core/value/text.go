@@ -655,7 +655,7 @@ func (s text) pieces(run *Execution, separatorValue, limitValue Value) Value {
 		}
 		parts := make([]Value, count)
 		for i := range count {
-			parts[i] = String(in.Slice(i, i+1))
+			parts[i] = String(Copied(in.Slice(i, i+1)))
 		}
 		return ArrayOf(parts)
 	}
@@ -664,10 +664,17 @@ func (s text) pieces(run *Execution, separatorValue, limitValue Value) Value {
 	}
 	width := needle.Length()
 	var parts []Value
-	start := 0
+	start, lent := 0, run.Lend(len(s))
+	piece := func(from, to int) Value {
+		if part := in.Slice(from, to); lent {
+			return String(part)
+		} else {
+			return String(Copied(part))
+		}
+	}
 	g := NewGrower(run)
 	for at := in.Index(needle, 0); at >= 0; at = in.Index(needle, start) {
-		parts = append(parts, String(in.Slice(start, at)))
+		parts = append(parts, piece(start, at))
 		if failure := g.Fits(uint64(len(parts)) * ItemBytes); failure.kind == _invalid_ {
 			return failure
 		}
@@ -676,7 +683,7 @@ func (s text) pieces(run *Execution, separatorValue, limitValue Value) Value {
 		}
 		start = at + width
 	}
-	parts = append(parts, String(in.Slice(start, in.Length())))
+	parts = append(parts, piece(start, in.Length()))
 	return ArrayOf(parts)
 }
 

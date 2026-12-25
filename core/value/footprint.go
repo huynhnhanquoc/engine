@@ -1,6 +1,10 @@
 package value
 
-import "unsafe"
+import (
+	"strings"
+	"unicode/utf8"
+	"unsafe"
+)
 
 // Số byte một giá trị giữ, như bộ đếm byte của runtime đếm (core/runtime/memory.go, 23/11/2026). Go không nói khi nào
 // một giá trị được thả, nên một lượt chạy được đếm bằng cái nó làm ra; quá trần thì đếm lại bằng cái nó còn với tới
@@ -68,6 +72,31 @@ func (v Value) sharesWith(of Value) bool {
 		return v.kind == of.kind && v.data == of.data
 	}
 	return false
+}
+
+// Lend cho các khúc của một chuỗi dùng chung byte của nó, dù chúng có thể giữ sống n byte không ai đếm: Go giữ cả chuỗi
+// khi còn một khúc của nó, còn Holding chỉ thấy khúc. Cả lượt chạy được một phần tám trần; false là đã hết, và khúc phải
+// chép ra. Nên cái lượt chạy giữ không quá trần cộng một phần tám, cắt một chuỗi bao nhiêu bước cũng vậy (25/12/2026).
+func (e *Execution) Lend(n int) bool {
+	if e.lent+uint64(n) > e.memory/8 {
+		return false
+	}
+	e.lent += uint64(n)
+	return true
+}
+
+// shares là một khúc part byte của một chuỗi whole byte dùng chung byte với nó: khúc nhỏ hơn nửa một chuỗi dài thì luôn
+// chép, rẻ hơn giữ cả chuỗi.
+func (e *Execution) shares(part, whole int) bool {
+	return (whole < SmallText || part >= whole/2) && e.Lend(whole-part)
+}
+
+// Copied là s trong byte của riêng nó; một ký tự ASCII tra bảng, không cấp phát.
+func Copied(s string) string {
+	if len(s) == 1 && s[0] < utf8.RuneSelf {
+		return asciiStrings[s[0]]
+	}
+	return strings.Clone(s)
 }
 
 // inside là khúc [p, p+n) nằm trong [whole, whole+size).

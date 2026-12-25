@@ -120,7 +120,7 @@ const maxJSONDepth = 512
 // parseJSON đọc text là một giá trị JSON, khoảng trắng hai bên được bỏ qua; lỗi nêu byte nó dừng. Cây đọc ra làm từ
 // ít ra nhiều ("[0,0,…]" hai byte một phần tử thành một Value): hỏi run chỗ khi cây lớn dần, đếm cả cây khi xong.
 func parseJSON(m *value.Execution, text string) (value.Value, error) {
-	p := jsonParser{text: text, g: value.NewGrower(m)}
+	p := jsonParser{text: text, lent: m.Lend(len(text)), g: value.NewGrower(m)}
 	p.skipSpace()
 	v, err := p.value(0)
 	if err != nil {
@@ -139,6 +139,7 @@ func parseJSON(m *value.Execution, text string) (value.Value, error) {
 type jsonParser struct {
 	text string
 	at   int
+	lent bool // chữ của cây là khúc của text, không chép (value.Execution.Lend)
 	g    value.Grower
 	size uint64 // byte của cây đã đọc: mảng, object, phần tử, khoá, chữ
 	// keys, items: khoá và giá trị của các object đang đọc, object trong ở sau object ngoài; một object đọc xong thì
@@ -327,6 +328,9 @@ func (p *jsonParser) string() (string, error) {
 			if b == nil {
 				s := p.text[start:p.at]
 				p.at++
+				if !p.lent {
+					s = value.Copied(s)
+				}
 				return s, nil
 			}
 			b = append(b, p.text[start:p.at]...)

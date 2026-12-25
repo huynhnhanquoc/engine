@@ -219,6 +219,12 @@ return Object.keys(o).length;`},
 let n = 0;
 for (let i = 0; i < 300; i++) { n = n + big.slice(1).length; }
 return n;`},
+		// các khúc nhỏ được chép, nên không lấy hết chỗ cho mượn (Lend) của khúc lớn
+		{"slice beside small pieces", `const big = "x".repeat(4000000), small = "x".repeat(1000);
+let n = 0;
+for (let i = 0; i < 600; i++) { n = n + big.slice(i, i + 5).length + small.slice(0, 1).length; }
+for (let i = 0; i < 300; i++) { n = n + big.slice(2000).length; }
+return n;`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, main := metered(t, c.source, 64*mib)

@@ -26,6 +26,7 @@ type Execution struct {
 	made    uint64 // byte đã đếm: cái còn giữ ở lần đếm lại trước cộng cái làm ra từ đó
 	counted uint64 // made ngay sau lần đếm lại trước: cái làm ra từ đó tốn năng lượng ở lần sau
 	kept    []Kept // cái code Go của engine đang giữ cho lượt chạy (Keep, LetGo)
+	lent    uint64 // byte các khúc chuỗi có thể đang giữ sống mà made không thấy (Lend)
 	stopped Value  // MEMORY_LIMIT hay CANCELLED, một khi đã có
 
 	memos    [4]TextMemo // vài chuỗi dài lượt chạy vừa đọc (Cursor): độ dài, con trỏ; quên khi đếm lại byte

@@ -247,7 +247,7 @@ func CodePoints(s string) []value.Value {
 		if _, lone := value.String(s).LoneSurrogateAt(i); !lone {
 			_, size = utf8.DecodeRuneInString(s[i:])
 		}
-		out = append(out, value.String(s[i:i+size]))
+		out = append(out, value.String(value.Copied(s[i:i+size])))
 		i += size
 	}
 	return out

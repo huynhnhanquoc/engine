@@ -135,9 +135,14 @@ func (e *Execution) counting(result Value, arguments []Value) Value {
 		return result
 	}
 	for _, a := range arguments {
-		if result.sharesWith(a) {
+		if !result.sharesWith(a) {
+			continue
+		}
+		if result.kind != _text_ || e.shares(int(result.number), int(a.number)) {
 			return result
 		}
+		result = String(Copied(result.rawText()))
+		break
 	}
 	if failure := e.Made(size); failure.kind == _invalid_ {
 		return failure

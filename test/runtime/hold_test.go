@@ -3,6 +3,9 @@ package runtime_test
 import (
 	goruntime "runtime"
 	"testing"
+
+	"github.com/huynhnhanquoc/engine/core/global"
+	"github.com/huynhnhanquoc/engine/core/runtime"
 )
 
 // Go giữ cả một chuỗi khi còn một khúc của nó, nên một lượt chạy giữ các khúc nhỏ của nhiều chuỗi lớn từng vượt trần của
@@ -59,5 +62,52 @@ for (let i = 0; i < 1000; i++) {
 return n;`, 4*mib)
 	if r.Number() != 1000*(15001+20001+20001)+4*2890 {
 		t.Errorf("got %v %v", r, r.Error())
+	}
+}
+
+// Một mảng lớn bị gỡ gần hết từng giữ cả chỗ cũ mà bộ đếm chỉ thấy các phần tử còn lại (25/12/2026): mỗi chương trình ở
+// đây làm ra 32 MB, giữ những mảng còn 0 hay 1 phần tử, và phải chạy xong mà giữ dưới 5 MB.
+func TestMemoryAnEmptiedArrayLetsItsRoomGo(t *testing.T) {
+	for _, c := range []struct{ name, body string }{
+		{"splice all", `a.splice(0); kept.push(a);`},
+		{"splice all but one", `a.splice(1); kept.push(a);`},
+		{"splice one in for all", `a.splice(0, a.length, 1); kept.push(a);`},
+		{"pop", `for (let j = 0; j < 1000; j++) { a.pop(); } kept.push(a);`},
+		{"shift", `for (let j = 0; j < 999; j++) { a.shift(); } kept.push(a);`},
+		{"toSpliced", `kept.push(a.toSpliced(1));`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var before, after goruntime.MemStats
+			goruntime.GC()
+			goruntime.ReadMemStats(&before)
+			r := runMetered(t, `const big = Array(1000).fill(7); const kept = [];
+for (let i = 0; i < 1000; i++) { const a = [...big]; `+c.body+` } return kept;`, 4*mib)
+			goruntime.GC()
+			goruntime.ReadMemStats(&after)
+			if r.IsInvalid() || r.Len() != 1000 {
+				t.Fatalf("got %d arrays, %v", r.Len(), r.Error())
+			}
+			if held := int64(after.HeapAlloc) - int64(before.HeapAlloc); held > 5*mib {
+				t.Errorf("1000 arrays of one item or none hold %d MB", held/mib)
+			}
+			goruntime.KeepAlive(r)
+		})
+	}
+}
+
+// Một ngăn xếp push rồi pop quanh cùng một độ dài không chép lại mình ở mỗi vòng: chỗ nó giữ chỉ được trả khi nó còn
+// dưới một phần ba.
+func TestAStackKeepsItsRoom(t *testing.T) {
+	for _, length := range []string{"0", "1", "5", "10", "100", "300"} {
+		main := compileSource(t, `const s = Array(`+length+`).fill(0); s.push(1); s.pop();
+let n = 0; for (let i = 0; i < 1000; i++) { s.push(i); s.push(i); n += s.pop() + s.pop(); } return n;`)
+		allocs := testing.AllocsPerRun(5, func() {
+			if r := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Run(main); r.Number() != 999000 {
+				t.Fatal(r, r.Error())
+			}
+		})
+		if allocs > 4300 { // hai lần mỗi pop: mảng splice trả và phần tử của nó
+			t.Errorf("a stack of %s: %.0f allocations for 1000 turns, it copies itself as it is used", length, allocs)
+		}
 	}
 }

@@ -152,6 +152,10 @@ func (v Value) HasHoles() bool {
 // Splice gỡ count phần tử từ chỗ start của mảng v, đặt items vào chỗ ấy, và trả một mảng mới các phần tử đã gỡ. start
 // và count được kẹp vào trong mảng. Lỗi khi v không phải mảng, và khi v đã đóng băng, kể cả khi không gỡ hay đặt gì:
 // pop, shift, unshift, splice của JavaScript ghi length, nên luôn ném trên một mảng đã đóng băng.
+//
+// Mảng còn dưới một phần ba chỗ của nó thì chép sang chỗ vừa đủ: Go giữ cả chỗ cũ, còn Holding chỉ đếm các phần tử, nên
+// một mảng lớn đã rỗng từng giữ bộ nhớ mà trần không thấy (25/12/2026). Không cắt sớm hơn: append để sẵn chỗ gấp đôi,
+// nên cắt từ một nửa thì một ngăn xếp nhỏ chép lại ở mỗi vòng push, pop.
 func (v Value) Splice(start, count int, items ...Value) Value {
 	l := v.list()
 	switch {
@@ -169,8 +173,14 @@ func (v Value) Splice(start, count int, items ...Value) Value {
 	count = max(0, min(count, len(l.items)-start))
 	removed := slices.Clone(l.items[start : start+count])
 	l.items = slices.Replace(l.items, start, start+count, items...)
+	if cap(l.items) > roomKept && cap(l.items) > 3*len(l.items) {
+		l.items = slices.Clone(l.items)
+	}
 	return Value{kind: _array_, data: &list{items: removed}}
 }
+
+// roomKept là chỗ một mảng nhỏ giữ lại dù rỗng: một ngăn xếp vài phần tử push rồi pop không cấp phát mỗi vòng.
+const roomKept = 4
 
 // frozenLength là lỗi của một phép ghi length lên mảng đã đóng băng.
 func frozenLength() Value {

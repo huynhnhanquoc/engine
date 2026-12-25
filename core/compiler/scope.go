@@ -319,6 +319,8 @@ func (r *resolver) expression(e syntax.Expression) {
 		for _, a := range e.Arguments {
 			r.expression(a)
 		}
+	case *syntax.Chain:
+		r.expression(e.Value)
 	case *syntax.Arrow:
 		r.arrow(e)
 	case *syntax.Unary:

@@ -206,25 +206,35 @@ type Property struct {
 	Shorthand bool
 }
 
-// Member là a.b.
+// Member là a.b; a?.b khi Optional.
 type Member struct {
-	Pos    Pos
-	Object Expression
-	Name   string
+	Pos      Pos
+	Object   Expression
+	Name     string
+	Optional bool
 }
 
-// Index là a[b].
+// Index là a[b]; a?.[b] khi Optional.
 type Index struct {
-	Pos    Pos
-	Object Expression
-	Index  Expression
+	Pos      Pos
+	Object   Expression
+	Index    Expression
+	Optional bool
 }
 
-// Call là f(…), hay a.f(…) khi Callee là một Member (gọi phương thức: this là a).
+// Call là f(…), hay a.f(…) khi Callee là một Member (gọi phương thức: this là a); f?.(…) khi Optional.
 type Call struct {
 	Pos       Pos
 	Callee    Expression
 	Arguments []Expression
+	Optional  bool
+}
+
+// Chain là một chuỗi a?.b.c(d) có ít nhất một ?. trong nó: trước một ?. mà là undefined hay null thì cả chuỗi là
+// undefined, phần còn lại không chạy. Ngoặc đóng một chuỗi: (a?.b).c đọc c của undefined.
+type Chain struct {
+	Pos   Pos
+	Value Expression
 }
 
 // Arrow là (a, b) => … : Body là một Expression, hay một *Block.
@@ -299,6 +309,7 @@ func (e *Object) At() Pos      { return e.Pos }
 func (e *Member) At() Pos      { return e.Pos }
 func (e *Index) At() Pos       { return e.Pos }
 func (e *Call) At() Pos        { return e.Pos }
+func (e *Chain) At() Pos       { return e.Pos }
 func (e *Arrow) At() Pos       { return e.Pos }
 func (e *Unary) At() Pos       { return e.Pos }
 func (e *Binary) At() Pos      { return e.Pos }
@@ -318,6 +329,7 @@ func (*Object) expression()      {}
 func (*Member) expression()      {}
 func (*Index) expression()       {}
 func (*Call) expression()        {}
+func (*Chain) expression()       {}
 func (*Arrow) expression()       {}
 func (*Unary) expression()       {}
 func (*Binary) expression()      {}

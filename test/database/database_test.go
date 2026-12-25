@@ -89,6 +89,17 @@ return db.filter((items) => items.id === 1);`), 0o644)
 		t.Fatalf("expected helpful statement word hint, got %v", bad.Error())
 	}
 
+	// một ?. trong điều kiện là một giá trị phải tính: viết nó trước câu lệnh
+	chainFile := filepath.Join(root, "chain.work")
+	_ = os.WriteFile(chainFile, []byte(strings.Replace(source, "const first", "const user = { id: 1 };\nconst mine = db.first((products) => products.id === user?.id);\nconst first", 1)), 0o644)
+	mine := vm.New().
+		Library("schema", database.SchemaLibrary()).
+		Library("database", database.Library(files, root, "apps/shop")).
+		Run(chainFile)
+	if !mine.IsInvalid() || !strings.Contains(mine.Error().Error(), "put it in a const before the statement") {
+		t.Fatalf("expected the error of a value computed in a condition, got %v %v", mine, mine.Error())
+	}
+
 	// tham số của một điều kiện là tên của bảng: { … } không nêu bảng nào
 	patternFile := filepath.Join(root, "pattern.work")
 	_ = os.WriteFile(patternFile, []byte(strings.Replace(source, "const first", "const picked = db.first(({ id }) => id === 1);\nconst first", 1)), 0o644)

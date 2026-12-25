@@ -74,6 +74,19 @@ return [c.k11, c.k3, o.k3, o.extra, Object.keys(c).length, Object.keys(o).length
 		{"a spread in a function its calls share", `const tag = (row) => ({ ...row, seen: true });
 const a = tag({ id: 1 }), b = tag({ id: 2, x: 0 }); a.more = 1; return [a, b, tag({})];`,
 			`[{"id":1,"seen":true,"more":1},{"id":2,"x":0,"seen":true},{"seen":true}]`},
+		// --- a?.b (25/12/2026): kết quả như node ---
+		{"?. of null and undefined", `const user = { address: { city: "Huế" }, boss: null }; const none = undefined;
+return [user?.address?.city, user.boss?.city, user.bank?.name ?? "none", typeof none?.a, null?.[0], none?.()];`, `["Huế",null,"none","undefined",null,null]`},
+		{"a ?. stops the rest of its chain", `const log = []; const t = (x) => { log.push(x); return x; }; const z = null;
+return [z?.a.b.c, z?.[t(1)], z?.a(t(2)).b[t(3)], z?.(t(4)), log];`, `[null,null,null,null,[]]`},
+		{"a ?. stops at zero, text and false only for null", `const zero = 0; return [zero?.a, ""?.length, false?.a, [0]?.[0]];`, `[null,0,null,0]`},
+		{"?.[k] and ?.(…)", `const o = { list: [{ id: 1 }], double: (x) => x * 2 }; const k = "list";
+return [o?.[k]?.[0]?.id, o[k][1]?.id, o.double?.(4), o["double"]?.(5), o.nope?.(6), o.nope?.(6).a.b];`, `[1,null,8,10,null,null]`},
+		{"a method that may be missing", `return [" x ".trim?.(), " x ".nope?.(), [1, 2].map?.((x) => x * 2), [3]?.at(0)];`, `["x",null,[2,4],3]`},
+		{"a chain in a chain", `const a = { k: null, b: { c: 1 } }; const z = null; return [a?.[z?.key ?? "b"]?.c, a.b?.[a.k?.x], [z?.a, 1], z?.[a?.b.c] ?? a?.b.c];`, `[1,null,[null,1],1]`},
+		{"?. in a pattern's default and in a function", `const f = ({ a } = {}) => () => a?.b?.(a?.c); return [f({ a: { b: (x) => [x], c: 3 } })(), f()()];`, `[[3],null]`},
+		{"?. before a digit is a ? and a number", `const t = true; return [t?.5:1, t?[1]:2];`, `[0.5,[1]]`},
+		{"a word of the language after ?.", `const o = { if: 1, delete: 2 }; return [o?.if, o?.delete];`, `[1,2]`},
 		// --- tham số { … } (25/12/2026): kết quả như node ---
 		{"a destructured parameter", "return [{ id: 1, name: \"a\" }, { id: 2, name: \"b\" }].map(({ id, name }) => `${id}: ${name}`);", `["1: a","2: b"]`},
 		{"its defaults, renames and nested patterns", `const f = ({ a, b: c, d: { e = 3 } = {} } = {}, x = a, { y } = { y: x }) => [a, c, e, x, y];
@@ -188,6 +201,13 @@ func TestLanguageErrors(t *testing.T) {
 		{"spread of a number", "return [...5];", "TYPE test.work:1:8: number is not iterable: ... spreads an array or a string"},
 		{"spread of a library", "return { ...Math };", "TYPE test.work:1:10: Math is a library, not data"},
 		{"spread of a library after a key", "return { a: 1, ...Math };", "TYPE test.work:1:16: Math is a library, not data"},
+		{"a . after a ?. that found nothing", "const o = {};\nreturn o?.a.b;", "TYPE test.work:2:13: cannot read properties of undefined (reading \"b\")"},
+		{"parentheses end a chain", "const z = null;\nreturn (z?.a).b;", "TYPE test.work:2:15: cannot read properties of undefined (reading \"b\")"},
+		{"?.() of a value that is no function", "const o = { f: 1 };\nreturn o.f?.();", "TYPE test.work:2:10: "},
+		{"?. written to", "const o = {};\no?.a = 1;", "test.work:2:6: ?. only reads: = takes a name, a.b or a[b] on its left"},
+		{"?. counted up", "const o = {};\no?.a++;", "test.work:2:5: "},
+		{"?. deleted", "const o = {};\ndelete o?.a;", "test.work:2:1: delete takes a key: delete a.b or delete a[b]"},
+		{"?. before nothing", "const o = {};\nreturn o?.;", "test.work:2:11: expected a name, [ or ( after ?., found"},
 		{"a destructured parameter without its argument", "const f = ({ a, b }) => a;\nf();", "TYPE test.work:1:14: cannot read properties of undefined (reading \"a\")"},
 		{"a parameter twice, once in a pattern", "const f = ({ a }, a) => a;", "test.work:1:14: a is declared twice: first at 1:19"},
 		{"a name twice in a parameter", "const f = ({ a, b: a }) => a;", "test.work:1:20: a is declared twice: first at 1:14"},

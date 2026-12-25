@@ -193,6 +193,9 @@ func (l *lexer) next() (Token, *Error) {
 	}
 	for _, p := range punctuators {
 		if strings.HasPrefix(l.source[l.at:], p) {
+			if after := l.source[l.at+len(p):]; p == "?." && after != "" && after[0] >= '0' && after[0] <= '9' {
+				continue // a?.5:1 là a ? .5 : 1
+			}
 			for range p {
 				l.advance()
 			}

@@ -139,6 +139,7 @@ type compiler struct {
 	scope *function
 	at    syntax.Pos
 	loops []*loop // vòng lặp quanh chỗ đang sinh mã, trong hàm đang sinh mã
+	short []int   // các lệnh nhảy của ?. ra cuối chuỗi đang sinh mã
 }
 
 // loop là các lệnh nhảy của break, continue trong một vòng lặp, chờ đích của chúng.
@@ -629,16 +630,30 @@ func (c *compiler) expression(e syntax.Expression) {
 		c.update(e)
 	case *syntax.Member:
 		c.expression(e.Object)
+		c.optional(e.Optional)
 		c.at = e.Pos
 		c.emit(GET, c.constant(value.String(e.Name)), Named)
 	case *syntax.Index:
 		c.expression(e.Object)
+		c.optional(e.Optional)
 		c.expression(e.Index)
 		c.at = e.Pos
 		c.emit(GET, 0, Keyed)
 	case *syntax.Call:
 		if member, ok := e.Callee.(*syntax.Member); ok {
 			c.expression(member.Object)
+			c.optional(member.Optional)
+			if e.Optional { // a.b?.(…): không có b thì bỏ a, chuỗi là undefined; có thì INVOKE đọc lại nó
+				c.at = member.Pos
+				c.emit(DUP, 1, 0)
+				c.emit(GET, c.constant(value.String(member.Name)), Named)
+				present := c.emit(TRUE, 0, Present)
+				c.emit(POP, 0, 0)
+				c.undefined()
+				c.short = append(c.short, c.emit(JUMP, 0, 0))
+				c.patch(present)
+				c.emit(POP, 0, 0)
+			}
 			for _, a := range e.Arguments {
 				c.expression(a)
 			}
@@ -647,11 +662,20 @@ func (c *compiler) expression(e syntax.Expression) {
 			return
 		}
 		c.expression(e.Callee)
+		c.optional(e.Optional)
 		for _, a := range e.Arguments {
 			c.expression(a)
 		}
 		c.at = e.Callee.At() // lỗi của lời gọi chỉ vào hàm được gọi, như lỗi của một phương thức chỉ vào tên nó
 		c.emit(CALL, len(e.Arguments), 0)
+	case *syntax.Chain:
+		outer := c.short
+		c.short = nil
+		c.expression(e.Value)
+		for _, jump := range c.short {
+			c.patch(jump)
+		}
+		c.short = outer
 	case *syntax.Arrow:
 		c.arrow(e, "")
 	case *syntax.Unary:
@@ -756,6 +780,17 @@ func (c *compiler) assign(e *syntax.Assign) {
 		c.at = target.Pos
 		c.emit(SET, 0, Keyed)
 	}
+}
+
+// optional là một ?. sau giá trị trên đỉnh: nó là undefined hay null thì cả chuỗi là undefined, và nhảy ra cuối chuỗi.
+func (c *compiler) optional(written bool) {
+	if !written {
+		return
+	}
+	present := c.emit(TRUE, 0, Present)
+	c.undefined()
+	c.short = append(c.short, c.emit(JUMP, 0, 0))
+	c.patch(present)
 }
 
 // remove là delete a.b, delete a[k]: gỡ khoá ấy, true ở lại trên ngăn xếp.

@@ -491,6 +491,8 @@ func (p *parser) assignment() Expression {
 	if t.Kind == Punct && assignOperators[t.Text] {
 		switch left.(type) {
 		case *Identifier, *Member, *Index:
+		case *Chain:
+			p.fail(t.Pos, "?. only reads: %s takes a name, a.b or a[b] on its left", t.Text)
 		default:
 			p.fail(t.Pos, "the left of %s must be a name, a.b or a[b]", t.Text)
 		}
@@ -757,13 +759,34 @@ func (p *parser) unary() Expression {
 	return e
 }
 
-// postfix là a.b, a[b], a(…), nối nhau.
+// postfix là a.b, a[b], a(…), nối nhau; có một ?. trong đó thì cả chuỗi là một Chain.
 func (p *parser) postfix() Expression {
 	e := p.primary()
+	chain := Pos{}
+	end := func() Expression {
+		if chain != (Pos{}) {
+			return &Chain{Pos: chain, Value: e}
+		}
+		return e
+	}
 	for {
 		t := p.peek()
 		if t.Kind != Punct {
-			return e
+			return end()
+		}
+		optional := p.accept("?.")
+		if optional {
+			if chain == (Pos{}) {
+				chain = t.Pos
+			}
+			if t = p.peek(); t.Kind == Name {
+				p.take()
+				e = &Member{Pos: t.Pos, Object: e, Name: t.Text, Optional: true}
+				continue
+			}
+			if !p.is("[") && !p.is("(") {
+				p.fail(t.Pos, "expected a name, [ or ( after ?., found %s", describe(t))
+			}
 		}
 		switch t.Text {
 		case ".":
@@ -776,15 +799,13 @@ func (p *parser) postfix() Expression {
 			e = &Member{Pos: name.Pos, Object: e, Name: name.Text}
 		case "[":
 			p.take()
-			e = &Index{Pos: t.Pos, Object: e, Index: p.expression()}
+			e = &Index{Pos: t.Pos, Object: e, Index: p.expression(), Optional: optional}
 			p.expect("]")
 		case "(":
 			p.take()
-			e = &Call{Pos: t.Pos, Callee: e, Arguments: p.arguments()}
-		case "?.":
-			p.fail(t.Pos, "?. comes in a later slice of the engine3 runtime")
+			e = &Call{Pos: t.Pos, Callee: e, Arguments: p.arguments(), Optional: optional}
 		default:
-			return e
+			return end()
 		}
 		if next := p.peek(); next.Kind == TemplateFull || next.Kind == TemplateHead {
 			p.fail(next.Pos, "a tagged template comes in a later slice of the engine3 runtime")

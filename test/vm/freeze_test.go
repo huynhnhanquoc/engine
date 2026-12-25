@@ -15,7 +15,7 @@ import (
 func TestRunFreezesTheResult(t *testing.T) {
 	source := `let count = 0;
 const seen = { names: ["a"] };
-return { seen: seen, add: () => { count = count + 1; return count; }, read: () => seen.names.length };`
+return { seen: seen, add: () => { count = count + 1; return count; }, read: () => seen.names.length, drop: () => delete seen.names };`
 	result := vm.New().Run(write(t, "shared.work", source))
 	if result.IsInvalid() {
 		t.Fatal(result.Error())
@@ -36,5 +36,9 @@ return { seen: seen, add: () => { count = count + 1; return count; }, read: () =
 	add, _ := result.Get("add")
 	if out := m.Call(add); !out.IsInvalid() || !strings.Contains(out.Message(), "every run shares it") {
 		t.Errorf("add wrote a variable every run shares: %v", out)
+	}
+	drop, _ := result.Get("drop")
+	if out := m.Call(drop); !out.IsInvalid() || out.Code() != "TYPE" || names.Len() != 1 || seen.Count() != 1 {
+		t.Errorf("drop deleted a key every run shares: %v", out)
 	}
 }

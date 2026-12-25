@@ -733,7 +733,15 @@ func (p *parser) unary() Expression {
 		return &Update{Pos: t.Pos, Op: t.Text, Prefix: true, Target: target}
 	case t.Kind == Punct && t.Text == "~":
 		p.fail(t.Pos, "the bitwise ~ comes in a later slice of the engine3 runtime")
-	case t.Kind == Name && (t.Text == "void" || t.Text == "delete" || t.Text == "await"):
+	case t.Kind == Name && t.Text == "delete":
+		p.take()
+		target := p.unary()
+		switch target.(type) {
+		case *Member, *Index:
+			return &Unary{Pos: t.Pos, Op: "delete", Operand: target}
+		}
+		p.fail(t.Pos, "delete takes a key: delete a.b or delete a[b]")
+	case t.Kind == Name && (t.Text == "void" || t.Text == "await"):
 		p.fail(t.Pos, "%s comes in a later slice of the engine3 runtime", t.Text)
 	}
 	e := p.postfix()

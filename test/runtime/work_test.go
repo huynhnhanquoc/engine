@@ -171,6 +171,10 @@ func TestEnergyChargedForWork(t *testing.T) {
 			t.Errorf("%s %d units, writing each key %d", body, copied, written)
 		}
 	}
+	// delete dời các khoá sau khoá nó gỡ: tốn theo số khoá của object, 2000 ở đây (25/12/2026)
+	if used := spent(t, "delete o.k0"); used < 2000*5 {
+		t.Errorf("delete o.k0: %d units, want at least 5 for each of 2000 keys", used)
+	}
 	// reviver, replacer của JSON là lời gọi lại của engine (m.Callback, 17/12/2026): mỗi lời gọi tốn thêm
 	// value.CallbackUnits ngoài các lệnh của hàm, như map gọi hàm của chương trình. 1000 phần tử và gốc: 1001 lời gọi.
 	for _, c := range []struct{ plain, called string }{

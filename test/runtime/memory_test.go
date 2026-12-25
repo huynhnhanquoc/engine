@@ -281,6 +281,10 @@ for (let i = 0; i < 1000000; i++) { kept[i] = i; }`},
 for (let i = 0; i < 100000; i++) { kept.push([1, 2, 3, 4, 5, 6, 7, 8]); }`},
 		{"an object literal", `const kept = [];
 for (let i = 0; i < 100000; i++) { kept.push({ a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8 }); }`},
+		{"the keys a delete copies", `const wide = {};
+for (let i = 0; i < 100; i++) { wide["k" + i] = i; }
+const kept = [{ ...wide }];
+for (let i = 0; i < 3500; i++) { const o = { ...wide }; delete o.k50; kept.push(o); }`},
 		{"computed keys", `const kept = [];
 for (let i = 0; i < 100000; i++) { kept.push({ ["a" + i]: 1, ["b" + i]: 2, ["c" + i]: 3, ["d" + i]: 4 }); }`},
 		{"a closure", `const kept = [];

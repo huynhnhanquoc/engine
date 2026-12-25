@@ -87,6 +87,8 @@ const (
 	keyUnits      = 10
 	writeKeyUnits = 25
 	copyKeyUnits  = 2
+	// deleteKeyUnits là một khoá của object mà delete o.a dời chỗ khi gỡ một khoá trước nó (15–25 ns, đo ở object 1000 khoá).
+	deleteKeyUnits = 5
 )
 
 // equalWork là units năng lượng của a === b khi cả hai là chuỗi cùng độ dài từ value.SmallText (so từng byte); 0 khác.

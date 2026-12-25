@@ -284,6 +284,37 @@ func (m *Machine) spread(f *compiler.Function, in compiler.Instruction) value.Va
 	return target
 }
 
+// remove là lệnh DELETE: gỡ một khoá của giá trị trên đỉnh ngăn xếp (dưới khoá, khi khoá ở trên ngăn xếp). Gỡ một khoá
+// dời các khoá sau nó, nên tốn năng lượng theo số khoá của object.
+//
+//go:noinline
+func (m *Machine) remove(f *compiler.Function, in compiler.Instruction) value.Value {
+	n := len(m.Stack) - 1
+	var key string
+	if in.B == compiler.Named {
+		key = f.Constants[in.A].String()
+	} else {
+		var failure value.Value
+		if key, failure = m.key(m.Stack[n]); failure.IsInvalid() {
+			return failure
+		}
+		n--
+	}
+	target := m.Stack[n]
+	m.Stack = m.Stack[:n]
+	if failure := m.Spend(uint64(target.Count()) * deleteKeyUnits); failure.IsInvalid() {
+		return failure
+	}
+	before := target.Shallow()
+	if r := remove(target, key); r.IsInvalid() {
+		return r
+	}
+	if after := target.Shallow(); after > before && !m.Charge(after-before) { // khoá mượn của một Shape chép thành của riêng nó
+		return m.Stopped()
+	}
+	return value.Boolean(true)
+}
+
 // invoke là lệnh INVOKE: this và các đối số trên đỉnh ngăn xếp, tên đã tra (methodNames); ngăn xếp về chỗ của this, kết
 // quả trả về cho execute đẩy lên. Đối số là khúc ngăn xếp của chúng, như CALL một hàm có sẵn: this, đối số còn trên
 // ngăn xếp tới khi trả (holding thấy). Nằm ngoài execute: vòng lệnh gọn thì mọi lệnh khác nhanh hơn.

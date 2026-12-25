@@ -241,7 +241,7 @@ type Parameter struct {
 	Default Expression
 }
 
-// Unary là !a, -a, +a, typeof a.
+// Unary là !a, -a, +a, typeof a, delete a.b (Operand là *Member hay *Index).
 type Unary struct {
 	Pos     Pos
 	Op      string

@@ -24,9 +24,10 @@ const (
 	STORE               // lấy đỉnh ghi vào biến A ở nơi B (FreshCell: một ô mới mang giá trị ấy)
 
 	// --- Cấu trúc ---
-	GET  // B = Named: obj → obj[Constants[A]]; B = Keyed: obj key → obj[key]
-	SET  // B = Named: obj v → v, sau khi obj[Constants[A]] = v; B = Keyed: obj key v → v
-	MAKE // A phần tử trên ngăn xếp → loại B: Array, Object (A cặp khoá, giá trị), Template (A phần nối thành chữ), Join (A mảng hay giá trị trải ra, nối thành một mảng: [...a, b]), Shaped (A là hằng của một value.Shape: các giá trị của các khoá của nó trên ngăn xếp, theo thứ tự, thành một object mượn khoá của Shape). Object có ... dựng dần theo thứ tự viết: Copy (o → một object mới có các khoá riêng của o, mượn khoá của nó, chỗ cho A khoá viết sau: { ...o }), Merge (target o → target, các khoá riêng của o viết vào: { a, ...o }), Extend (target và các giá trị của các khoá của Shape ở hằng A → target, các khoá ấy viết vào: { ...o, a, b })
+	GET    // B = Named: obj → obj[Constants[A]]; B = Keyed: obj key → obj[key]
+	SET    // B = Named: obj v → v, sau khi obj[Constants[A]] = v; B = Keyed: obj key v → v
+	DELETE // B = Named: obj → true, sau khi gỡ khoá Constants[A] của obj; B = Keyed: obj key → true
+	MAKE   // A phần tử trên ngăn xếp → loại B: Array, Object (A cặp khoá, giá trị), Template (A phần nối thành chữ), Join (A mảng hay giá trị trải ra, nối thành một mảng: [...a, b]), Shaped (A là hằng của một value.Shape: các giá trị của các khoá của nó trên ngăn xếp, theo thứ tự, thành một object mượn khoá của Shape). Object có ... dựng dần theo thứ tự viết: Copy (o → một object mới có các khoá riêng của o, mượn khoá của nó, chỗ cho A khoá viết sau: { ...o }), Merge (target o → target, các khoá riêng của o viết vào: { a, ...o }), Extend (target và các giá trị của các khoá của Shape ở hằng A → target, các khoá ấy viết vào: { ...o, a, b })
 
 	// --- Phép toán ---
 	ADD     // a + b
@@ -74,7 +75,7 @@ const (
 	FreshCell = 3 // chỉ STORE: tạo ô mới cho khung, mang giá trị đỉnh (đầu một block có biến bị bắt)
 )
 
-// Cách lấy khoá của GET, SET (toán hạng B).
+// Cách lấy khoá của GET, SET, DELETE (toán hạng B).
 const (
 	Named = 0 // khoá là Constants[A]: obj.name
 	Keyed = 1 // khoá trên ngăn xếp: obj[key]
@@ -110,7 +111,7 @@ const (
 )
 
 var opcodeNames = [...]string{
-	"PUSH", "POP", "DUP", "LOAD", "STORE", "GET", "SET", "MAKE", "ADD", "SUB", "MUL", "DIV", "MOD", "POW", "NOT", "UNARY",
+	"PUSH", "POP", "DUP", "LOAD", "STORE", "GET", "SET", "DELETE", "MAKE", "ADD", "SUB", "MUL", "DIV", "MOD", "POW", "NOT", "UNARY",
 	"COMPARE", "JUMP", "TRUE", "ITER", "FALSE", "CALL", "INVOKE", "LAMBDA", "RETURN",
 }
 

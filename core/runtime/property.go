@@ -96,6 +96,23 @@ func set(v value.Value, key string, item value.Value) value.Value {
 	return value.TypeError("cannot create property %q on %s", key, v.Describe())
 }
 
+// remove là delete v[key]: gỡ một khoá của object; khoá không có thì không làm gì. Object đã đóng băng hay dùng chung
+// từ chối như value từ chối. Gỡ một phần tử của mảng để lại một lỗ, mà mảng của Kitwork không có lỗ: lỗi. Khoá của một
+// chuỗi hay của một tên toàn cục, và null, undefined, là TypeError như JavaScript.
+func remove(v value.Value, key string) value.Value {
+	switch {
+	case v.IsNullish():
+		return value.TypeError("cannot delete properties of %s (deleting %q)", v.Describe(), key)
+	case v.IsObject():
+		return v.Delete(key)
+	case !HasOwn(v, key):
+		return v
+	case v.IsArray() && key != "length":
+		return value.TypeError("cannot delete item %s of an array, it would leave a hole: write a.splice(%s, 1) to take it out", key, key)
+	}
+	return value.TypeError("cannot delete property %q of %s", key, v.Describe())
+}
+
 // arrayIndex là key viết như một chỉ số của mảng: "0", "12", không số 0 đứng đầu, không dấu, nhỏ hơn 2^31.
 func arrayIndex(key string) (int, bool) {
 	if key == "" || len(key) > 10 || (len(key) > 1 && key[0] == '0') {

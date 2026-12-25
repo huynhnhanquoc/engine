@@ -655,6 +655,10 @@ func (c *compiler) expression(e syntax.Expression) {
 	case *syntax.Arrow:
 		c.arrow(e, "")
 	case *syntax.Unary:
+		if e.Op == "delete" {
+			c.remove(e.Operand)
+			return
+		}
 		c.expression(e.Operand)
 		c.at = e.Pos
 		switch e.Op {
@@ -751,6 +755,21 @@ func (c *compiler) assign(e *syntax.Assign) {
 		}
 		c.at = target.Pos
 		c.emit(SET, 0, Keyed)
+	}
+}
+
+// remove là delete a.b, delete a[k]: gỡ khoá ấy, true ở lại trên ngăn xếp.
+func (c *compiler) remove(target syntax.Expression) {
+	switch target := target.(type) {
+	case *syntax.Member:
+		c.expression(target.Object)
+		c.at = target.Pos
+		c.emit(DELETE, c.constant(value.String(target.Name)), Named)
+	case *syntax.Index:
+		c.expression(target.Object)
+		c.expression(target.Index)
+		c.at = target.Pos
+		c.emit(DELETE, 0, Keyed)
 	}
 }
 

@@ -161,6 +161,12 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 				}
 			}
 			push(item)
+		case compiler.DELETE:
+			if v := m.remove(f, in); v.IsInvalid() {
+				return fail(v)
+			} else {
+				push(v)
+			}
 		case compiler.MAKE:
 			if v := m.make(f, in); v.IsInvalid() {
 				return fail(v)

@@ -74,6 +74,19 @@ return [c.k11, c.k3, o.k3, o.extra, Object.keys(c).length, Object.keys(o).length
 		{"a spread in a function its calls share", `const tag = (row) => ({ ...row, seen: true });
 const a = tag({ id: 1 }), b = tag({ id: 2, x: 0 }); a.more = 1; return [a, b, tag({})];`,
 			`[{"id":1,"seen":true,"more":1},{"id":2,"x":0,"seen":true},{"seen":true}]`},
+		// --- delete (25/12/2026): kết quả như node ---
+		{"delete a key", `const o = { a: 1, b: 2, c: 3 }; const k = "c"; return [delete o.a, delete o[k], o, Object.keys(o)];`, `[true,true,{"b":2},["b"]]`},
+		{"delete a key it has not", `const o = Object.freeze({ a: 1 }); return [delete o.b, delete o["c"], o];`, `[true,true,{"a":1}]`},
+		{"delete a key deep in a value", `const o = { a: { b: { c: 1, d: 2 } } }; delete o.a.b.c; const get = () => o.a; delete get().b.d; return o;`, `{"a":{"b":{}}}`},
+		{"delete from a copy leaves its source", `const user = { id: 1, password: "x", name: "n" }; const sent = { ...user }; delete sent.password;
+return [sent, user, { ...user }];`, `[{"id":1,"name":"n"},{"id":1,"password":"x","name":"n"},{"id":1,"password":"x","name":"n"}]`},
+		{"delete leaves the literal's next object whole", `const make = () => ({ a: 1, b: 2 }); const x = make(); delete x.a; return [x, make()];`, `[{"b":2},{"a":1,"b":2}]`},
+		{"a key written again goes last", `const o = { a: 1, b: 2 }; delete o.a; o.a = 3; return Object.keys(o).join();`, `"b,a"`},
+		{"delete while its keys are read", `const o = {}; for (let i = 0; i < 12; i++) { o["k" + i] = i; }
+for (const k of Object.keys(o)) { if (o[k] % 3 > 0) { delete o[k]; } } return [o, o.k9, o.k10];`, `[{"k0":0,"k3":3,"k6":6,"k9":9},9,null]`},
+		{"delete of a value without the key", `return [delete (5).x, delete "ab".y, delete [1][3], delete (() => 1).z];`, `[true,true,true,true]`},
+		{"delete binds as typeof does", `const o = { a: 1 }; return [typeof delete o.a, !delete o.a];`, `["boolean",false]`},
+		{"delete is a name after a dot", `const o = { delete: 1, b: 2 }; delete o.delete; return o;`, `{"b":2}`},
 		// --- [k]: v, khoá tính lúc chạy (25/12/2026): kết quả như node ---
 		{"a computed key", `const k = "a"; return { [k]: 1, ["b" + 2]: 2, [` + "`c${3}`" + `]: 3 };`, `{"a":1,"b2":2,"c3":3}`},
 		{"computed keys among written ones", `const k = "x"; return { a: 1, [k]: 2, b: 3, [k + 1]: 4, };`, `{"a":1,"x":2,"b":3,"x1":4}`},
@@ -162,6 +175,14 @@ func TestLanguageErrors(t *testing.T) {
 		{"spread of a number", "return [...5];", "TYPE test.work:1:8: number is not iterable: ... spreads an array or a string"},
 		{"spread of a library", "return { ...Math };", "TYPE test.work:1:10: Math is a library, not data"},
 		{"spread of a library after a key", "return { a: 1, ...Math };", "TYPE test.work:1:16: Math is a library, not data"},
+		{"delete a name", "let a = 1;\ndelete a;", "test.work:2:1: delete takes a key: delete a.b or delete a[b]"},
+		{"delete a call", "const f = () => 1; delete f();", "test.work:1:20: delete takes a key: delete a.b or delete a[b]"},
+		{"delete on undefined", "const o = {};\ndelete o.a.b;", "TYPE test.work:2:12: cannot delete properties of undefined (deleting \"b\")"},
+		{"delete a key of a frozen object", "const o = Object.freeze({ a: 1 });\ndelete o.a;", "TYPE test.work:2:10: cannot delete property \"a\" of a frozen object"},
+		{"delete an item of an array", "const a = [1, 2];\ndelete a[1];", "TYPE test.work:2:9: cannot delete item 1 of an array, it would leave a hole: write a.splice(1, 1) to take it out"},
+		{"delete the length of an array", "delete [1].length;", "TYPE test.work:1:12: cannot delete property \"length\" of"},
+		{"delete a unit of a text", "delete \"ab\"[0];", "TYPE test.work:1:12: cannot delete property \"0\" of"},
+		{"delete a key of a library", "delete Math.PI;", "TYPE test.work:1:13: cannot delete property \"PI\" of"},
 		{"a computed key without a value", "const k = 1; return { [k] };", "test.work:1:27: expected :, found \"}\""},
 		{"a method of a computed key", "const k = 1; return { [k]() { } };", "test.work:1:26: Kitwork has arrow functions only: write [key]: (…) => …"},
 		{"a computed key that has no text", "const k = { toString: () => ({}) };\nreturn { a: 1, [k]: 2 };", "TYPE test.work:2:16: cannot convert object to primitive value"},

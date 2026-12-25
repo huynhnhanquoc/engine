@@ -55,7 +55,7 @@ type resolution struct {
 	patterns     map[*syntax.Declaration][]*binding // mỗi tên của một khai báo giải cấu trúc, theo thứ tự Names()
 	loopBindings map[syntax.Statement][]*binding    // For: biến đếm; ForOf: danh sách, chỉ số (hai slot liền nhau), rồi các tên của mỗi vòng
 	assigned     map[*syntax.Assign][]*binding      // mỗi tên của một phép gán theo mẫu, theo thứ tự Names()
-	temps        map[*syntax.Update]*binding        // a.b++, a[k]++: slot giữ giá trị cũ
+	temps        map[syntax.Expression]*binding     // a.b++, a[k]++: slot giữ giá trị cũ; đích a.b, a[k] của một mẫu: slot giữ giá trị đang tách
 	params       map[*syntax.Arrow][]*binding       // mỗi tham số, theo thứ tự (một tham số { … } là một slot ẩn), rồi mọi tên của các tham số { … }
 	functions    map[syntax.Node]*function          // *syntax.Arrow, và *syntax.Program cho thân file
 	program      *function
@@ -140,15 +140,19 @@ func (r *resolver) pattern(pattern *syntax.Pattern, bindings []*binding, next *i
 	}
 }
 
-// assign phân giải một mẫu của phép gán theo thứ tự viết: các giá trị mặc định, và biến đã khai của mỗi tên.
+// assign phân giải một mẫu của phép gán theo thứ tự viết: các đích o.x, các giá trị mặc định, biến đã khai của mỗi tên.
 func (r *resolver) assign(pattern *syntax.Pattern) (list []*binding) {
 	for _, p := range pattern.Properties {
+		if p.Target != nil {
+			r.expression(p.Target)
+			r.temps[p.Target] = r.hidden()
+		}
 		if p.Default != nil {
 			r.expression(p.Default)
 		}
 		if p.Pattern != nil {
 			list = append(list, r.assign(p.Pattern)...)
-		} else {
+		} else if p.Target == nil {
 			list = append(list, r.assignable(p.Pos, p.Name))
 		}
 	}

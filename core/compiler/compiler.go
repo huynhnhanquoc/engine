@@ -48,7 +48,7 @@ func Compile(program *syntax.Program, options Options) (main *Function, err erro
 			patterns:     map[*syntax.Declaration][]*binding{},
 			assigned:     map[*syntax.Assign][]*binding{},
 			loopBindings: map[syntax.Statement][]*binding{},
-			temps:        map[*syntax.Update]*binding{},
+			temps:        map[syntax.Expression]*binding{},
 			params:       map[*syntax.Arrow][]*binding{},
 			functions:    map[syntax.Node]*function{},
 		},
@@ -398,6 +398,19 @@ func (c *compiler) destructure(pattern *syntax.Pattern, bindings []*binding, nex
 	for i, p := range pattern.Properties {
 		c.at = p.Pos
 		c.emit(DUP, 1, 0)
+		if p.Target != nil { // như JavaScript: o và k của đích o[k] tính trước, rồi mới đọc giá trị cho nó
+			held := c.temps[p.Target].slot
+			c.emit(STORE, held, Slot)
+			switch target := p.Target.(type) {
+			case *syntax.Member:
+				c.expression(target.Object)
+			case *syntax.Index:
+				c.expression(target.Object)
+				c.expression(target.Index)
+			}
+			c.at = p.Pos
+			c.emit(LOAD, held, Slot)
+		}
 		place, _ := strconv.Atoi(p.Key) // của một mẫu List
 		if p.Rest && pattern.List {
 			c.emit(MAKE, place, Tail)
@@ -434,6 +447,16 @@ func (c *compiler) destructure(pattern *syntax.Pattern, bindings []*binding, nex
 		}
 		if p.Pattern != nil {
 			c.destructure(p.Pattern, bindings, next, write)
+			c.emit(POP, 0, 0)
+			continue
+		}
+		if p.Target != nil {
+			c.at = p.Target.At()
+			if member, ok := p.Target.(*syntax.Member); ok {
+				c.emit(SET, c.constant(value.String(member.Name)), Named)
+			} else {
+				c.emit(SET, 0, Keyed)
+			}
 			c.emit(POP, 0, 0)
 			continue
 		}

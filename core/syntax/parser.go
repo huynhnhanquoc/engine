@@ -325,7 +325,7 @@ func (p *parser) declarations() []Statement {
 		at := p.peek().Pos
 		d := &Declaration{Pos: at, Const: t.Text == "const"}
 		if p.is("{") || p.is("[") {
-			d.Pattern = p.pattern()
+			d.Pattern = p.pattern(false)
 			if !p.accept("=") {
 				p.fail(at, "a pattern takes a value: %s { … } = … or %s [ … ] = …", t.Text, t.Text)
 			}
@@ -348,10 +348,11 @@ func (p *parser) declarations() []Statement {
 	return list
 }
 
-// pattern là { a, b: c, d = 1, e: { f } } bên trái một khai báo, của for…of hay của một tham số.
-func (p *parser) pattern() *Pattern {
+// pattern là { a, b: c, d = 1, e: { f } } bên trái một khai báo, của for…of, của một tham số, hay của
+// một phép gán (assigned).
+func (p *parser) pattern(assigned bool) *Pattern {
 	if p.is("[") {
-		return p.listPattern()
+		return p.listPattern(assigned)
 	}
 	pattern := &Pattern{Pos: p.expect("{").Pos}
 	for !p.is("}") {
@@ -374,7 +375,7 @@ func (p *parser) pattern() *Pattern {
 		}
 		switch {
 		case p.accept(":"):
-			p.target(&property)
+			p.target(&property, assigned)
 		case t.Kind == String:
 			p.fail(t.Pos, "a key written as text needs a name: %q: name", property.Key)
 		default:
@@ -393,22 +394,33 @@ func (p *parser) pattern() *Pattern {
 	return pattern
 }
 
-// target là chỗ nhận một giá trị trong một mẫu: một tên, hay một mẫu lồng.
-func (p *parser) target(property *PatternProperty) {
+// target là chỗ nhận một giá trị trong một mẫu: một tên, một mẫu lồng, hay, trong một phép gán (assigned), o.x, list[i].
+func (p *parser) target(property *PatternProperty, assigned bool) {
 	if p.is("{") || p.is("[") {
-		property.Pattern = p.pattern()
+		property.Pattern = p.pattern(assigned)
 		return
 	}
 	property.Pos = p.peek().Pos
+	if next := p.peekAt(1); assigned && next.Kind == Punct && (next.Text == "." || next.Text == "[" || next.Text == "(" || next.Text == "?.") {
+		switch target := p.postfix().(type) {
+		case *Member, *Index:
+			property.Target = target
+		case *Chain:
+			p.fail(property.Pos, "?. only reads: a pattern gives to a name, a.b or a[b]")
+		default:
+			p.fail(property.Pos, "a pattern gives to a name, a.b or a[b]")
+		}
+		return
+	}
 	property.Name = p.name("a name")
 	p.checkBindable(property.Pos, property.Name)
 	if t := p.peek(); p.is(".") || p.is("[") {
-		p.fail(t.Pos, "a pattern gives to names: take the value in a name, then write %s%s… = name", property.Name, t.Text)
+		p.fail(t.Pos, "this pattern declares names: an assignment, without const or let, gives to %s%s…", property.Name, t.Text)
 	}
 }
 
 // listPattern là [a, , b = 1, { c }, ...rest]: một chỗ trống bỏ qua phần tử ấy.
-func (p *parser) listPattern() *Pattern {
+func (p *parser) listPattern(assigned bool) *Pattern {
 	pattern := &Pattern{Pos: p.expect("[").Pos, List: true}
 	for i := 0; !p.is("]"); i++ {
 		if p.accept(",") {
@@ -417,7 +429,7 @@ func (p *parser) listPattern() *Pattern {
 		property := PatternProperty{Pos: p.peek().Pos, Key: strconv.Itoa(i)}
 		if property.Rest = p.accept("..."); property.Rest {
 			property.Pos, property.Name = p.rest()
-		} else if p.target(&property); p.accept("=") {
+		} else if p.target(&property, assigned); p.accept("=") {
 			property.Default = p.assignment()
 		}
 		pattern.Properties = append(pattern.Properties, property)
@@ -434,6 +446,9 @@ func (p *parser) rest() (Pos, string) {
 	at := p.peek().Pos
 	name := p.name("a name after ...")
 	p.checkBindable(at, name)
+	if p.is(".") || p.is("[") {
+		p.fail(at, "... gives what is left to a name: take it in one, then write %s%s… = name", name, p.peek().Text)
+	}
 	if t := p.peek(); !p.is("}") && !p.is("]") && !p.is(")") {
 		p.fail(t.Pos, "...%s takes what is left: nothing comes after it, found %s", name, describe(t))
 	}
@@ -453,7 +468,7 @@ func (p *parser) forStatement() Statement {
 	var name string
 	var pattern *Pattern
 	if p.is("{") || p.is("[") {
-		pattern = p.pattern()
+		pattern = p.pattern(false)
 	} else {
 		name = p.name("a name")
 		p.checkBindable(binding.Pos, name)
@@ -531,7 +546,7 @@ func (p *parser) assignment() Expression {
 		return arrow
 	}
 	if (p.is("[") || p.is("{")) && p.closedBefore("=") {
-		pattern := p.pattern()
+		pattern := p.pattern(true)
 		return &Assign{Pos: p.take().Pos, Op: "=", Pattern: pattern, Value: p.assignment()}
 	}
 	left := p.conditional()
@@ -597,7 +612,7 @@ func (p *parser) arrow() Expression {
 		if parameter.Rest {
 			parameter.Pos, parameter.Name = p.rest()
 		} else if p.is("{") || p.is("[") {
-			parameter.Pattern = p.pattern()
+			parameter.Pattern = p.pattern(false)
 		} else {
 			parameter.Name = p.name("a parameter name")
 			p.checkBindable(u.Pos, parameter.Name)

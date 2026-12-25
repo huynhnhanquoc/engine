@@ -11,8 +11,8 @@ import (
 	"github.com/huynhnhanquoc/sqlitewire/sqlite"
 )
 
-// Cột timestamp đọc ra một thời điểm, như Date(…) cho (10/12/2026; trước là số mili giây): so được với nhau và với
-// Date(…) (engine3 chưa nhận new), có toISOString và getTime, typeof là "object", JSON viết chữ ISO. Hai thời điểm
+// Cột timestamp đọc ra một thời điểm, như new Date(…) cho (10/12/2026; trước là số mili giây): so được với nhau và với
+// new Date(…), có toISOString và getTime, typeof là "object", JSON viết chữ ISO. Hai thời điểm
 // trừ nhau ra số mili giây, như JavaScript.
 func TestTimestampIsATime(t *testing.T) {
 	root := t.TempDir()
@@ -51,7 +51,7 @@ const first = list[0].createdAt;
 
 return JSON.stringify({
   later: first > list[1].createdAt,
-  since: list.filter((o) => o.createdAt > Date("2026-11-21T00:00:00.000Z")).length,
+  since: list.filter((o) => o.createdAt > new Date("2026-11-21T00:00:00.000Z")).length,
   iso: first.toISOString(),
   ms: first.getTime(),
   hours: (first - list[1].createdAt) / 3600000,

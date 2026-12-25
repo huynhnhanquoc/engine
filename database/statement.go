@@ -508,7 +508,7 @@ func decodeRow(table *Table, raw []any) (row value.Value, bytes uint64, err erro
 	return row, bytes + row.Shallow(), nil
 }
 
-// instant là một cột timestamp đọc ra: một thời điểm, như Date(…) cho (10/12/2026; trước là số mili giây).
+// instant là một cột timestamp đọc ra: một thời điểm, như new Date(…) cho (10/12/2026; trước là số mili giây).
 func instant(t time.Time) (value.Value, error) {
 	if v := value.Time(t); !v.IsInvalid() {
 		return v, nil

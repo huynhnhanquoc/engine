@@ -74,6 +74,12 @@ return [c.k11, c.k3, o.k3, o.extra, Object.keys(c).length, Object.keys(o).length
 		{"a spread in a function its calls share", `const tag = (row) => ({ ...row, seen: true });
 const a = tag({ id: 1 }), b = tag({ id: 2, x: 0 }); a.more = 1; return [a, b, tag({})];`,
 			`[{"id":1,"seen":true,"more":1},{"id":2,"x":0,"seen":true},{"seen":true}]`},
+		// --- new (25/12/2026): kết quả như node ---
+		{"new Date", `const d = new Date(1700000000123); return [d.toISOString(), d.getTime(), new Date(d) - new Date(...[0]), new Date("2024-01-31T10:20:30Z").getTime(), new Date < new Date(5), typeof new Date(), { d }];`,
+			`["2023-11-14T22:13:20.123Z",1700000000123,1700000000123,1706696430000,false,"object",{"d":"2023-11-14T22:13:20.123Z"}]`},
+		{"new Date in expressions", `const o = { new: 1 }; return [o.new, -new Date(5), new Date(0)?.getTime(), [3, 1].map((n) => new Date(n)).sort((a, b) => a - b).map((d) => d.getTime())];`, `[1,-5,0,[1,3]]`},
+		{"new Array", `return [new Array(3).length, new Array(1, 2)[1], new Array("3"), new Array, new Array(2).fill(0)];`, `[3,2,["3"],[],[0,0]]`},
+		{"a name of the program called Date", `const Date = (x) => x + 1; return Date(5);`, `6`},
 		// --- ngoặc cạnh ?? (25/12/2026): kết quả như node ---
 		{"?? beside parentheses", `const n = null; return [n ?? (n ?? 3), n ?? (0 || 4), n ?? (1 && 5), (0 || n) ?? 6, (1 && n) ?? 7, ((0 || n)) ?? 8, (n ?? 0) || 9];`, `[3,4,5,6,7,8,9]`},
 		{"?? beside parentheses, more than one", `const n = null; return [n ?? (n || n) ?? (n ?? 1), (n && 1) ?? (0 || 2), n ?? ((n ?? 0) || (n ?? 3)), (0 || (n ?? n)) ?? 4];`, `[1,2,3,4]`},
@@ -257,6 +263,15 @@ func TestLanguageErrors(t *testing.T) {
 		{"parentheses around the last part only", "const a = 1 ?? 2 || (3);", "test.work:1:13: ?? and || need parentheses to be written together: a ?? (b || c)"},
 		{"parentheses before, not here", "const a = (1 || 2) + (0 || 1) || 2 ?? 3;", "test.work:1:36: ?? and || need parentheses to be written together: (a || b) ?? c"},
 		{"** after a sign without parentheses", "const a = -2 ** 2;", "test.work:1:14: write (-a) ** b or -(a ** b): JavaScript does not read -a ** b"},
+		{"Date without new", "const a = Date(5);", "test.work:1:11: write new Date(…): Date(…) without new is a text of the present time in JavaScript"},
+		{"new of a function of the program", "const f = () => 1;\nnew f();", "test.work:2:1: new makes a Date or an Array: new Date(…), new Array(n); an object is written { … }"},
+		{"new Object", "const a = new Object();", "test.work:1:11: new makes a Date or an Array"},
+		{"new Date.now()", "const a = new Date.now();", "test.work:1:11: new makes a Date or an Array"},
+		{"new Date[0]", "const a = new Date[0];", "test.work:1:11: new makes a Date or an Array"},
+		{"new Date?.()", "const a = new Date?.();", "test.work:1:11: new makes a Date or an Array"},
+		{"new and nothing", "const a = new;", "test.work:1:11: new makes a Date or an Array"},
+		{"new of a name of the program", "const Date = (x) => x;\nconst a = new Date(5);", "test.work:2:11: new Date makes a value of the language, and Date is a name of this program here"},
+		{"new Date of a text that is no date", "const a = new Date(\"hello\");", "RANGE test.work:1:15: invalid date: \"hello\""},
 		{"a list pattern of an object", "const o = { a: 1 };\nconst [a] = o;", "TYPE test.work:2:7: object is not iterable: a pattern [a, b] takes an array or a string"},
 		{"a list pattern of undefined", "const f = ([a]) => a;\nf();", "TYPE test.work:1:12: undefined is not iterable: a pattern [a, b] takes an array or a string"},
 		{"an empty list pattern of a number", "const [] = 5;", "TYPE test.work:1:7: number is not iterable: a pattern [a, b] takes an array or a string"},

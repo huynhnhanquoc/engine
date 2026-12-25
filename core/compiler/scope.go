@@ -340,6 +340,14 @@ func (r *resolver) expression(e syntax.Expression) {
 		if r.builtin(e.Callee, "safe") {
 			r.safe(e)
 		}
+		// new gọi hàm của ngôn ngữ, không phải một hàm chương trình tự đặt tên Date. Date(…) không new thì JavaScript bỏ
+		// các đối số và trả chuỗi của giờ hiện tại: gần như luôn là quên new
+		if name, ok := e.Callee.(*syntax.Identifier); ok && e.New && !r.builtin(name, name.Name) {
+			r.fail(e.Pos, "new %s makes a value of the language, and %s is a name of this program here", name.Name, name.Name)
+		}
+		if !e.New && r.builtin(e.Callee, "Date") {
+			r.fail(e.Callee.At(), "write new Date(…): Date(…) without new is a text of the present time in JavaScript")
+		}
 		for _, a := range e.Arguments {
 			r.expression(a)
 		}

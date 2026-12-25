@@ -8,8 +8,8 @@ import (
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
-// Date của Kitwork, một struct gọi được (17/12/2026): Date(…) cho một thời điểm (value.Time; new Date(…) là Date(…),
-// compiler bỏ new), Date.now, Date.parse, Date.UTC cho số mili giây như JavaScript. Giờ địa phương là múi của nơi chạy,
+// Date của Kitwork, một struct gọi được (17/12/2026): new Date(…) cho một thời điểm (value.Time; Date(…) không
+// new là lỗi biên dịch), Date.now, Date.parse, Date.UTC cho số mili giây như JavaScript. Giờ địa phương là múi của nơi chạy,
 // máy cho (Machine.Location). Cách làm (dựng, đọc chữ ngày) ở dưới các chữ (dời từ
 // core/runtime 18/12/2026).
 type Date struct{ value.Functions }
@@ -98,8 +98,8 @@ func (*DatePrototype) Format(m *value.Execution, this, layout value.Value) value
 	return value.String(text)
 }
 
-// Date của Kitwork, không phải object Date của JavaScript (engine2/docs/language.md mục 4.3): new Date(…) là Date(…)
-// (compiler bỏ new) và cho một thời điểm (value.Time), so được thứ tự, trừ nhau ra số mili giây, có getTime,
+// Date của Kitwork, không phải object Date của JavaScript (engine2/docs/language.md mục 4.3): new Date(…) là
+// Call và cho một thời điểm (value.Time), so được thứ tự, trừ nhau ra số mili giây, có getTime,
 // valueOf, toISOString, format (DatePrototype ở date.go); không có getter, setter (getFullYear, setMonth…). Date() là bây giờ;
 // Date(ms) là mốc ấy; Date(chữ) là mốc chữ viết, đọc như Date.parse; Date(năm, tháng, ngày, giờ, phút, giây, ms) là các
 // phần ấy theo múi của nơi chạy, tháng đếm từ 0 như JavaScript. Chữ hay số không phải một mốc là RangeError, nơi

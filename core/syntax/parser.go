@@ -890,7 +890,7 @@ func (p *parser) primary() Expression {
 		case "this":
 			p.fail(t.Pos, "Kitwork has no this: an arrow function reads the names around it")
 		case "new":
-			p.fail(t.Pos, "new comes in a later slice of the engine3 runtime")
+			return p.construct(t.Pos)
 		case "function":
 			p.fail(t.Pos, "Kitwork has arrow functions only: write (…) => …")
 		case "class":
@@ -920,6 +920,20 @@ func (p *parser) primary() Expression {
 	}
 	p.fail(t.Pos, "expected a value, found %s", describe(t))
 	return nil
+}
+
+// construct là phần sau chữ new: Date hay Array (compiler/scope.go kiểm tên ấy là của ngôn ngữ), các đối số, bỏ được cả
+// ngoặc (new Date). Kitwork không có class và không có object bọc, nên không gì khác dựng được bằng new.
+func (p *parser) construct(at Pos) Expression {
+	callee := &Identifier{Pos: p.peek().Pos, Name: p.peek().Text}
+	if t := p.take(); t.Kind != Name || t.Text != "Date" && t.Text != "Array" || p.is(".") || p.is("?.") || p.is("[") {
+		p.fail(at, "new makes a Date or an Array: new Date(…), new Array(n); an object is written { … }")
+	}
+	call := &Call{Pos: at, Callee: callee, New: true}
+	if p.accept("(") {
+		call.Arguments = p.arguments()
+	}
+	return call
 }
 
 func (p *parser) template() Expression {

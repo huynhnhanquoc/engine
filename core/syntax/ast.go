@@ -232,6 +232,7 @@ type Call struct {
 	Callee    Expression
 	Arguments []Expression
 	Optional  bool
+	New       bool // new Date(…), new Array(…)
 }
 
 // Chain là một chuỗi a?.b.c(d) có ít nhất một ?. trong nó: trước một ?. mà là undefined hay null thì cả chuỗi là

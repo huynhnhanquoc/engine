@@ -148,19 +148,6 @@ func unitString(unit uint16) string {
 	return string(appendUnit(nil, unit))
 }
 
-// concatText là a + b của chuỗi: khi a tận cùng bằng một nửa cao và b mở đầu bằng nửa thấp, hai nửa thành lại ký tự
-// của chúng, như đơn vị của JavaScript.
-func concatText(a, b string) string {
-	if len(a) >= 3 && len(b) >= 3 && a[len(a)-3] == 0xED && b[0] == 0xED {
-		high, okHigh := loneSurrogateAt(a, len(a)-3)
-		low, okLow := loneSurrogateAt(b, 0)
-		if okHigh && okLow && high < 0xDC00 && low >= 0xDC00 {
-			return a[:len(a)-3] + encodeUnits([]uint16{high, low}) + b[3:]
-		}
-	}
-	return a + b
-}
-
 // mergeSurrogates ghép mọi nửa cao có nửa thấp theo sau, trong một chuỗi dựng từ nhiều mảnh (join, concat, repeat),
 // thành ký tự của chúng; chuỗi không có cặp nào để ghép trả nguyên, không chép.
 func mergeSurrogates(s string) string {

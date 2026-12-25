@@ -130,16 +130,18 @@ func TestTextSlicePastTheEnd(t *testing.T) {
 	}
 }
 
-// Concat ghép hai nửa ở chỗ nối, không đụng chữ Hàn (0xED mở đầu U+D000–U+D7FF, không phải nửa cặp).
-func TestTextConcat(t *testing.T) {
+// Join ghép hai nửa ở chỗ nối, không đụng chữ Hàn (0xED mở đầu U+D000–U+D7FF, không phải nửa cặp).
+func TestJoinMakesTheCharacter(t *testing.T) {
+	var run value.Execution
+	run.Start(nil, 1<<40, 1<<30, nil)
 	high, low := value.String("😀").Cut(0, 1), value.String("😀").Cut(1, 2)
-	if got := high.Concat(low).String(); got != "😀" {
+	if got := run.Join(high, low).String(); got != "😀" {
 		t.Errorf("high + low = %q, want the emoji", got)
 	}
-	if got := low.Concat(high).String(); got != "\xed\xb8\x80\xed\xa0\xbd" {
+	if got := run.Join(low, high).String(); got != "\xed\xb8\x80\xed\xa0\xbd" {
 		t.Errorf("low + high = %q, want the two halves as they are", got)
 	}
-	if got := value.String("한").Concat(value.String("국")).String(); got != "한국" {
+	if got := run.Join(value.String("한"), value.String("국")).String(); got != "한국" {
 		t.Errorf("한 + 국 = %q", got)
 	}
 }

@@ -175,23 +175,9 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 				push(value.Number(a.Number() + b.Number()))
 				continue
 			}
-			// hai chuỗi: đếm trước khi chép (s += piece); loại khác đổi thành chữ trước, đếm sau
-			both := a.IsString() && b.IsString()
-			if both {
-				n := len(a.String()) + len(b.String())
-				if !m.Charge(uint64(n)) {
-					return fail(m.Stopped())
-				}
-				if failure := m.Spend(concatWork(n)); failure.IsInvalid() {
-					return fail(failure)
-				}
-			}
 			r := add(m, a, b)
 			if r.IsInvalid() {
 				return fail(r)
-			}
-			if !both && r.IsString() && !m.Charge(uint64(len(r.String()))) {
-				return fail(m.Stopped())
 			}
 			push(r)
 		case compiler.SUB, compiler.MUL, compiler.DIV, compiler.MOD, compiler.POW:
@@ -438,10 +424,9 @@ func (m *Machine) characters(s value.Value) value.Value {
 	return m.Count(value.ArrayOf(points), arguments[:])
 }
 
-// template nối các phần của một template thành chữ: ToString mỗi phần (tại chỗ: các phần nằm trên ngăn xếp), đếm
-// chữ sẽ làm ra, rồi nối như JavaScript nối chuỗi.
+// template nối các phần của một template thành chữ: ToString mỗi phần (tại chỗ: các phần nằm trên ngăn xếp), rồi nối
+// như JavaScript nối chuỗi.
 func (m *Machine) template(parts []value.Value) value.Value {
-	length := 0
 	for i, part := range parts {
 		if !part.IsString() {
 			if part = m.ToString(part); part.IsInvalid() {
@@ -449,21 +434,8 @@ func (m *Machine) template(parts []value.Value) value.Value {
 			}
 			parts[i] = part
 		}
-		length += len(part.String())
 	}
-	if !m.Charge(uint64(length)) {
-		return m.Stopped()
-	}
-	if failure := m.Spend(concatWork(length)); failure.IsInvalid() {
-		return failure
-	}
-	text := value.String("")
-	for _, part := range parts {
-		if text = add(m, text, part); text.IsInvalid() {
-			return text
-		}
-	}
-	return text
+	return m.Join(parts...)
 }
 
 var arithmeticSigns = map[compiler.Opcode]string{

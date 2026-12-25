@@ -117,17 +117,6 @@ func (v Value) Cut(start, end int) Value {
 	return notText("Cut", v)
 }
 
-// Concat là v + other: một nửa cao cuối v và một nửa thấp đầu other thành lại ký tự của chúng. Chỉ nhìn chỗ nối.
-func (v Value) Concat(other Value) Value {
-	switch v.kind {
-	case _invalid_:
-		return v
-	case _text_:
-		return String(concatText(v.rawText(), other.String()))
-	}
-	return notText("Concat", v)
-}
-
 // MergeSurrogates là chuỗi với mọi nửa cao có nửa thấp theo sau ghép lại thành ký tự của chúng, cho chuỗi dựng từ
 // nhiều mảnh (join, repeat, padStart); không có cặp nào thì không chép.
 func (v Value) MergeSurrogates() Value {

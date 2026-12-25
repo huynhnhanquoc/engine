@@ -89,15 +89,6 @@ const (
 	copyKeyUnits  = 2
 )
 
-// concatWork là units năng lượng của một phép nối làm ra n byte (+, template của hai chuỗi): chép rồi tìm nửa cặp để
-// ghép, như chữ chỉ chép của chuỗi (value, making); 0 dưới value.SmallText.
-func concatWork(n int) uint64 {
-	if n < value.SmallText {
-		return 0
-	}
-	return uint64(n) / value.ASCIIBytesPerUnit
-}
-
 // equalWork là units năng lượng của a === b khi cả hai là chuỗi cùng độ dài từ value.SmallText (so từng byte); 0 khác.
 func equalWork(a, b value.Value) uint64 {
 	if !a.IsString() || !b.IsString() {

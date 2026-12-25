@@ -31,6 +31,9 @@ type Execution struct {
 	memos    [4]TextMemo // vài chuỗi dài lượt chạy vừa đọc (Cursor): độ dài, con trỏ; quên khi đếm lại byte
 	nextMemo int         // chỗ thay tiếp theo, vòng quanh
 
+	joins    [4][]byte // vài chuỗi dài lượt chạy vừa nối, mỗi chuỗi một vùng byte (Join); quên khi đếm lại byte
+	nextJoin int
+
 	location *time.Location
 }
 
@@ -146,6 +149,7 @@ func (e *Execution) recount(extra uint64) bool {
 	// quên các chuỗi nhớ (chúng là cache): giữ lại thì giữ cả chuỗi chương trình đã bỏ (một vòng làm chuỗi 3 MB rồi đọc
 	// .length sẽ giữ bốn cái), đếm chúng thì dừng oan một lượt chạy chẳng giữ gì; cái nào cần sẽ nhớ lại
 	e.memos, e.nextMemo = [len(e.memos)]TextMemo{}, 0
+	e.joins, e.nextJoin = [len(e.joins)][]byte{}, 0 // chỗ trống sau một chuỗi không nằm trong phép đếm
 	half := e.memory / 2
 	held := e.holding(half)
 	e.made, e.counted = held, held

@@ -19,7 +19,7 @@ func add(run *Machine, a, b value.Value) value.Value {
 		return value.Number(a.Number() + b.Number())
 	}
 	if a.IsString() && b.IsString() {
-		return concatenate(a.String(), b.String())
+		return run.Join(a, b)
 	}
 	pa, err := run.Primitive(a, "number")
 	if err != nil {
@@ -38,7 +38,7 @@ func add(run *Machine, a, b value.Value) value.Value {
 		if err != nil {
 			return value.Error(err)
 		}
-		return concatenate(sa, sb)
+		return run.Join(value.String(sa), value.String(sb))
 	}
 	na, err := run.NumberOf(pa)
 	if err != nil {
@@ -49,14 +49,6 @@ func add(run *Machine, a, b value.Value) value.Value {
 		return value.Error(err)
 	}
 	return value.Number(na + nb)
-}
-
-// concatenate nối hai chuỗi, gộp một nửa cặp cuối a với nửa cặp đầu b thành một ký tự, như mọi chuỗi của Kitwork.
-func concatenate(a, b string) value.Value {
-	if len(a)+len(b) > value.MaxStringLength {
-		return value.TooLong()
-	}
-	return value.String(a).Concat(value.String(b))
 }
 
 // arithmetic là a - b, a * b, a / b, a % b, a ** b (op là "-", "*", "/", "%", "**"): ToNumber của hai vế, rồi phép số

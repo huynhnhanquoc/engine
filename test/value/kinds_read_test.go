@@ -29,7 +29,6 @@ func TestReadsOfOtherKinds(t *testing.T) {
 		bad  value.Value
 	}{
 		{"Cut", func(v value.Value) value.Value { return v.Cut(1, 3) }, text, "23", number},
-		{"Concat", func(v value.Value) value.Value { return v.Concat(value.String("5")) }, text, "12345", number},
 		{"ToNumber", func(v value.Value) value.Value { return v.ToNumber() }, text, "1234", number},
 		{"ParseFloat", func(v value.Value) value.Value { return v.ParseFloat() }, text, "1234", number},
 		{"ParseInt", func(v value.Value) value.Value { return v.ParseInt(16) }, text, "4660", number},

@@ -47,6 +47,23 @@ func wantMemoryLimit(t *testing.T, result value.Value) {
 	}
 }
 
+// TestMemorySpreadCalls: đối số của f(...list) nằm trên ngăn xếp, và holding đếm ngăn xếp; mảng của ...rest cũng được
+// đếm: đệ quy qua chúng dừng ở trần bộ nhớ, ngăn xếp không dài quá trần (25/12/2026).
+func TestMemorySpreadCalls(t *testing.T) {
+	big := "const big = Array.from({ length: 50000 }, (_, i) => i); "
+	for _, body := range []string{
+		"const f = (...all) => f(...all); return f(...big);",
+		"const f = () => [1].map(f, ...big); return f();",
+		"const w = {}; for (const i of big) { w[\"k\" + i] = i; } const kept = []; for (let i = 0; i < 1000; i++) { const { k1, ...left } = w; kept.push(left); } return kept;",
+	} {
+		m, main := metered(t, big+body, 16*mib)
+		wantMemoryLimit(t, m.Run(main))
+		if held := cap(m.Stack) * 32; held > 16*mib {
+			t.Errorf("%s: the stack holds %d MB under a ceiling of 16", body, held/mib)
+		}
+	}
+}
+
 func TestMemoryDefault(t *testing.T) {
 	if got := runtime.New(runtime.Options{Prototypes: global.Prototypes()}).Memory(); got != 64*mib {
 		t.Errorf("default memory %d", got)

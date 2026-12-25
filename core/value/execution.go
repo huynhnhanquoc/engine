@@ -166,6 +166,7 @@ func (e *Execution) recount(extra uint64) bool {
 // đang giữ cho lượt chạy (kept). Thứ dùng chung từ lúc boot không đếm (Holding).
 func (e *Execution) holding(limit uint64) uint64 {
 	h := Holding{Limit: limit}
+	h.Bytes(uint64(len(e.Stack)) * ItemBytes) // chính ngăn xếp: đối số của f(...list) dài bằng cả một mảng
 	for _, v := range e.Stack {
 		h.Add(v)
 	}

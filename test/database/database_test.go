@@ -89,6 +89,17 @@ return db.filter((items) => items.id === 1);`), 0o644)
 		t.Fatalf("expected helpful statement word hint, got %v", bad.Error())
 	}
 
+	// ...products là mọi đối số, không phải một bảng
+	restFile := filepath.Join(root, "rest.work")
+	_ = os.WriteFile(restFile, []byte(strings.Replace(source, "const first", "const all = db.first((...products) => products.id === 1);\nconst first", 1)), 0o644)
+	all := vm.New().
+		Library("schema", database.SchemaLibrary()).
+		Library("database", database.Library(files, root, "apps/shop")).
+		Run(restFile)
+	if !all.IsInvalid() || !strings.Contains(all.Error().Error(), "takes a function of one table, like (orders) => …") {
+		t.Fatalf("expected the error of a condition without a table, got %v %v", all, all.Error())
+	}
+
 	// một ?. trong điều kiện là một giá trị phải tính: viết nó trước câu lệnh
 	chainFile := filepath.Join(root, "chain.work")
 	_ = os.WriteFile(chainFile, []byte(strings.Replace(source, "const first", "const user = { id: 1 };\nconst mine = db.first((products) => products.id === user?.id);\nconst first", 1)), 0o644)

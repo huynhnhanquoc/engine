@@ -352,9 +352,12 @@ func (p *parser) pattern() *ObjectPattern {
 	pattern := &ObjectPattern{Pos: p.expect("{").Pos}
 	for !p.is("}") {
 		t := p.peek()
+		if p.accept("...") {
+			at, name := p.rest()
+			pattern.Properties = append(pattern.Properties, PatternProperty{Pos: at, Name: name, Rest: true})
+			break
+		}
 		switch {
-		case p.is("..."):
-			p.fail(t.Pos, "a rest ...x in a pattern comes in a later slice of the engine3 runtime")
 		case p.is("["):
 			p.fail(t.Pos, "a computed key [k] in a pattern comes in a later slice of the engine3 runtime")
 		case t.Kind != Name && t.Kind != String:
@@ -394,6 +397,17 @@ func (p *parser) pattern() *ObjectPattern {
 	}
 	p.expect("}")
 	return pattern
+}
+
+// rest là tên sau ... của một mẫu hay của các tham số: nó ở cuối, không giá trị mặc định, không dấu phẩy sau nó.
+func (p *parser) rest() (Pos, string) {
+	at := p.peek().Pos
+	name := p.name("a name after ...")
+	p.checkBindable(at, name)
+	if t := p.peek(); !p.is("}") && !p.is(")") {
+		p.fail(t.Pos, "...%s takes what is left: nothing comes after it, found %s", name, describe(t))
+	}
+	return at, name
 }
 
 // forStatement là for (let i = 0; i < n; i++) … hay for (const x of list) …: hai dạng vòng lặp của Kitwork.
@@ -549,19 +563,18 @@ func (p *parser) arrow() Expression {
 		if p.is("[") {
 			p.fail(u.Pos, "array destructuring comes in a later slice of the engine3 runtime: write (pair) => pair[0]")
 		}
-		if p.is("...") {
-			p.fail(u.Pos, "rest parameters come in a later slice of the engine3 runtime")
-		}
-		parameter := Parameter{Pos: u.Pos}
-		if p.is("{") {
+		parameter := Parameter{Pos: u.Pos, Rest: p.accept("...")}
+		if parameter.Rest {
+			parameter.Pos, parameter.Name = p.rest()
+		} else if p.is("{") {
 			parameter.Pattern = p.pattern()
 		} else {
 			parameter.Name = p.name("a parameter name")
 			p.checkBindable(u.Pos, parameter.Name)
-			for _, other := range parameters {
-				if other.Name == parameter.Name {
-					p.fail(u.Pos, "the parameter %s is written twice", parameter.Name)
-				}
+		}
+		for _, other := range parameters {
+			if parameter.Name != "" && other.Name == parameter.Name {
+				p.fail(parameter.Pos, "the parameter %s is written twice", parameter.Name)
 			}
 		}
 		if p.accept("=") {
@@ -813,14 +826,15 @@ func (p *parser) postfix() Expression {
 	}
 }
 
-// arguments đọc các đối số tới ): dấu phẩy cuối được, như JavaScript.
+// arguments đọc các đối số tới ), một ...list trong chúng là một Spread: dấu phẩy cuối được, như JavaScript.
 func (p *parser) arguments() []Expression {
 	var list []Expression
 	for !p.is(")") {
-		if p.is("...") {
-			p.fail(p.peek().Pos, "spread in a call, f(...list), comes in a later slice of the engine3 runtime")
+		if t := p.peek(); p.accept("...") {
+			list = append(list, &Spread{Pos: t.Pos, Value: p.assignment()})
+		} else {
+			list = append(list, p.assignment())
 		}
-		list = append(list, p.assignment())
 		if !p.accept(",") {
 			break
 		}

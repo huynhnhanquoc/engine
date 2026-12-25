@@ -55,13 +55,14 @@ type ObjectPattern struct {
 }
 
 // PatternProperty là một khoá của ObjectPattern: khoá đọc, rồi tên nhận nó (Name) hay một mẫu lồng (Pattern), và giá
-// trị mặc định khi khoá đọc ra undefined.
+// trị mặc định khi khoá đọc ra undefined. Rest là ...rest, sau cùng: Name nhận một object của các khoá mẫu không nêu.
 type PatternProperty struct {
 	Pos     Pos
 	Key     string
 	Name    string
 	Pattern *ObjectPattern
 	Default Expression
+	Rest    bool
 }
 
 // For là for (let i = 0; i < n; i++) …: dạng đếm, đủ ba phần.
@@ -245,12 +246,13 @@ type Arrow struct {
 }
 
 // Parameter là một tham số: một tên, hay { a, b: c } giải cấu trúc đối số (Pattern, Name trống), và giá trị mặc định
-// (nil khi không có).
+// (nil khi không có). Rest là ...rest, tham số cuối: một mảng của các đối số còn lại.
 type Parameter struct {
 	Pos     Pos
 	Name    string
 	Pattern *ObjectPattern
 	Default Expression
+	Rest    bool
 }
 
 // Unary là !a, -a, +a, typeof a, delete a.b (Operand là *Member hay *Index).
@@ -287,7 +289,7 @@ type Update struct {
 	Target Expression
 }
 
-// Spread là ...x trong một mảng ([...a, b]) hay một object ({ ...a, b }).
+// Spread là ...x trong một mảng ([...a, b]), một object ({ ...a, b }) hay các đối số của một lời gọi (f(...a, b)).
 type Spread struct {
 	Pos   Pos
 	Value Expression

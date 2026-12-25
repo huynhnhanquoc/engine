@@ -25,6 +25,10 @@ import (
 // maxDepth là số khung gọi lồng nhau tối đa: quá thì RangeError, như JavaScript ("maximum call stack size exceeded").
 const maxDepth = 1000
 
+// maxSpread là số đối số nhiều nhất của một lời gọi có ...list: chúng nằm trên ngăn xếp, quá thì RangeError, như
+// JavaScript (node dừng ở khoảng 120.000).
+const maxSpread = 100_000
+
 // Options là trần và nơi của một lượt chạy.
 type Options struct {
 	// Energy là số lệnh lượt chạy được chạy; hết là lỗi ENERGY_LIMIT ở lệnh ấy. 0 là defaultEnergy.
@@ -231,7 +235,7 @@ func (m *Machine) make(f *compiler.Function, in compiler.Instruction) value.Valu
 		}
 		m.Stack = m.Stack[:n-2*int(in.A)]
 		return v
-	case compiler.Copy, compiler.Merge, compiler.Extend:
+	case compiler.Copy, compiler.Merge, compiler.Extend, compiler.Rest:
 		return m.spread(f, in)
 	case compiler.Join:
 		v = m.join(m.Stack[n-int(in.A):])
@@ -242,7 +246,8 @@ func (m *Machine) make(f *compiler.Function, in compiler.Instruction) value.Valu
 	return v
 }
 
-// spread là ba lệnh MAKE của một object literal có ... (compiler.object), dựng dần theo thứ tự viết: Copy (o → bản
+// spread là các lệnh MAKE của ... với object. Rest là ...rest của một mẫu: bản chép của o, như Copy, gỡ các khoá mẫu đã
+// nêu, cùng giá với delete. Ba lệnh kia là của một object literal có ... (compiler.object), dựng dần theo thứ tự viết: Copy (o → bản
 // chép của o, mượn khoá của nó: Spread vào một object rỗng, chỗ cho A khoá viết sau), Merge (target o →
 // target, các khoá của o viết vào), Extend (target và các giá trị trên ngăn xếp → target, các khoá của Shape ở hằng A
 // viết vào). target là object chính literal này dựng, chưa ai khác thấy, nên ghi lên nó không bao giờ lỗi. Đếm cái
@@ -255,6 +260,27 @@ func (m *Machine) spread(f *compiler.Function, in compiler.Instruction) value.Va
 		target := Spread(&m.Execution, value.Object(), m.Stack[n-1], int(in.A))
 		if !target.IsInvalid() && !m.Charge(target.Shallow()) {
 			target = m.Stopped()
+		}
+		m.Stack = m.Stack[:n-1]
+		return target
+	case compiler.Rest:
+		source := m.Stack[n-1]
+		if source.IsNullish() { // { ...rest } không đọc khoá nào trước nó
+			return value.TypeError("cannot destructure %s", source.Describe())
+		}
+		target := Spread(&m.Execution, value.Object(), source, 0)
+		if target.IsInvalid() {
+			return target
+		}
+		shape, _ := f.Constants[in.A].Struct().(*value.Shape)
+		for _, key := range shape.Keys() {
+			if failure := m.Spend(uint64(target.Count()) * deleteKeyUnits); failure.IsInvalid() {
+				return failure
+			}
+			target.Delete(key)
+		}
+		if !m.Charge(target.Shallow()) {
+			return m.Stopped()
 		}
 		m.Stack = m.Stack[:n-1]
 		return target
@@ -328,7 +354,41 @@ func (m *Machine) invoke(f *compiler.Function, in compiler.Instruction) value.Va
 	return r
 }
 
-// methodNames là Name của mỗi hằng của f mà một lệnh INVOKE gọi (nil ở hằng khác), theo chỉ số hằng: tra một lần cho
+// apply là lệnh APPLY: f hay this, rồi mảng của mọi đối số, trên đỉnh ngăn xếp. Các đối số thay chỗ mảng, rồi gọi như
+// CALL hay INVOKE.
+//
+//go:noinline
+func (m *Machine) apply(f *compiler.Function, in compiler.Instruction) value.Value {
+	n := len(m.Stack) - 1
+	list := m.Stack[n]
+	count := list.Len()
+	if count > maxSpread {
+		return value.RangeError("a call takes at most %d arguments, ... gives it %d", maxSpread, count)
+	}
+	m.Stack = append(m.Stack[:n], list.ReadItems()...)
+	if in.A == compiler.Method {
+		return m.invoke(f, compiler.Instruction{A: int32(count), B: in.B})
+	}
+	return m.CallStacked(count)
+}
+
+// rest gom các đối số từ slot Parameters của khung ở base thành mảng của tham số ...rest, ở chính slot ấy; thiếu đối số
+// thì các tham số trước nó là undefined và mảng rỗng.
+//
+//go:noinline
+func (m *Machine) rest(f *compiler.Function, base int) value.Value {
+	for len(m.Stack) < base+f.Parameters {
+		m.Stack = append(m.Stack, value.Value{})
+	}
+	list := m.make(f, compiler.Instruction{A: int32(len(m.Stack) - base - f.Parameters), B: compiler.Array})
+	if list.IsInvalid() {
+		return list.Within(fmt.Sprintf("%s:%d:%d", f.File, f.Pos.Line, f.Pos.Column))
+	}
+	m.Stack = append(m.Stack, list)
+	return list
+}
+
+// methodNames là Name của mỗi hằng của f mà một lệnh INVOKE, APPLY gọi (nil ở hằng khác), theo chỉ số hằng: tra một lần cho
 // hàm, giữ ở f.Resolved; hai lượt chạy cùng dựng lần đầu thì dựng cùng một thứ, cái nào lưu sau cũng đúng.
 func (m *Machine) methodNames(f *compiler.Function) []*Name {
 	if names, ok := f.Resolved.Load().([]*Name); ok {
@@ -336,7 +396,7 @@ func (m *Machine) methodNames(f *compiler.Function) []*Name {
 	}
 	names := make([]*Name, len(f.Constants))
 	for _, in := range f.Code {
-		if in.Op == compiler.INVOKE && names[in.B] == nil {
+		if calls := in.Op == compiler.INVOKE || in.Op == compiler.APPLY && in.A == compiler.Method; calls && names[in.B] == nil {
 			names[in.B] = named(f.Constants[in.B].String(), m.prototypes)
 		}
 	}

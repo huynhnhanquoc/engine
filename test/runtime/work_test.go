@@ -171,6 +171,10 @@ func TestEnergyChargedForWork(t *testing.T) {
 			t.Errorf("%s %d units, writing each key %d", body, copied, written)
 		}
 	}
+	// ...rest của một mẫu chép các giá trị rồi gỡ mỗi khoá đã nêu, cùng giá với delete (25/12/2026)
+	if one, two := spent(t, "((({ k1, ...left }) => left)(o))"), spent(t, "((({ k1, k2, ...left }) => left)(o))"); two < one+5000 {
+		t.Errorf("...rest without one key %d units, without two %d: a key taken out of 2000 costs nothing more", one, two)
+	}
 	// delete dời các khoá sau khoá nó gỡ: tốn theo số khoá của object, 2000 ở đây (25/12/2026)
 	if used := spent(t, "delete o.k0"); used < 2000*5 {
 		t.Errorf("delete o.k0: %d units, want at least 5 for each of 2000 keys", used)

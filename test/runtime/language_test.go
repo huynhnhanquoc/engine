@@ -74,6 +74,26 @@ return [c.k11, c.k3, o.k3, o.extra, Object.keys(c).length, Object.keys(o).length
 		{"a spread in a function its calls share", `const tag = (row) => ({ ...row, seen: true });
 const a = tag({ id: 1 }), b = tag({ id: 2, x: 0 }); a.more = 1; return [a, b, tag({})];`,
 			`[{"id":1,"seen":true,"more":1},{"id":2,"x":0,"seen":true},{"seen":true}]`},
+		// --- ... trong mẫu, tham số, lời gọi (25/12/2026): kết quả như node ---
+		{"...rest of an object", `const row = { id: 1, password: "x", name: "n" }; const { password, ...user } = row; user.age = 3; return [password, user, row];`,
+			`["x",{"id":1,"name":"n","age":3},{"id":1,"password":"x","name":"n"}]`},
+		{"...rest in nested patterns", `const { b: { c, ...inner }, x = 5, ...outer } = { a: 1, b: { c: 2, d: 3 }, e: null }; return [c, inner, x, outer];`, `[2,{"d":3},5,{"a":1,"e":null}]`},
+		{"...rest of nothing left, a frozen object, an array and a text", `const { a, a: b, ...none } = Object.freeze({ a: 1 }); none.z = 1;
+const { "0": first, ...list } = [5, 6]; const { length, ...text } = "ab"; return [a, b, none, first, list, length, text];`,
+			`[1,1,{"z":1},5,{"1":6},2,{"0":"a","1":"b"}]`},
+		{"...rest in a loop and in a parameter", `const rows = [{ id: 1, a: 2 }, { id: 3 }]; const out = []; for (const { id, ...left } of rows) { out.push(left); }
+return [out, rows.map(({ a, ...left }) => left)];`, `[[{"a":2},{}],[{"id":1},{"id":3}]]`},
+		{"...rest parameter", `const f = (a, b, ...more) => [a, b, more]; return [f(), f(1), f(1, 2), f(1, 2, 3, 4)];`, `[[null,null,[]],[1,null,[]],[1,2,[]],[1,2,[3,4]]]`},
+		{"...rest parameter an inner function reads", `const f = (get = () => more, ...more) => { more.push(9); const n = () => more.length; return [get(), n()]; };
+return [f(undefined, 1), f(undefined)];`, `[[[1,9],2],[[9],1]]`},
+		{"...rest parameter of a callback", `return [[7, 8].map((...all) => all.length), [7].map((x, ...left) => left)];`, `[[3,3],[[0,[7]]]]`},
+		{"f(...list)", `const f = (...all) => all; const l = [1, 2]; const got = f(0, ...l, 3, ..."hé", ...[]); got.push(4); return [got, f(...l), f(...[]), l];`,
+			`[[0,1,2,3,"h","é",4],[1,2],[],[1,2]]`},
+		{"f(...list) to a function with fewer and more parameters", `const f = (a, b) => [a, b]; return [f(...[1]), f(...[1, 2, 3])];`, `[[1,null],[1,2]]`},
+		{"a method with ...list", `const o = { f: (...all) => all }; const a = [1]; a.push(...[2, 3], 4);
+return [Math.max(...a), a, o.f(...a), o.f?.(...[1]), o.nope?.(...a), o["f"](...[2]), "abc".slice(...[1, 2])];`, `[4,[1,2,3,4],[1,2,3,4],[1],null,[2],"b"]`},
+		{"...list runs its arguments in order", `const log = []; const t = (x) => { log.push(x); return x; }; const f = (...all) => all.length; return [f(t(1), ...t([2, 3]), t(4)), log];`, `[4,[1,[2,3],4]]`},
+		{"rest passed on", `const f = (n, ...all) => n === 0 ? all : f(n - 1, ...all, n); return f(4);`, `[4,3,2,1]`},
 		// --- a?.b (25/12/2026): kết quả như node ---
 		{"?. of null and undefined", `const user = { address: { city: "Huế" }, boss: null }; const none = undefined;
 return [user?.address?.city, user.boss?.city, user.bank?.name ?? "none", typeof none?.a, null?.[0], none?.()];`, `["Huế",null,"none","undefined",null,null]`},
@@ -227,7 +247,16 @@ func TestLanguageErrors(t *testing.T) {
 		{"a computed key that has no text", "const k = { toString: () => ({}) };\nreturn { a: 1, [k]: 2 };", "TYPE test.work:2:16: cannot convert object to primitive value"},
 		{"a computed key read before its declaration", "return { [k]: 1 };\nconst k = 1;", "test.work:1:11: k is used before its declaration at 2:7"},
 		{"export in the program", "export const a = 1;", "test.work:1:14: this file exports nothing: it is the program, it returns its blueprint"},
-		{"spread in a call", "const f = () => 1; f(...[1]);", "test.work:1:22: spread in a call, f(...list), comes in a later slice of the engine3 runtime"},
+		{"... of what is no list", "const f = () => 1;\nf(1, ...5);", "TYPE test.work:2:6: number is not iterable: ... spreads an array or a string"},
+		{"...list to what is no function", "const x = 5;\nx(...[1]);", "TYPE test.work:2:1: "},
+		{"...list to a method that is not there", "const o = {};\no.nope(...[1]);", "TYPE test.work:2:3: "},
+		{"too many arguments", "const f = () => 1; const l = Array.from({ length: 100001 });\nf(...l);", "RANGE test.work:2:1: a call takes at most 100000 arguments, ... gives it 100001"},
+		{"...rest of undefined", "const { ...left } = undefined;", "TYPE test.work:1:12: cannot destructure undefined"},
+		{"...rest not last in a pattern", "const { ...left, a } = {};", "test.work:1:16: ...left takes what is left: nothing comes after it, found"},
+		{"...rest not last in the parameters", "const f = (...left, a) => 1;", "test.work:1:19: ...left takes what is left: nothing comes after it, found"},
+		{"...rest with a default", "const f = (...left = []) => 1;", "test.work:1:20: ...left takes what is left: nothing comes after it, found"},
+		{"...rest of a name taken", "const f = (a, ...a) => 1;", "test.work:1:18: the parameter a is written twice"},
+		{"... alone", "return (...[1]);", "test.work:1:9: "},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			v, err := run(t, c.source, 0)

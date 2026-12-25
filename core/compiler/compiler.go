@@ -389,9 +389,21 @@ func (c *compiler) declare(b *binding) {
 // destructure đọc pattern từ object trên đỉnh (để nó lại): mỗi khoá GET, undefined thì giá trị mặc định, rồi ghi vào
 // tên của nó hay đọc tiếp một pattern lồng.
 func (c *compiler) destructure(pattern *syntax.ObjectPattern, bindings []*binding, next *int) {
-	for _, p := range pattern.Properties {
+	for i, p := range pattern.Properties {
 		c.at = p.Pos
 		c.emit(DUP, 1, 0)
+		if p.Rest {
+			var taken []string
+			for _, before := range pattern.Properties[:i] {
+				if !slices.Contains(taken, before.Key) {
+					taken = append(taken, before.Key)
+				}
+			}
+			c.emit(MAKE, c.constant(value.Struct(value.NewShape(taken))), Rest)
+			c.declare(bindings[*next])
+			*next++
+			continue
+		}
 		c.emit(GET, c.constant(value.String(p.Key)), Named)
 		if p.Default != nil {
 			c.emit(DUP, 1, 0)
@@ -625,7 +637,7 @@ func (c *compiler) expression(e syntax.Expression) {
 	case *syntax.Object:
 		c.object(e)
 	case *syntax.Spread:
-		c.fail(e.Pos, "... is written in an array or an object: [...a], { ...o }")
+		c.fail(e.Pos, "... is written in an array, an object or a call: [...a], { ...o }, f(...a)")
 	case *syntax.Update:
 		c.update(e)
 	case *syntax.Member:
@@ -654,20 +666,24 @@ func (c *compiler) expression(e syntax.Expression) {
 				c.patch(present)
 				c.emit(POP, 0, 0)
 			}
-			for _, a := range e.Arguments {
-				c.expression(a)
-			}
+			spread := c.arguments(e.Arguments)
 			c.at = member.Pos
-			c.emit(INVOKE, len(e.Arguments), c.constant(value.String(member.Name)))
+			if name := c.constant(value.String(member.Name)); spread {
+				c.emit(APPLY, Method, name)
+			} else {
+				c.emit(INVOKE, len(e.Arguments), name)
+			}
 			return
 		}
 		c.expression(e.Callee)
 		c.optional(e.Optional)
-		for _, a := range e.Arguments {
-			c.expression(a)
-		}
+		spread := c.arguments(e.Arguments)
 		c.at = e.Callee.At() // lỗi của lời gọi chỉ vào hàm được gọi, như lỗi của một phương thức chỉ vào tên nó
-		c.emit(CALL, len(e.Arguments), 0)
+		if spread {
+			c.emit(APPLY, Callee, 0)
+		} else {
+			c.emit(CALL, len(e.Arguments), 0)
+		}
 	case *syntax.Chain:
 		outer := c.short
 		c.short = nil
@@ -782,6 +798,21 @@ func (c *compiler) assign(e *syntax.Assign) {
 	}
 }
 
+// arguments sinh các đối số của một lời gọi. Có một ...list trong chúng thì số đối số chỉ biết khi chạy: chúng thành một
+// mảng, như [a, ...list], và lời gọi là APPLY.
+func (c *compiler) arguments(list []syntax.Expression) (spread bool) {
+	for _, a := range list {
+		if s, ok := a.(*syntax.Spread); ok {
+			c.expression(&syntax.Array{Pos: s.Pos, Items: list})
+			return true
+		}
+	}
+	for _, a := range list {
+		c.expression(a)
+	}
+	return false
+}
+
 // optional là một ?. sau giá trị trên đỉnh: nó là undefined hay null thì cả chuỗi là undefined, và nhảy ra cuối chuỗi.
 func (c *compiler) optional(written bool) {
 	if !written {
@@ -872,6 +903,9 @@ func (c *compiler) arrow(e *syntax.Arrow, name string) {
 	params := c.params[e]
 	names, next := params[len(e.Parameters):], 0 // các tên của tham số { … }
 	child := c.function(e, name, len(e.Parameters), func(f *Function) {
+		if last := len(e.Parameters) - 1; last >= 0 && e.Parameters[last].Rest {
+			f.Parameters, f.Rest = last, true
+		}
 		// từng tham số, theo thứ tự viết: còn undefined thì tính giá trị mặc định của nó, rồi bị bắt thì chuyển từ slot vào
 		// ô của nó, để giá trị mặc định của tham số sau đọc và bắt được nó; tham số { … } thì giải cấu trúc đối số của nó
 		c.at = e.Pos

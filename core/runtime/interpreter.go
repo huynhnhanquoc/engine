@@ -26,7 +26,13 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 	if at < 0 {
 		m.Stack = append(m.Stack, value.Function(closure))
 		base = len(m.Stack)
-		m.Stack = append(m.Stack, arguments[:min(len(arguments), f.Parameters)]...)
+		m.Stack = append(m.Stack, arguments...)
+	}
+	if f.Rest {
+		if failure := m.rest(f, base); failure.IsInvalid() {
+			m.Stack = m.Stack[:base-1]
+			return failure
+		}
 	} else if len(m.Stack) > base+f.Parameters {
 		m.Stack = m.Stack[:base+f.Parameters] // đối số thừa không phải biến nào
 	}
@@ -343,6 +349,12 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			push(r)
 		case compiler.INVOKE:
 			if r := m.invoke(f, in); r.IsInvalid() {
+				return fail(r)
+			} else {
+				push(r)
+			}
+		case compiler.APPLY:
+			if r := m.apply(f, in); r.IsInvalid() {
 				return fail(r)
 			} else {
 				push(r)

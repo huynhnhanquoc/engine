@@ -13,7 +13,8 @@ import (
 // Các phép toán của JavaScript cho runtime: a + b, a - b…, a < b…, -a, +a. Mỗi phép theo đặc tả: ToPrimitive, rồi
 // chuỗi hay số. Một vế là lỗi thì lỗi ấy là kết quả.
 
-// add là a + b: sau ToPrimitive, một vế là chuỗi thì nối chữ của hai vế, không thì cộng số.
+// add là a + b: sau ToPrimitive, một vế JavaScript đọc bằng chữ (textual) thì nối chữ của hai vế, không thì cộng số. Hàm,
+// thời điểm, struct không có chữ, nên f + 1 là lỗi TYPE của TextOf: không lặng lẽ là NaN, hay là số mili giây.
 func add(run *Machine, a, b value.Value) value.Value {
 	if a.IsNumber() && b.IsNumber() {
 		return value.Number(a.Number() + b.Number())
@@ -29,7 +30,7 @@ func add(run *Machine, a, b value.Value) value.Value {
 	if err != nil {
 		return value.Error(err)
 	}
-	if pa.IsString() || pb.IsString() {
+	if textual(pa) || textual(pb) {
 		sa, err := run.TextOf(pa)
 		if err != nil {
 			return value.Error(err)
@@ -92,8 +93,9 @@ func remainder(x, y float64) float64 {
 	return math.Mod(x, y)
 }
 
-// Relation là a < b, a > b, a <= b, a >= b (op là "<", ">", "<=", ">="): sau ToPrimitive, hai chuỗi so theo đơn vị
-// UTF-16, như JavaScript; không thì so số, và NaN cho false.
+// Relation là a < b, a > b, a <= b, a >= b (op là "<", ">", "<=", ">="): sau ToPrimitive, hai vế cùng là chữ (textual) thì
+// so theo đơn vị UTF-16, như JavaScript; không thì so số, và NaN cho false. Thời điểm ở đây là số mili giây; f < "x" cần
+// chữ của hàm nên là lỗi TYPE, còn f < 1 là false như JavaScript.
 func Relation(run *Machine, op string, a, b value.Value) value.Value {
 	pa, err := run.Primitive(a, "number")
 	if err != nil {
@@ -104,8 +106,15 @@ func Relation(run *Machine, op string, a, b value.Value) value.Value {
 		return value.Error(err)
 	}
 	var order int
-	if pa.IsString() && pb.IsString() {
-		sa, sb := pa.String(), pb.String()
+	if textual(pa) && textual(pb) && !pa.IsTime() && !pb.IsTime() {
+		sa, err := run.TextOf(pa)
+		if err != nil {
+			return value.Error(err)
+		}
+		sb, err := run.TextOf(pb)
+		if err != nil {
+			return value.Error(err)
+		}
 		// phần đầu chung đọc tám byte một bước như ===, tính trước theo chuỗi ngắn hơn; từ chỗ khác, các byte đọc từng đơn vị
 		// tính sau, theo số đã đọc: thường vài byte; hai chuỗi dài chỉ dài khi chúng khác nhau ở những byte hỏng (mọi byte
 		// hỏng là U+FFFD), đọc từng byte (≈7 ns/B)
@@ -219,3 +228,7 @@ func looseEquals(run *Machine, a, b value.Value) value.Value {
 
 // primitive là v là một chuỗi, một số hay một boolean.
 func primitive(v value.Value) bool { return v.IsString() || v.IsNumber() || v.IsBoolean() }
+
+// textual là v, sau ToPrimitive, JavaScript đọc bằng chữ: chuỗi, và mọi object (hàm, thời điểm, bytes, struct); số,
+// boolean, null và undefined thì không.
+func textual(v value.Value) bool { return !v.IsNumber() && !v.IsBoolean() && !v.IsNullish() }

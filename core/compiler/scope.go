@@ -45,7 +45,8 @@ type function struct {
 	bindings []*binding // mọi binding cục bộ của hàm, theo thứ tự khai
 	captures []*binding // binding của hàm ngoài mà hàm này bắt; chỉ số là chỉ số ô bắt được
 	capture  map[*binding]int
-	lifted   map[syntax.Statement][]*binding // binding được nâng lên đầu mỗi block, mỗi switch
+	lifted   map[syntax.Statement][]*binding            // const, let được nâng lên đầu mỗi block, mỗi switch
+	hoisted  map[syntax.Statement][]*syntax.Declaration // function của mỗi block, mỗi switch: dựng ngay ở đầu nó
 }
 
 // resolution là kết quả của lượt phân giải cho cả file.
@@ -57,6 +58,7 @@ type resolution struct {
 	loopBindings map[syntax.Statement][]*binding    // For: biến đếm; ForOf: danh sách, chỉ số (hai slot liền nhau), rồi các tên của mỗi vòng; Switch: slot giữ giá trị đang so
 	assigned     map[*syntax.Assign][]*binding      // mỗi tên của một phép gán theo mẫu, theo thứ tự Names()
 	temps        map[syntax.Expression]*binding     // a.b++, a[k]++: slot giữ giá trị cũ; đích a.b, a[k] của một mẫu: slot giữ giá trị đang tách
+	selves       map[*syntax.Arrow]*binding         // g của const f = function g(n) { … }, ở hàm chứa nó
 	params       map[*syntax.Arrow][]*binding       // mỗi tham số, theo thứ tự (một tham số { … } là một slot ẩn), rồi mọi tên của các tham số { … }
 	functions    map[syntax.Node]*function          // *syntax.Arrow, và *syntax.Program cho thân file
 	program      *function
@@ -76,7 +78,7 @@ func (r *resolver) fail(at syntax.Pos, format string, arguments ...any) {
 type failure struct{ err *syntax.Error }
 
 func (r *resolver) enterFunction(node syntax.Node) *function {
-	f := &function{parent: r.current, capture: map[*binding]int{}, lifted: map[syntax.Statement][]*binding{}}
+	f := &function{parent: r.current, capture: map[*binding]int{}, lifted: map[syntax.Statement][]*binding{}, hoisted: map[syntax.Statement][]*syntax.Declaration{}}
 	r.functions[node] = f
 	r.current = f
 	return f
@@ -242,6 +244,7 @@ func (r *resolver) block(owner *syntax.Block, body []syntax.Statement) {
 	f := r.current
 	f.blocks = append(f.blocks, map[string]*binding{})
 	r.lift(owner, body)
+	r.hoist(owner)
 	for _, s := range body {
 		r.statement(s)
 	}
@@ -262,15 +265,30 @@ func (r *resolver) lift(owner syntax.Statement, body []syntax.Statement) {
 		} else {
 			b := r.declare(d.Pos, d.Name, d.Const)
 			r.declared[d] = b
+			if d.Hoisted {
+				r.current.hoisted[owner] = append(r.current.hoisted[owner], d)
+				continue
+			}
 			bindings = []*binding{b}
 		}
 		r.current.lifted[owner] = append(r.current.lifted[owner], bindings...)
 	}
 }
 
+// hoist phân giải các function của owner, trước mọi câu của nó: thân chúng thấy mọi tên của khối, chưa tên nào được khai.
+func (r *resolver) hoist(owner syntax.Statement) {
+	for _, d := range r.current.hoisted[owner] {
+		r.expression(d.Init)
+		r.declared[d].initialized = true
+	}
+}
+
 func (r *resolver) statement(s syntax.Statement) {
 	switch s := s.(type) {
 	case *syntax.Declaration:
+		if s.Hoisted {
+			return
+		}
 		if s.Init != nil {
 			r.expression(s.Init)
 		}
@@ -317,6 +335,7 @@ func (r *resolver) statement(s syntax.Statement) {
 		for _, one := range s.Cases {
 			r.lift(s, one.Body)
 		}
+		r.hoist(s)
 		for _, one := range s.Cases { // mọi biểu thức của case chạy trước mọi thân
 			if one.Test != nil {
 				r.expression(one.Test)
@@ -403,7 +422,15 @@ func (r *resolver) expression(e syntax.Expression) {
 	case *syntax.Chain:
 		r.expression(e.Value)
 	case *syntax.Arrow:
+		if e.Name == "" {
+			r.arrow(e)
+			return
+		}
+		f := r.current
+		f.blocks = append(f.blocks, map[string]*binding{})
+		r.selves[e] = r.declare(e.Pos, e.Name, true)
 		r.arrow(e)
+		f.blocks = f.blocks[:len(f.blocks)-1]
 	case *syntax.Unary:
 		r.expression(e.Operand)
 	case *syntax.Binary:

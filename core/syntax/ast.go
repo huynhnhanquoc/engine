@@ -38,7 +38,7 @@ type Statement interface {
 	statement()
 }
 
-// Declaration là const x = …, let x = …, let x; hay const { a, b: c } = … (Pattern khác nil, Name rỗng).
+// Declaration là const x = …, let x = …, let x; const { a, b: c } = … (Pattern khác nil, Name rỗng), hay function x(…) { … }.
 type Declaration struct {
 	Pos     Pos
 	Const   bool
@@ -46,6 +46,7 @@ type Declaration struct {
 	Name    string
 	Pattern *Pattern   // giải cấu trúc; nil khi khai một tên
 	Init    Expression // nil: let x;
+	Hoisted bool       // function x(…) { … }: Init là hàm ấy, có từ đầu khối
 }
 
 // Pattern là { a, b: c, d = 1, e: { f } } hay, khi List, [a, , b = 1, ...c] bên trái một khai báo hay một phép gán: khoá của mỗi tên trong
@@ -259,9 +260,10 @@ type Chain struct {
 	Value Expression
 }
 
-// Arrow là (a, b) => … : Body là một Expression, hay một *Block.
+// Arrow là một hàm, (a, b) => … hay function (a, b) { … }: Body là một Expression, hay một *Block.
 type Arrow struct {
 	Pos        Pos
+	Name       string // const f = function g(n) { … }: g là chính hàm ấy, chỉ trong thân nó
 	Parameters []Parameter
 	Body       Node
 }

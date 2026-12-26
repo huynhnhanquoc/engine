@@ -124,7 +124,6 @@ func TestErrors(t *testing.T) {
 		{"trailing comma in an array", "return [1, 2,];", "test.work:1:14: an array takes no comma after its last item"},
 		{"while", "while (true) {}", "test.work:1:1: Kitwork has no while: loops are for (let i = 0; i < n; i++) and for (const x of list)"},
 		{"var", "var a = 1;", "test.work:1:1: Kitwork has no var: write const, or let when the name changes"},
-		{"function", "function f() {}", "test.work:1:1: Kitwork has arrow functions only: write const f = (…) => …"},
 		{"an unknown module", `import { x } from "kitwork/nope";`, `test.work:1:1: there is no module "kitwork/nope": `},
 		{"a string never closed", `return "abc;`, "test.work:1:8: a string is never closed: end it with \""},
 		// lỗi lúc chạy: mã và chỗ của lệnh

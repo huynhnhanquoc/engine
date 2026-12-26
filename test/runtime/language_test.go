@@ -339,7 +339,7 @@ func TestLanguageErrors(t *testing.T) {
 		{"delete a unit of a text", "delete \"ab\"[0];", "TYPE test.work:1:12: cannot delete property \"0\" of"},
 		{"delete a key of a library", "delete Math.PI;", "TYPE test.work:1:13: cannot delete property \"PI\" of"},
 		{"a computed key without a value", "const k = 1; return { [k] };", "test.work:1:27: expected :, found \"}\""},
-		{"a method of a computed key", "const k = 1; return { [k]() { } };", "test.work:1:26: Kitwork has arrow functions only: write [key]: (…) => …"},
+		{"a method of a computed key", "const k = 1; return { [k]() { } };", "test.work:1:26: Kitwork has no method in an object: write [key]: (…) => …"},
 		{"a computed key that has no text", "const k = { toString: () => ({}) };\nreturn { a: 1, [k]: 2 };", "TYPE test.work:2:16: cannot convert object to primitive value"},
 		{"a computed key read before its declaration", "return { [k]: 1 };\nconst k = 1;", "test.work:1:11: k is used before its declaration at 2:7"},
 		{"export in the program", "export const a = 1;", "test.work:1:14: this file exports nothing: it is the program, it returns its blueprint"},

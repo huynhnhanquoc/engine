@@ -49,6 +49,7 @@ func Compile(program *syntax.Program, options Options) (main *Function, err erro
 			assigned:     map[*syntax.Assign][]*binding{},
 			loopBindings: map[syntax.Statement][]*binding{},
 			temps:        map[syntax.Expression]*binding{},
+			selves:       map[*syntax.Arrow]*binding{},
 			params:       map[*syntax.Arrow][]*binding{},
 			functions:    map[syntax.Node]*function{},
 		},
@@ -224,8 +225,18 @@ func (c *compiler) constant(v value.Value) int {
 func (c *compiler) push(v value.Value) { c.emit(PUSH, c.constant(v), 0) }
 func (c *compiler) undefined()         { c.emit(PUSH, 0, Undefined) }
 
-// lift chuẩn bị ô cho các tên block khai, trước câu đầu của block.
-func (c *compiler) lift(block syntax.Statement) { c.cells(c.scope.lifted[block]) }
+// lift chuẩn bị ô cho các tên block khai rồi dựng các function của nó, trước câu đầu của block.
+func (c *compiler) lift(block syntax.Statement) {
+	c.cells(c.scope.lifted[block])
+	hoisted := c.scope.hoisted[block]
+	for _, d := range hoisted { // hai function gọi nhau: ô của cả hai có trước closure đầu tiên
+		c.cells([]*binding{c.declared[d]})
+	}
+	for _, d := range hoisted {
+		c.expressionNamed(d.Init, d.Name)
+		c.declare(c.declared[d])
+	}
+}
 
 // cells tạo ô cho các binding một hàm con thấy được trước khai báo của chúng (early): tới khi khai báo chạy, ô giữ chính
 // lỗi mà đọc hay ghi nó sẽ báo. Mọi binding bị bắt khác có ô ngay ở khai báo của nó (declare).
@@ -268,6 +279,9 @@ func (c *compiler) statement(s syntax.Statement) {
 	c.at = s.At()
 	switch s := s.(type) {
 	case *syntax.Declaration:
+		if s.Hoisted {
+			return
+		}
 		if s.Pattern != nil {
 			c.expression(s.Init)
 			next := 0
@@ -997,8 +1011,14 @@ func (c *compiler) fail(at syntax.Pos, format string, arguments ...any) {
 	panic(failure{&syntax.Error{File: c.file, Pos: at, Message: fmt.Sprintf(format, arguments...)}})
 }
 
-// arrow sinh hàm con cho một hàm mũi tên rồi đẩy closure của nó (LAMBDA).
+// arrow sinh hàm con cho một hàm rồi đẩy closure của nó (LAMBDA). function g(n) { … } có tên thì ghi closure ấy vào ô của
+// g nữa, khi thân nó đọc g.
 func (c *compiler) arrow(e *syntax.Arrow, name string) {
+	self := c.selves[e]
+	if self != nil {
+		name = e.Name
+		c.cells([]*binding{self})
+	}
 	params := c.params[e]
 	names, next := params[len(e.Parameters):], 0 // các tên của tham số { … }
 	child := c.function(e, name, len(e.Parameters), func(f *Function) {
@@ -1044,4 +1064,8 @@ func (c *compiler) arrow(e *syntax.Arrow, name string) {
 	c.out.Functions = append(c.out.Functions, child)
 	c.at = e.Pos
 	c.emit(LAMBDA, len(c.out.Functions)-1, 0)
+	if self != nil && self.captured {
+		c.emit(DUP, 1, 0)
+		c.store(self)
+	}
 }

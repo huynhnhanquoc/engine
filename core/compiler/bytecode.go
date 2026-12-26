@@ -144,7 +144,7 @@ type Instruction struct {
 type Function struct {
 	Name       string // tên của biến giữ nó (const f = …), "" khi không có
 	File       string
-	Pos        syntax.Pos // chỗ của hàm trong file: dấu ( hay tham số đầu của một hàm mũi tên; 1:1 cho thân file
+	Pos        syntax.Pos // chỗ của hàm trong file: dấu ( hay tham số đầu của một hàm mũi tên, chữ function; 1:1 cho thân file
 	Code       []Instruction
 	Positions  []syntax.Pos // chỗ của mỗi lệnh, cho lỗi lúc chạy
 	Constants  []value.Value
@@ -154,7 +154,7 @@ type Function struct {
 	Locals     int         // số slot của khung, tham số gồm cả
 	Cells      int         // số ô của khung (biến bị hàm con bắt)
 	Captures   []Capture   // mỗi ô closure của hàm này bắt, lấy từ khung cha khi LAMBDA chạy
-	// Syntax là cây cú pháp của một hàm mũi tên, nil cho thân file: thứ đọc được thân hàm mà không chạy nó (điều kiện
+	// Syntax là cây cú pháp của một hàm, nil cho thân file: thứ đọc được thân hàm mà không chạy nó (điều kiện
 	// của một câu lệnh database dịch sang SQL, host/database) đọc nó. VM không dùng.
 	Syntax *syntax.Arrow
 

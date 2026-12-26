@@ -5,8 +5,8 @@ import (
 	"strconv"
 )
 
-// Parse đọc source của file thành một Program, hay lỗi đầu tiên ở chỗ của nó. Luật của tập con (CLAUDE.md): chỉ hàm
-// mũi tên; không while, do, try, var, class, function; mảng không nhận dấu phẩy cuối (object thì nhận). Thứ lát này
+// Parse đọc source của file thành một Program, hay lỗi đầu tiên ở chỗ của nó. Luật của tập con (CLAUDE.md): không
+// while, do, try, var, class, this; mảng không nhận dấu phẩy cuối (object thì nhận). Thứ lát này
 // chưa có (vòng lặp, giải cấu trúc, spread, ?., new…) là lỗi nói rằng nó tới sau.
 func Parse(file, source string) (*Program, error) {
 	l := newLexer(file, source)
@@ -101,10 +101,10 @@ func (p *parser) program() (program *Program, err error) {
 		}
 		if p.is("export") {
 			t := p.take()
-			if !p.is("const") {
-				p.fail(t.Pos, "export is written before a const: export const x = …")
+			if !p.is("const") && !p.is("function") {
+				p.fail(t.Pos, "export is written before a const or a function: export const x = …")
 			}
-			for _, s := range p.declarations() {
+			for _, s := range p.statements() {
 				s.(*Declaration).Export = true
 				program.Body = append(program.Body, s)
 			}
@@ -210,13 +210,15 @@ func (p *parser) end() {
 	p.fail(t.Pos, "expected ; or a new line, found %s", describe(t))
 }
 
-// statements đọc một câu; một khai báo nhiều tên (const a = 1, b = 2) là nhiều câu.
+// statements đọc một câu của một khối, chỗ khai báo được; một khai báo nhiều tên (const a = 1, b = 2) là nhiều câu.
 func (p *parser) statements() []Statement {
 	t := p.peek()
 	if t.Kind == Name {
 		switch t.Text {
 		case "const", "let":
 			return p.declarations()
+		case "function":
+			return []Statement{p.functionDeclaration()}
 		case "import":
 			p.fail(t.Pos, "import is written at the top of the file")
 		}
@@ -253,12 +255,10 @@ func (p *parser) statement() Statement {
 				s.Else = p.single()
 			}
 			return s
-		case "const", "let":
+		case "const", "let", "function":
 			p.fail(t.Pos, "a %s written alone after if or else needs a block: { %s … }", t.Text, t.Text)
 		case "var":
 			p.fail(t.Pos, "Kitwork has no var: write const, or let when the name changes")
-		case "function":
-			p.fail(t.Pos, "Kitwork has arrow functions only: write const f = (…) => …")
 		case "class":
 			p.fail(t.Pos, "Kitwork has no class: an object and arrow functions do its work")
 		case "while", "do":
@@ -387,6 +387,18 @@ func (p *parser) declarations() []Statement {
 	}
 	p.end()
 	return list
+}
+
+// functionDeclaration là function f(a) { … }: một khai báo có từ đầu khối của nó, tên gán lại được, như JavaScript.
+func (p *parser) functionDeclaration() Statement {
+	at := p.take().Pos
+	f, named := p.function(at)
+	if f.Name == "" {
+		p.fail(named, "expected a name after function, found (")
+	}
+	d := &Declaration{Pos: named, Name: f.Name, Init: f, Hoisted: true}
+	f.Name = ""
+	return d
 }
 
 // pattern là { a, b: c, d = 1, e: { f } } bên trái một khai báo, của for…of, của một tham số, hay của
@@ -645,7 +657,37 @@ func (p *parser) arrow() Expression {
 	if !p.is("(") || !p.closedBefore("=>") {
 		return nil
 	}
-	at := p.take().Pos // (
+	at := p.peek().Pos
+	parameters := p.parameters()
+	arrow := p.expect("=>")
+	if arrow.Newline {
+		p.fail(arrow.Pos, "=> goes on the line of its parameters")
+	}
+	return &Arrow{Pos: at, Parameters: parameters, Body: p.arrowBody()}
+}
+
+// function là phần sau chữ function: (a) { … }, hay g(a) { … }, và chỗ ngay sau chữ ấy. Nó là một Arrow: Kitwork không có
+// this, arguments, nên hai cách viết hàm chỉ khác nhau ở chữ.
+func (p *parser) function(at Pos) (*Arrow, Pos) {
+	f, named := &Arrow{Pos: at}, p.peek().Pos
+	if p.is("*") {
+		p.fail(named, "Kitwork has no generator: give back an array")
+	}
+	if !p.is("(") {
+		f.Name = p.name("a name or ( after function")
+		p.checkBindable(named, f.Name)
+	}
+	f.Parameters = p.parameters()
+	if !p.is("{") {
+		p.fail(p.peek().Pos, "expected { to open the body of the function, found %s", describe(p.peek()))
+	}
+	f.Body = p.arrowBody()
+	return f, named
+}
+
+// parameters là (a, b = 1, { c }, ...rest) của một hàm.
+func (p *parser) parameters() []Parameter {
+	p.expect("(")
 	var parameters []Parameter
 	for !p.is(")") {
 		u := p.peek()
@@ -672,14 +714,10 @@ func (p *parser) arrow() Expression {
 		}
 	}
 	p.expect(")")
-	arrow := p.expect("=>")
-	if arrow.Newline {
-		p.fail(arrow.Pos, "=> goes on the line of its parameters")
-	}
-	return &Arrow{Pos: at, Parameters: parameters, Body: p.arrowBody()}
+	return parameters
 }
 
-// arrowBody là thân hàm mũi tên: một block, hay một biểu thức (object trả về phải trong ngoặc: x => ({ … })).
+// arrowBody là thân một hàm: một block, hay một biểu thức (object trả về phải trong ngoặc: x => ({ … })).
 func (p *parser) arrowBody() Node {
 	loops, choices := p.loops, p.choices // vòng lặp, switch quanh hàm không phải của thân nó: break trong hàm là lỗi
 	p.loops, p.choices = 0, 0
@@ -949,11 +987,12 @@ func (p *parser) primary() Expression {
 		case "undefined":
 			return &Literal{Pos: t.Pos, Kind: UndefinedLiteral}
 		case "this":
-			p.fail(t.Pos, "Kitwork has no this: an arrow function reads the names around it")
+			p.fail(t.Pos, "Kitwork has no this: a function reads the names around it")
 		case "new":
 			return p.construct(t.Pos)
 		case "function":
-			p.fail(t.Pos, "Kitwork has arrow functions only: write (…) => …")
+			f, _ := p.function(t.Pos)
+			return f
 		case "class":
 			p.fail(t.Pos, "Kitwork has no class: an object and arrow functions do its work")
 		}
@@ -1055,7 +1094,7 @@ func (p *parser) object() Expression {
 			key := p.assignment()
 			p.expect("]")
 			if p.is("(") {
-				p.fail(p.peek().Pos, "Kitwork has arrow functions only: write [key]: (…) => …")
+				p.fail(p.peek().Pos, "Kitwork has no method in an object: write [key]: (…) => …")
 			}
 			p.expect(":")
 			e.Properties = append(e.Properties, Property{Pos: t.Pos, Computed: key, Value: p.assignment()})
@@ -1080,7 +1119,7 @@ func (p *parser) object() Expression {
 		case p.accept(":"):
 			e.Properties = append(e.Properties, Property{Pos: t.Pos, Key: key, Value: p.assignment()})
 		case p.is("("):
-			p.fail(p.peek().Pos, "Kitwork has arrow functions only: write %s: (…) => …", key)
+			p.fail(p.peek().Pos, "Kitwork has no method in an object: write %s: (…) => …", key)
 		case t.Kind == Name:
 			if reserved[key] {
 				p.fail(t.Pos, "%s is a word of the language: write %s: value", key, key)

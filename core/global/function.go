@@ -7,7 +7,7 @@ import (
 )
 
 // FunctionPrototype là chữ của một hàm, như Function.prototype của JavaScript (18/12/2026): call và apply gọi nó, bỏ qua
-// đối số đầu (this): hàm của Kitwork là hàm mũi tên, không đọc this, hàm có sẵn cũng không. Struct này không có
+// đối số đầu (this): hàm của Kitwork không đọc this, hàm có sẵn cũng không. Struct này không có
 // Library, nên Call của nó là chữ f.call, không phải lời gọi chính struct (value.Words.Call). Các hàm toàn cục trơn
 // (parseInt, isNaN…) ở functions.go.
 type FunctionPrototype struct{}

@@ -450,7 +450,7 @@ func (m *Machine) key(k value.Value) (string, value.Value) {
 // cell là một biến bị hàm con bắt: khung khai nó và mọi closure bắt nó cùng giữ một cell.
 type cell struct{ value value.Value }
 
-// Closure là một hàm mũi tên của chương trình: mã của nó và các biến nó bắt. Nó là một value.Sharer: khi engine đóng
+// Closure là một hàm của chương trình: mã của nó và các biến nó bắt. Nó là một value.Sharer: khi engine đóng
 // băng bản thiết kế lúc boot (value.FreezeShared), các giá trị nó bắt được đóng băng theo (const seen = {} mà một guard
 // đọc), và từ đó gán vào một biến nó bắt là lỗi: biến ấy mọi request cùng đọc.
 type Closure struct {

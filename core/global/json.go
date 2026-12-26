@@ -693,11 +693,17 @@ func (w *jsonWriter) enter(v value.Value) error {
 			return value.Errorf(value.TypeCode, "converting circular structure to JSON")
 		}
 	}
+	if failure := w.m.Enter(len(w.active)); failure.IsInvalid() {
+		return failure.Error()
+	}
 	w.active = append(w.active, v)
 	return nil
 }
 
-func (w *jsonWriter) leave() { w.active = w.active[:len(w.active)-1] }
+func (w *jsonWriter) leave() {
+	w.active = w.active[:len(w.active)-1]
+	w.m.Leave()
+}
 
 func (w *jsonWriter) newline() {
 	if w.indent != "" {
@@ -804,7 +810,11 @@ func (w *jsonWriter) object(o value.Value) error {
 			return err
 		}
 		if !ok {
+			w.spent -= len(w.b) - mark // chữ của khoá bỏ đi cũng đã viết: vẫn tính năng lượng
 			w.b = w.b[:mark]
+			if err := w.grown(); err != nil {
+				return err
+			}
 			continue
 		}
 		written++

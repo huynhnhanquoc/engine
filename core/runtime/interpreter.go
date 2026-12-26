@@ -15,11 +15,11 @@ import (
 // base-1. Mỗi lệnh tốn một đơn vị năng lượng. Một lỗi dừng khung và đi ra, mang chỗ của lệnh sinh ra nó
 // (chỗ trong cùng thắng: lỗi từ một hàm được gọi giữ chỗ trong hàm ấy).
 func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) value.Value {
-	if m.depth >= maxDepth {
+	if m.Depth >= value.MaxDepth {
 		return value.RangeError("%w", value.ErrTooDeep)
 	}
-	m.depth++
-	defer func() { m.depth-- }()
+	m.Depth++
+	defer func() { m.Depth-- }()
 
 	f := closure.function
 	base := at

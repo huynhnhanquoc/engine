@@ -1000,7 +1000,7 @@ func (a *list) Join(run *Execution, arguments ...Value) Value {
 	if err != nil {
 		return Error(err)
 	}
-	return run.spent(uint64(len(a.items))*joinItemUnits, String(text))
+	return String(text)
 }
 
 // ToString là a.toString(): như a.join().
@@ -1019,6 +1019,13 @@ func (e *Execution) joined(a *list, separator string, seen []*list) (string, err
 	if slices.Contains(seen, a) {
 		return "", nil
 	}
+	if failure := e.Enter(len(seen)); failure.kind == _invalid_ {
+		return "", failure.Error()
+	}
+	defer e.Leave()
+	if failure := e.Spend(uint64(len(a.items)) * joinItemUnits); failure.kind == _invalid_ {
+		return "", failure.Error()
+	}
 	seen = append(seen, a)
 	var b strings.Builder
 	g := Grower{run: e}
@@ -1031,7 +1038,9 @@ func (e *Execution) joined(a *list, separator string, seen []*list) (string, err
 		switch item := a.value().Index(i); item.kind {
 		case _undefined_, _null_:
 		case _array_:
-			piece, err = e.joined(item.list(), ",", seen)
+			if piece, err = e.joined(item.list(), ",", seen); err == nil {
+				err = e.Spend(TextReading(len(piece), true)).Error() // chép một lần nữa ở mỗi tầng
+			}
 		default:
 			piece, err = e.TextOf(item)
 		}
@@ -1091,46 +1100,31 @@ func (a *list) Flat(run *Execution, arguments ...Value) Value {
 		}
 		depth = n.Number()
 	}
-	if holesWithin(a, depth, nil) {
-		return Error(HolesRefused("a.flat(…)")) // flat bỏ lỗ của mảng nó trải ra
-	}
 	g := NewGrower(run)
-	out, failure := flatten(&g, nil, a, depth, nil)
+	out, failure := flatten(&g, nil, a, depth)
 	if failure.kind == _invalid_ {
 		return failure
 	}
-	return run.spent(uint64(len(out))*flatItemUnits, ArrayOf(out))
-}
-
-// holesWithin là trong các mảng flat trải ra (a, và mảng bên trong tới depth tầng) có một mảng mang dấu lỗ. Một
-// mảng chứa chính nó thì dừng ở đó: flatten báo nó.
-func holesWithin(a *list, depth float64, path []*list) bool {
-	if slices.Contains(path, a) {
-		return false
-	}
-	if a.holes {
-		return true
-	}
-	path = append(path, a)
-	for _, item := range a.items {
-		if item.kind == _array_ && depth > 0 && holesWithin(item.list(), depth-1, path) {
-			return true
-		}
-	}
-	return false
+	return ArrayOf(out)
 }
 
 // flatten thêm các phần tử của a (trải các mảng bên trong tới depth tầng) vào out, hỏi g chỗ khi out lớn dần (một mảng
-// lặp lại một mảng lớn trải ra nhiều hơn nó giữ). Một mảng chứa chính nó là RangeError.
-func flatten(g *Grower, out []Value, a *list, depth float64, path []*list) ([]Value, Value) {
-	if slices.Contains(path, a) {
-		return nil, RangeError("maximum call stack size exceeded")
+// lặp lại một mảng lớn trải ra nhiều hơn nó giữ). Một mảng chứa chính nó đi tới MaxDepth, và là RangeError ở đó.
+func flatten(g *Grower, out []Value, a *list, depth float64) ([]Value, Value) {
+	if a.holes {
+		return nil, Error(HolesRefused("a.flat(…)")) // flat bỏ lỗ của mảng nó trải ra
 	}
-	path = append(path, a)
+	if failure := g.run.Enter(0); failure.kind == _invalid_ {
+		return nil, failure
+	}
+	defer g.run.Leave()
+	if failure := g.run.Spend(uint64(len(a.items)) * flatItemUnits); failure.kind == _invalid_ {
+		return nil, failure
+	}
 	for _, item := range a.items {
 		if item.kind == _array_ && depth > 0 {
 			var failure Value
-			if out, failure = flatten(g, out, item.list(), depth-1, path); failure.kind == _invalid_ {
+			if out, failure = flatten(g, out, item.list(), depth-1); failure.kind == _invalid_ {
 				return nil, failure
 			}
 			continue

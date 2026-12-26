@@ -23,9 +23,6 @@ import (
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
-// maxDepth là số khung gọi lồng nhau tối đa: quá thì RangeError, như JavaScript ("maximum call stack size exceeded").
-const maxDepth = 1000
-
 // maxSpread là số đối số nhiều nhất của một lời gọi có ...list: chúng nằm trên ngăn xếp, quá thì RangeError, như
 // JavaScript (node dừng ở khoảng 120.000).
 const maxSpread = 100_000
@@ -60,7 +57,6 @@ type Machine struct {
 	value.Execution // ngăn xếp, năng lượng, bộ đếm byte: phần của lượt chạy các chữ của value dùng; đầu struct, vòng lệnh đọc nó
 
 	done       <-chan struct{} // context.Done() của lượt chạy, lấy một lần; nil khi context không dừng được
-	depth      int
 	context    context.Context
 	loading    bool        // Options.Loading
 	prototypes *Prototypes // Options.Prototypes

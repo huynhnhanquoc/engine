@@ -48,7 +48,7 @@ const (
 	DatabaseCode = "DATABASE"
 )
 
-// ErrTooDeep là lỗi của các lời gọi lồng nhau quá sâu (runtime.maxDepth): errors.Is nhận ra nó, vì mã RANGE của nó là
+// ErrTooDeep là lỗi của các lời gọi, các giá trị lồng nhau quá sâu (MaxDepth): errors.Is nhận ra nó, vì mã RANGE của nó là
 // của JavaScript và nhiều lỗi khác cũng mang.
 var ErrTooDeep = errors.New("maximum call stack size exceeded")
 

@@ -18,6 +18,7 @@ type Execution struct {
 	// không chạm vào chúng, dùng Callback và Spend.
 	Stack []Value
 	Units int64 // năng lượng còn lại
+	Depth int   // số tầng đang ở trong: khung gọi hàm, và mảng, object lồng nhau một chữ đang đi qua (Enter)
 	Watch int64 // năng lượng mà tới đó máy xem context; 0 khi không có gì để xem
 
 	caller Caller
@@ -74,6 +75,29 @@ func (e *Execution) Clear() {
 	clear(kept)
 	*e = Execution{Stack: stack[:0], kept: kept[:0]}
 }
+
+// MaxDepth là số tầng nhiều nhất của một lượt chạy, khung gọi hàm và giá trị lồng nhau cộng lại: quá thì RangeError, như
+// JavaScript ("maximum call stack size exceeded"). Cả hai là đệ quy của Go, nên một trần giữ ngăn xếp Go trong tầm.
+const MaxDepth = 1000
+
+// Enter là một chữ đi vào mảng hay object thứ above+1 lồng nhau (String, join, flat, JSON.stringify): xuống một tầng, và
+// năng lượng của việc tìm nó trong above cái ở trên. Leave là đi ra; Enter lỗi thì không có Leave.
+func (e *Execution) Enter(above int) Value {
+	if e.Depth >= MaxDepth {
+		return RangeError("%w", ErrTooDeep)
+	}
+	if failure := e.Spend(uint64(above) / aboveUnits); failure.kind == _invalid_ {
+		return failure
+	}
+	e.Depth++
+	return Value{}
+}
+
+// Leave là đi ra khỏi tầng Enter vào.
+func (e *Execution) Leave() { e.Depth-- }
+
+// aboveUnits là số mảng, object ở trên so được trong một đơn vị năng lượng (0,5–1 ns mỗi cái).
+const aboveUnits = 4
 
 // Callback là function(arguments…) từ code Go của engine (map, sort, reviver của JSON): tốn giá của một lời gọi lại
 // ngoài các lệnh của hàm. Hàm và đối số ghi lên ngăn xếp, chỗ hàm được gọi đọc chúng.

@@ -21,7 +21,7 @@ func Parse(file, source string) (*Program, error) {
 			break
 		}
 	}
-	p := &parser{file: file, tokens: tokens}
+	p := &parser{file: file, tokens: tokens, closing: closings(tokens)}
 	program, err := p.program()
 	if err != nil {
 		return nil, err
@@ -29,10 +29,21 @@ func Parse(file, source string) (*Program, error) {
 	return program, nil
 }
 
+// MaxNesting là số tầng mã lồng nhau nhiều nhất (ngoặc, khối, hàm, toán tử, mắt xích a.b.c). Parser, lượt phân giải và
+// lượt sinh mã đều đệ quy theo tầng: không có trần thì một file lồng vài triệu tầng làm tràn ngăn xếp Go, và cả tiến
+// trình của host chết theo. Parser đếm các tầng nó đi xuống (deeper); 1 + 1 + … và a.b.c… làm cây sâu mà parser không
+// đi xuống, nên lượt phân giải đếm lại trên cây.
+const MaxNesting = 1000
+
+// TooNested là lời báo của mã quá MaxNesting tầng.
+const TooNested = "the code is nested deeper than 1000 levels: take parts of it out into names or functions"
+
 type parser struct {
 	file    string
 	tokens  []Token
+	closing []int // chỗ dấu đóng của mỗi dấu mở ( [ {; 0 khi nó không được đóng
 	at      int
+	nesting int        // số tầng đang ở trong
 	loops   int        // số vòng lặp quanh chỗ đang đọc, trong hàm đang đọc: continue chỉ viết được khi > 0
 	choices int        // số switch quanh chỗ đang đọc, trong hàm đang đọc: break viết được trong một switch hay một vòng lặp
 	wrapped Expression // biểu thức vừa đóng ngoặc: (a || b) ?? c, (-a) ** b thì được, không ngoặc thì không
@@ -44,6 +55,15 @@ type failure struct{ err *Error }
 func (p *parser) fail(at Pos, format string, arguments ...any) {
 	panic(failure{&Error{File: p.file, Pos: at, Message: fmt.Sprintf(format, arguments...)}})
 }
+
+// deeper là một tầng xuống; mỗi lần có một shallower đi kèm. Lỗi thì không cần: nó dừng cả lần đọc.
+func (p *parser) deeper() {
+	if p.nesting++; p.nesting > MaxNesting {
+		p.fail(p.peek().Pos, TooNested)
+	}
+}
+
+func (p *parser) shallower() { p.nesting-- }
 
 func (p *parser) peek() Token        { return p.tokens[p.at] }
 func (p *parser) peekAt(n int) Token { return p.tokens[min(p.at+n, len(p.tokens)-1)] }
@@ -230,6 +250,8 @@ func (p *parser) statements() []Statement {
 }
 
 func (p *parser) statement() Statement {
+	p.deeper()
+	defer p.shallower()
 	t := p.peek()
 	if p.accept(";") {
 		return nil
@@ -391,6 +413,8 @@ func (p *parser) declarations() []Statement {
 
 // functionDeclaration là function f(a) { … }: một khai báo có từ đầu khối của nó, tên gán lại được, như JavaScript.
 func (p *parser) functionDeclaration() Statement {
+	p.deeper()
+	defer p.shallower()
 	at := p.take().Pos
 	f, named := p.function(at)
 	if f.Name == "" {
@@ -404,6 +428,8 @@ func (p *parser) functionDeclaration() Statement {
 // pattern là { a, b: c, d = 1, e: { f } } bên trái một khai báo, của for…of, của một tham số, hay của
 // một phép gán (assigned).
 func (p *parser) pattern(assigned bool) *Pattern {
+	p.deeper()
+	defer p.shallower()
 	if p.is("[") {
 		return p.listPattern(assigned)
 	}
@@ -595,6 +621,8 @@ func (p *parser) expression() Expression { return p.assignment() }
 var assignOperators = map[string]bool{"=": true, "+=": true, "-=": true, "*=": true, "/=": true, "%=": true, "**=": true, "&&=": true, "||=": true, "??=": true}
 
 func (p *parser) assignment() Expression {
+	p.deeper()
+	defer p.shallower()
 	if arrow := p.arrow(); arrow != nil {
 		return arrow
 	}
@@ -620,24 +648,34 @@ func (p *parser) assignment() Expression {
 
 // closedBefore là dấu đóng khớp với dấu mở đang đứng ( [ { có text ngay sau nó: (…) => là các tham số, […] = là một mẫu.
 func (p *parser) closedBefore(text string) bool {
-	depth := 0
-	for i := p.at; p.tokens[i].Kind != EOF; i++ {
-		t := p.tokens[i]
+	end := p.closing[p.at]
+	if end == 0 {
+		return false
+	}
+	next := p.tokens[end+1]
+	return next.Kind == Punct && next.Text == text
+}
+
+// closings là chỗ dấu đóng của mỗi dấu mở, tìm một lần cho cả file: tìm lại ở mỗi dấu mở thì ngoặc lồng nhau tốn theo
+// bình phương số tầng.
+func closings(tokens []Token) []int {
+	closing := make([]int, len(tokens))
+	var open []int
+	for i, t := range tokens {
 		if t.Kind != Punct {
 			continue
 		}
 		switch t.Text {
 		case "(", "[", "{":
-			depth++
+			open = append(open, i)
 		case ")", "]", "}":
-			depth--
-		}
-		if depth == 0 {
-			next := p.tokens[i+1]
-			return next.Kind == Punct && next.Text == text
+			if len(open) > 0 {
+				closing[open[len(open)-1]] = i
+				open = open[:len(open)-1]
+			}
 		}
 	}
-	return false
+	return closing
 }
 
 // arrow đọc một hàm mũi tên ở chỗ đang đứng, hay trả nil (không phải hàm mũi tên): x => …, (…) => ….
@@ -845,9 +883,18 @@ func (p *parser) exponent() Expression {
 			p.fail(t.Pos, "write (-a) ** b or -(a ** b): JavaScript does not read -a ** b")
 		}
 		p.take()
+		p.deeper()
+		defer p.shallower()
 		return &Binary{Pos: t.Pos, Op: "**", Left: left, Right: p.exponent()}
 	}
 	return left
+}
+
+// operand là cái đứng sau một dấu một ngôi: xuống một tầng (- - - x).
+func (p *parser) operand() Expression {
+	p.deeper()
+	defer p.shallower()
+	return p.unary()
 }
 
 func (p *parser) unary() Expression {
@@ -855,20 +902,20 @@ func (p *parser) unary() Expression {
 	switch {
 	case t.Kind == Punct && (t.Text == "!" || t.Text == "-" || t.Text == "+"):
 		p.take()
-		return &Unary{Pos: t.Pos, Op: t.Text, Operand: p.unary()}
+		return &Unary{Pos: t.Pos, Op: t.Text, Operand: p.operand()}
 	case t.Kind == Name && t.Text == "typeof":
 		p.take()
-		return &Unary{Pos: t.Pos, Op: "typeof", Operand: p.unary()}
+		return &Unary{Pos: t.Pos, Op: "typeof", Operand: p.operand()}
 	case t.Kind == Punct && (t.Text == "++" || t.Text == "--"):
 		p.take()
-		target := p.unary()
+		target := p.operand()
 		p.updatable(t, target)
 		return &Update{Pos: t.Pos, Op: t.Text, Prefix: true, Target: target}
 	case t.Kind == Punct && t.Text == "~":
 		p.fail(t.Pos, "the bitwise ~ comes in a later slice of the engine3 runtime")
 	case t.Kind == Name && t.Text == "delete":
 		p.take()
-		target := p.unary()
+		target := p.operand()
 		switch target.(type) {
 		case *Member, *Index:
 			return &Unary{Pos: t.Pos, Op: "delete", Operand: target}

@@ -68,6 +68,7 @@ type resolver struct {
 	*resolution
 	globals func(string) (value.Value, bool)
 	current *function
+	nesting int // số tầng của cây đang ở trong (deeper)
 }
 
 func (r *resolver) fail(at syntax.Pos, format string, arguments ...any) {
@@ -76,6 +77,13 @@ func (r *resolver) fail(at syntax.Pos, format string, arguments ...any) {
 
 // failure là lỗi ném lên bằng panic, bắt ở Compile.
 type failure struct{ err *syntax.Error }
+
+// deeper là một tầng xuống trên cây (syntax.MaxNesting): lượt sinh mã đi sau nó đi đúng các tầng ấy.
+func (r *resolver) deeper(node syntax.Node) {
+	if r.nesting++; r.nesting > syntax.MaxNesting {
+		r.fail(node.At(), syntax.TooNested)
+	}
+}
 
 func (r *resolver) enterFunction(node syntax.Node) *function {
 	f := &function{parent: r.current, capture: map[*binding]int{}, lifted: map[syntax.Statement][]*binding{}, hoisted: map[syntax.Statement][]*syntax.Declaration{}}
@@ -284,6 +292,8 @@ func (r *resolver) hoist(owner syntax.Statement) {
 }
 
 func (r *resolver) statement(s syntax.Statement) {
+	r.deeper(s)
+	defer func() { r.nesting-- }()
 	switch s := s.(type) {
 	case *syntax.Declaration:
 		if s.Hoisted {
@@ -377,6 +387,8 @@ func (r *resolver) single(s syntax.Statement) {
 }
 
 func (r *resolver) expression(e syntax.Expression) {
+	r.deeper(e)
+	defer func() { r.nesting-- }()
 	switch e := e.(type) {
 	case *syntax.Identifier:
 		if b := r.lookup(e.Pos, e.Name); b != nil {

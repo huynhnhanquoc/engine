@@ -135,7 +135,11 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 				v = m.get(pop(), f.Constants[in.A].String())
 			} else {
 				k := pop()
-				v = m.getKeyed(pop(), k)
+				object := pop()
+				v = m.getKeyed(object, k)
+				if in.B == compiler.Called {
+					v = On(v, object)
+				}
 			}
 			if v.IsInvalid() {
 				return fail(v)

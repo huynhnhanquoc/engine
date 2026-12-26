@@ -99,7 +99,13 @@ func TestPrograms(t *testing.T) {
 		{"Math calls valueOf through the run", `return [Math.abs({ valueOf: () => -7 }), Math.max({ valueOf: () => 2 }, 1), [-1, 2].map(Math.abs), Math.PI > 3];`, `[7,2,[1,2],true]`},
 		{"a library word takes what it declares", `return [Math.pow(2), Math.pow(2, 3, 4), Math.abs(-1, "x"), JSON.stringify([1], null, 1)];`, `[null,8,1,"[\n 1\n]"]`},
 		{"Math.max read twice is one function", `const f = Math.max; return [f === Math.max, f(1, 4), typeof Math, typeof Math.max];`, `[true,4,"object","function"]`},
-		{"a method read as a value", `const up = "abc".toUpperCase; return up();`, `"ABC"`},
+		{"a method read twice is one function", `const { map } = [1]; return [[1].map === [2].map, map == [].map, "a".at === "b".at, [map].includes([].map), Object.is((5).toFixed, (6).toFixed), typeof map];`, `[true,true,true,true,true,"function"]`},
+		{"a method of another kind is another function", `const o = {}; return ["a".at === [].at, [].map === [].filter, true.toString === o.toString, [].hasOwnProperty === "a".hasOwnProperty, [].valueOf === o.valueOf, "a".valueOf === o.valueOf];`, `[false,false,false,true,true,false]`},
+		{"call and apply give a method its value", `return [[].slice.call([1, 2, 3], 1), [].concat.apply([1], [[2], [3]]), "".trim.call(" x "), [].map.call([1, 2], (x) => x * 2), [].slice.call.call([].at, [7, 8], 1)];`, `[[2,3],[1,2,3],"x",[2,4],8]`},
+		{"hasOwnProperty of an object that has a key of that name", `const { hasOwnProperty } = {}; const o = { hasOwnProperty: 1, a: 2 }; return [hasOwnProperty.call(o, "a"), hasOwnProperty.call(o, "b"), hasOwnProperty.call([1], "0"), hasOwnProperty.apply("ab", ["length"])];`, `[true,false,true,true]`},
+		{"a method by a computed key works on its value", `const a = [3, 1, 2]; const k = "slice"; const o = { list: a }; return [a[k](1), "abc"[k](1), a[k](...[0, 2]), o["list"][k](2), a?.[k](1), a[k]?.(1), a["nope"]?.(1), o.none?.[k](1), a[k](1)[k](1), a.slice(2)];`, `[[1,2],"bc",[3,1],[2],[1,2],[1,2],null,null,[2],[2]]`},
+		{"a function by a computed key", `const fs = [(x) => x + 1, (...r) => r.length]; const o = { add: (a, b) => a + b, at: (i) => "own" + i }; const k = "add"; let n = 0; for (let i = 0; i < 3; i++) { n = o[k](n, i); } return [fs[0](1), fs[1](...[1, 2, 3]), o[k](1, 2), o["at"](0), Math["max"](1, 4), n];`, `[2,3,3,"own0",4,3]`},
+		{"a computed call reads its key before its arguments, its object once", `const log = []; const t = (x) => { log.push(x); return x; }; [t([5])][t(0)][t("at")](t(0)); return log;`, `[[5],0,"at",0]`},
 		{"return without value", `return;`, `undefined`},
 		{"asi", "const a = 1\nconst b = 2\nreturn a + b", `3`},
 	} {
@@ -131,6 +137,13 @@ func TestErrors(t *testing.T) {
 		{"an unknown module", `import { x } from "kitwork/nope";`, `test.work:1:1: there is no module "kitwork/nope": `},
 		{"a string never closed", `return "abc;`, "test.work:1:8: a string is never closed: end it with \""},
 		// lỗi lúc chạy: mã và chỗ của lệnh
+		{"a method called away from its value", `const up = "abc".toUpperCase; return up();`, `TYPE test.work:1:38: toUpperCase was read out of its value and has none to work on: call it there, x.toUpperCase(…), or write (x) => x.toUpperCase(…)`},
+		{"a method passed as a callback", `return ["a"].map("b".concat);`, `TYPE test.work:1:14: concat was read out of its value and has none to work on`},
+		{"a method called on another kind", `return [].slice.call("abc", 1);`, `TYPE test.work:1:17: this slice is a method of an array, and it was called on a string`},
+		{"a method called on nothing", `return [].slice.call();`, `TYPE test.work:1:17: this slice is a method of an array, and it was called on undefined`},
+		{"valueOf called on null", `return ({}).valueOf.call(null);`, `TYPE test.work:1:21: this valueOf is a method of an object, and it was called on null`},
+		{"toString of an object on an array", `return ({}).toString.call([1]);`, `TYPE test.work:1:22: this toString is a method of an object, and it was called on an array`},
+		{"a computed key without a function", `const a = [1]; return a["nope"](1);`, `TYPE test.work:1:24: undefined is not a function`},
 		{"reading undefined", "const o = {};\nreturn o.a.b;", "TYPE test.work:2:12: cannot read properties of undefined (reading \"b\")"},
 		// null và mảng có tên riêng trong lời báo (value.Describe), không phải "object" của typeof
 		{"reading null", "const o = null;\nreturn o.b;", "TYPE test.work:2:10: cannot read properties of null (reading \"b\")"},

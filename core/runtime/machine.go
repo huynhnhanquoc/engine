@@ -194,6 +194,8 @@ func (m *Machine) call(function value.Value, arguments []value.Value) value.Valu
 		r := f.Call(m, m.Stack[n:len(m.Stack):len(m.Stack)]...)
 		m.Stack = m.Stack[:n]
 		return r
+	case readMethod:
+		return value.TypeError("%s was read out of its value and has none to work on: call it there, x.%s(…), or write (x) => x.%s(…)", f.name, f.name, f.name)
 	}
 	return value.TypeError("%s is not a function", kindPhrase(function))
 }

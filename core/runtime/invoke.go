@@ -242,12 +242,70 @@ func (n *Name) everyWord(m *Machine) value.Word {
 	return m.prototypes.objectWord(n.text)
 }
 
+// readMethod là một phương thức của một loại đọc ra không gọi: const f = [].map. Nó chỉ là loại và tên, không giữ giá trị
+// nó được đọc từ đó, như JavaScript: [1].map === [2].map (value.Identical so hai struct này bằng ==), và chạy trên giá
+// trị nào là của lời gọi: a[k](…), f.call(a, …) (On). Gọi riêng, f(…) hay list.map(f), thì không có giá trị nào:
+// TypeError. Chữ của một thư viện (Math.max) thì gắn với thư viện: readWord.
+type readMethod struct {
+	kind int // loại có chữ ấy, −1 là Object.prototype
+	name string
+}
+
+// Name là f.name: "map".
+func (f readMethod) Name() string { return f.name }
+
+// owner là loại có chữ name mà v đọc: loại của v, hay −1 (Object.prototype) cho hasOwnProperty của mọi giá trị, cho
+// valueOf của loại không có valueOf riêng, và cho mọi chữ của một object.
+func owner(v value.Value, name string) int {
+	k := kindOf(v)
+	if name == "hasOwnProperty" || name == "valueOf" && (k == kindArray || k == kindFunction) {
+		return -1
+	}
+	return k
+}
+
+// on là f chạy trên this (all[0]) với các đối số sau nó, không qua khoá riêng của this. this phải là giá trị mà đọc
+// name ra chính f; chữ của mảng trên một chuỗi hay một object có length, JavaScript nhận, ở đây là lỗi.
+func (m *Machine) on(f readMethod, all []value.Value) value.Value {
+	this := all[0]
+	if this.IsNullish() || owner(this, f.name) != f.kind {
+		got := this.Describe()
+		if !this.IsNullish() {
+			got = kindNames[kindOf(this)+1]
+		}
+		return value.TypeError("this %s is a method of %s, and it was called on %s", f.name, kindNames[f.kind+1], got)
+	}
+	if word := m.prototypes.word(f.kind, f.name); word != nil {
+		prototype, _ := m.prototypes.of(f.kind)
+		return word(prototype.Struct(), &m.Execution, all)
+	}
+	if word := m.prototypes.objectWord(f.name); word != nil {
+		return word(m.prototypes.object().Struct(), &m.Execution, all)
+	}
+	return value.TypeError("%s has no method %q", this.Describe(), f.name)
+}
+
+// kindNames là loại của một readMethod trong lời báo, theo kind+1.
+var kindNames = [...]string{"an object", "a string", "a number", "a boolean", "an array", "a time", "bytes", "a function"}
+
+// On là function để a[k](…), f.call(this, …), f.apply(this, …) gọi: một phương thức đọc ra thì gắn với this; hàm khác
+// không đọc this, nên là chính nó.
+func On(function, this value.Value) value.Value {
+	f, ok := function.Function().(readMethod)
+	if !ok {
+		return function
+	}
+	return value.Function(&Native{name: f.name, run: func(run *Machine, arguments []value.Value) value.Value {
+		return run.on(f, append([]value.Value{this}, arguments...))
+	}})
+}
+
 // Tên toàn cục của JavaScript (Math, JSON, Object, Number, String, Array, Boolean, Date, parseInt, console…) không ở
 // gói này: chúng là struct ở core/global, nút nào được cấp thì có (vm, compiler.Options.Globals; 17/12/2026). Gói này
 // giữ ngôn ngữ: giá trị và chữ của chúng, các phép đổi, và Native, giá trị hàm của một hàm Go.
 
 // Native là một hàm Go trong value.Function: một chữ của struct đọc ra không gọi (const f = Math.max), một tên toàn
-// cục gọi được (Number, NewCallable), một phương thức đọc ra ("a".toUpperCase, Get), một hàm của module (NewNative).
+// cục gọi được (Number, NewCallable), một phương thức đã gắn với this của nó (On), một hàm của module (NewNative).
 // Nó không đọc this, và không đếm gì: hàm nó bọc tự đếm thứ nó làm ra (cửa của chữ, NewNative), một chỗ đếm cho
 // mỗi đường (17/12/2026: Native từng đếm lần nữa, nên một chữ đọc ra rồi gọi bị đếm hai lần).
 type Native struct {

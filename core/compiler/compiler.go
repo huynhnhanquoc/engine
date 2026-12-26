@@ -780,6 +780,9 @@ func (c *compiler) expression(e syntax.Expression) {
 			return
 		}
 		c.expression(e.Callee)
+		if _, ok := e.Callee.(*syntax.Index); ok { // a[k](…): lệnh cuối là GET của a[k]
+			c.out.Code[len(c.out.Code)-1].B = Called
+		}
 		c.optional(e.Optional)
 		spread := c.arguments(e.Arguments)
 		c.at = e.Callee.At() // lỗi của lời gọi chỉ vào hàm được gọi, như lỗi của một phương thức chỉ vào tên nó

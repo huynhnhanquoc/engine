@@ -9,17 +9,14 @@ import (
 
 // Đọc và ghi thuộc tính của JavaScript: v.key, v[key], v.key = x. Struct của engine đọc qua Member (invoke.go).
 
-// Get là v[key] trên máy run: khoá của v như own đọc, rồi một phương thức đọc như một giá trị ("a".toUpperCase không
-// gọi) là một hàm gọi lại nó trên v, như JavaScript cho một hàm (chữ của một loại là của máy: Prototypes). Khoá không
-// có là undefined; đọc trên undefined hay null là TypeError.
+// Get là v[key] trên máy run: khoá của v như own đọc, rồi một phương thức đọc ra không gọi ("a".toUpperCase) là một hàm
+// không gắn với v (readMethod), như JavaScript. Khoá không có là undefined; đọc trên undefined hay null là TypeError.
 func Get(run *Machine, v value.Value, key string) value.Value {
 	if item, found := own(v, key); found {
 		return item
 	}
 	if HasMethod(run, v, key) {
-		return value.Function(&Native{name: key, run: func(run *Machine, arguments []value.Value) value.Value {
-			return Invoke(run, v, key, arguments)
-		}})
+		return value.Function(readMethod{owner(v, key), key})
 	}
 	return value.Undefined()
 }

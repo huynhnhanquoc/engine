@@ -112,6 +112,12 @@ func TestPrograms(t *testing.T) {
 		{"the length of a function", `return [() => 1, (a, b) => 1, (a, b = 1, c) => 1, (a, ...rest) => 1, (...rest) => 1, ({ a }, [b]) => 1, ({ a } = {}) => 1, function (a, b, c) {}].map((f) => f.length);`, `[0,2,1,1,0,2,0,3]`},
 		{"name and length of what the engine has", `const f = (a) => 1; return [Math.max.name, Math.max.length, Date.name, Date.length, parseInt.length, [].map.name, [].map.length, "".trim.length, "".slice.length, (5).toString.length, [].toString.length, f.call.length, f.apply.length];`, `["max",2,"Date",7,2,"map",1,0,2,1,0,1,2]`},
 		{"name and length are a function's own keys", `const f = (a) => 1; const { name, length } = f; const k = "length"; return [name, length, f[k], f?.name, Object.hasOwn(f, "name"), f.hasOwnProperty("length"), Object.hasOwn(f, "nope"), Object.keys(f), f.nope];`, `["f",1,1,"f",true,true,false,[],null]`},
+		{"??= ||= &&= write only what is not decided", `let a = null; let b = 0; let c = 1; let d; let e = 0; return [a ??= 5, b ||= 6, c &&= 7, d ??= 8, e ??= 9, a, b, c, d, e];`, `[5,6,7,8,0,5,6,7,8,0]`},
+		{"??= ||= &&= on a key", `const o = { a: 1, b: 0, c: 0 }; const k = "d"; return [o.a ??= 2, o.b ||= 3, o.c &&= 4, o[k] ??= 5, o[k] ??= 6, o];`, `[1,3,0,5,5,{"a":1,"b":3,"c":0,"d":5}]`},
+		{"??= computes its right only when it writes", `let n = 0; const f = () => { n++; return 1; }; let a = 0; const o = Object.freeze({ a: 0 }); a ??= f(); o.a ??= f(); o["a"] &&= f(); return [n, a, o];`, `[0,0,{"a":0}]`},
+		{"??= reads its left once", `let n = 0; const o = { a: null }; const f = () => { n++; return o; }; const k = () => { n += 10; return "a"; }; f()[k()] ??= 3; f()[k()] ??= 4; f().a ||= 5; return [n, o.a];`, `[23,3]`},
+		{"??= inside another, and of a name a function holds", `let a = null; let b; const f = () => (a ??= b ??= 4); const o = {}; const r = [f(), o.x ??= o.y ??= f() + 1, 9]; return [r, a, b, o];`, `[[4,5,9],4,4,{"y":5,"x":5}]`},
+		{"??= names a function", `let f; f ??= () => 1; const o = {}; o.g ??= () => 1; return [f.name, o.g.name];`, `["f",""]`},
 		{"return without value", `return;`, `undefined`},
 		{"asi", "const a = 1\nconst b = 2\nreturn a + b", `3`},
 	} {
@@ -154,6 +160,8 @@ func TestErrors(t *testing.T) {
 		// null và mảng có tên riêng trong lời báo (value.Describe), không phải "object" của typeof
 		{"writing the name of a function", `const f = () => 1; f.name = "g";`, `TYPE test.work:1:22: cannot create property "name" on function`},
 		{"deleting the length of a function", `const f = () => 1; delete f.length;`, `TYPE test.work:1:29: cannot delete property "length" of function`},
+		{"??= on null", `const o = null; o.a ??= 1;`, `TYPE test.work:1:19: cannot read properties of null (reading "a")`},
+		{"&&= on a frozen object", `const o = Object.freeze({ a: 1 }); o.a &&= 2;`, `TYPE test.work:1:38: cannot assign to read only property "a" of a frozen object`},
 		{"reading null", "const o = null;\nreturn o.b;", "TYPE test.work:2:10: cannot read properties of null (reading \"b\")"},
 		{"a method of null", "const o = null;\nreturn o.b();", "TYPE test.work:2:10: cannot read properties of null (reading \"b\")"},
 		{"setting on null", "const o = null;\no.b = 1;", "TYPE test.work:2:3: cannot set properties of null (setting \"b\")"},

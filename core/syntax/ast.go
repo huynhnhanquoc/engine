@@ -318,7 +318,7 @@ type Spread struct {
 	Value Expression
 }
 
-// Assign là a = b, a.b = c, a[b] = c, và a += b… (Op là "=" hay "+=", "-="…); hay [a, b] = c, ({ a } = c): Pattern khác
+// Assign là a = b, a.b = c, a[b] = c, và a += b, a ??= b… (Op là "=" hay "+=", "??="…); hay [a, b] = c, ({ a } = c): Pattern khác
 // nil, Target nil, mẫu ghi vào các biến đã khai, o.x hay list[i].
 type Assign struct {
 	Pos     Pos

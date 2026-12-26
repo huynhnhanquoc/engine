@@ -57,7 +57,7 @@ type resolution struct {
 	patterns     map[*syntax.Declaration][]*binding // mỗi tên của một khai báo giải cấu trúc, theo thứ tự Names()
 	loopBindings map[syntax.Statement][]*binding    // For: biến đếm; ForOf: danh sách, chỉ số (hai slot liền nhau), rồi các tên của mỗi vòng; Switch: slot giữ giá trị đang so
 	assigned     map[*syntax.Assign][]*binding      // mỗi tên của một phép gán theo mẫu, theo thứ tự Names()
-	temps        map[syntax.Expression]*binding     // a.b++, a[k]++: slot giữ giá trị cũ; đích a.b, a[k] của một mẫu: slot giữ giá trị đang tách
+	temps        map[syntax.Expression]*binding     // a.b++, a[k]++, a.b ??= v: slot giữ giá trị cũ; đích a.b, a[k] của một mẫu: slot giữ giá trị đang tách
 	selves       map[*syntax.Arrow]*binding         // g của const f = function g(n) { … }, ở hàm chứa nó
 	params       map[*syntax.Arrow][]*binding       // mỗi tham số, theo thứ tự (một tham số { … } là một slot ẩn), rồi mọi tên của các tham số { … }
 	functions    map[syntax.Node]*function          // *syntax.Arrow, và *syntax.Program cho thân file
@@ -454,6 +454,9 @@ func (r *resolver) expression(e syntax.Expression) {
 			r.names[target] = r.assignable(target.Pos, target.Name)
 		default:
 			r.expression(e.Target)
+			if e.Op == "&&=" || e.Op == "||=" || e.Op == "??=" {
+				r.temps[e] = r.hidden()
+			}
 		}
 	case *syntax.Update:
 		switch target := e.Target.(type) {

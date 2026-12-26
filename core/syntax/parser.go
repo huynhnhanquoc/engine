@@ -592,7 +592,7 @@ func (p *parser) updatable(t Token, target Expression) {
 // expression là một biểu thức; dấu phẩy chỉ ngăn đối số, khoá, phần tử: không có biểu thức a, b.
 func (p *parser) expression() Expression { return p.assignment() }
 
-var assignOperators = map[string]bool{"=": true, "+=": true, "-=": true, "*=": true, "/=": true, "%=": true, "**=": true}
+var assignOperators = map[string]bool{"=": true, "+=": true, "-=": true, "*=": true, "/=": true, "%=": true, "**=": true, "&&=": true, "||=": true, "??=": true}
 
 func (p *parser) assignment() Expression {
 	if arrow := p.arrow(); arrow != nil {
@@ -614,9 +614,6 @@ func (p *parser) assignment() Expression {
 		}
 		p.take()
 		return &Assign{Pos: t.Pos, Op: t.Text, Target: left, Value: p.assignment()}
-	}
-	if t.Kind == Punct && (t.Text == "&&=" || t.Text == "||=" || t.Text == "??=") {
-		p.fail(t.Pos, "%s comes in a later slice of the engine3 runtime", t.Text)
 	}
 	return left
 }

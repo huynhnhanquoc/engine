@@ -827,15 +827,7 @@ func (c *compiler) expression(e syntax.Expression) {
 		// đoản mạch: một lệnh nhảy giữ vế trái khi nó quyết định kết quả, bỏ nó khi phải tính vế phải
 		c.expression(e.Left)
 		c.at = e.Pos
-		var end int
-		switch e.Op {
-		case "&&":
-			end = c.emit(FALSE, 0, Keep)
-		case "||":
-			end = c.emit(TRUE, 0, Keep)
-		case "??":
-			end = c.emit(TRUE, 0, Present)
-		}
+		end := c.decided(e.Op)
 		c.expression(e.Right)
 		c.patch(end)
 	case *syntax.Conditional:
@@ -867,6 +859,10 @@ func (c *compiler) assign(e *syntax.Assign) {
 	}
 	compound := e.Op != "="
 	op := strings.TrimSuffix(e.Op, "=")
+	if op == "&&" || op == "||" || op == "??" {
+		c.assignUnlessDecided(e, op)
+		return
+	}
 	switch target := e.Target.(type) {
 	case *syntax.Identifier:
 		b := c.names[target]
@@ -912,6 +908,59 @@ func (c *compiler) assign(e *syntax.Assign) {
 		c.at = target.Pos
 		c.emit(SET, 0, Keyed)
 	}
+}
+
+// decided là lệnh nhảy của && || ??: giá trị trên đỉnh quyết định kết quả thì nó ở lại và nhảy, không thì bỏ nó đi tiếp.
+func (c *compiler) decided(op string) int {
+	switch op {
+	case "&&":
+		return c.emit(FALSE, 0, Keep)
+	case "||":
+		return c.emit(TRUE, 0, Keep)
+	}
+	return c.emit(TRUE, 0, Present)
+}
+
+// assignUnlessDecided là a ??= v, a ||= v, a &&= v: giá trị đang có quyết định kết quả thì không tính v, không ghi gì, như
+// JavaScript; không thì là phép gán a = v.
+func (c *compiler) assignUnlessDecided(e *syntax.Assign, op string) {
+	if target, ok := e.Target.(*syntax.Identifier); ok {
+		b := c.names[target]
+		c.load(b)
+		end := c.decided(op)
+		c.expressionNamed(e.Value, target.Name)
+		c.at = e.Pos
+		c.emit(DUP, 1, 0)
+		c.store(b)
+		c.patch(end)
+		return
+	}
+	held, key, kind := 1, 0, Keyed // held: a, hay a và k, nằm dưới giá trị trên ngăn xếp
+	if member, ok := e.Target.(*syntax.Member); ok {
+		c.expression(member.Object)
+		key, kind = c.constant(value.String(member.Name)), Named
+	} else {
+		index := e.Target.(*syntax.Index)
+		c.expression(index.Object)
+		c.expression(index.Index)
+		held = 2
+	}
+	c.emit(DUP, held, 0)
+	c.at = e.Target.At()
+	c.emit(GET, key, kind)
+	decided := c.decided(op)
+	c.expression(e.Value)
+	c.at = e.Target.At()
+	c.emit(SET, key, kind)
+	end := c.emit(JUMP, 0, 0)
+	c.patch(decided)
+	old := c.temps[e]
+	c.emit(STORE, old.slot, Slot)
+	for range held {
+		c.emit(POP, 0, 0)
+	}
+	c.emit(LOAD, old.slot, Slot)
+	c.patch(end)
 }
 
 // arguments sinh các đối số của một lời gọi. Có một ...list trong chúng thì số đối số chỉ biết khi chạy: chúng thành một

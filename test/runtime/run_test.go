@@ -106,6 +106,12 @@ func TestPrograms(t *testing.T) {
 		{"a method by a computed key works on its value", `const a = [3, 1, 2]; const k = "slice"; const o = { list: a }; return [a[k](1), "abc"[k](1), a[k](...[0, 2]), o["list"][k](2), a?.[k](1), a[k]?.(1), a["nope"]?.(1), o.none?.[k](1), a[k](1)[k](1), a.slice(2)];`, `[[1,2],"bc",[3,1],[2],[1,2],[1,2],null,null,[2],[2]]`},
 		{"a function by a computed key", `const fs = [(x) => x + 1, (...r) => r.length]; const o = { add: (a, b) => a + b, at: (i) => "own" + i }; const k = "add"; let n = 0; for (let i = 0; i < 3; i++) { n = o[k](n, i); } return [fs[0](1), fs[1](...[1, 2, 3]), o[k](1, 2), o["at"](0), Math["max"](1, 4), n];`, `[2,3,3,"own0",4,3]`},
 		{"a computed call reads its key before its arguments, its object once", `const log = []; const t = (x) => { log.push(x); return x; }; [t([5])][t(0)][t("at")](t(0)); return log;`, `[[5],0,"at",0]`},
+		{"the name a function is given", `const a = () => 1; let b = null; b = () => 1; const o = { c: () => 1, "d e": () => 1 }; const { f = () => 1 } = {}; const [g = () => 1] = []; const h = (i = () => 1) => i.name; function j() {} const k = a; return [a.name, b.name, o.c.name, o["d e"].name, f.name, g.name, h(), j.name, k.name];`, `["a","b","c","d e","f","g","i","j","a"]`},
+		{"a function written with its name keeps it", `const f = function g() {}; const o = { m: function () {} }; return [f.name, o.m.name];`, `["g","m"]`},
+		{"a function without a name", `const o = {}; o.f = () => 1; return [(() => 1).name, o.f.name, [() => 1][0].name];`, `["","",""]`},
+		{"the length of a function", `return [() => 1, (a, b) => 1, (a, b = 1, c) => 1, (a, ...rest) => 1, (...rest) => 1, ({ a }, [b]) => 1, ({ a } = {}) => 1, function (a, b, c) {}].map((f) => f.length);`, `[0,2,1,1,0,2,0,3]`},
+		{"name and length of what the engine has", `const f = (a) => 1; return [Math.max.name, Math.max.length, Date.name, Date.length, parseInt.length, [].map.name, [].map.length, "".trim.length, "".slice.length, (5).toString.length, [].toString.length, f.call.length, f.apply.length];`, `["max",2,"Date",7,2,"map",1,0,2,1,0,1,2]`},
+		{"name and length are a function's own keys", `const f = (a) => 1; const { name, length } = f; const k = "length"; return [name, length, f[k], f?.name, Object.hasOwn(f, "name"), f.hasOwnProperty("length"), Object.hasOwn(f, "nope"), Object.keys(f), f.nope];`, `["f",1,1,"f",true,true,false,[],null]`},
 		{"return without value", `return;`, `undefined`},
 		{"asi", "const a = 1\nconst b = 2\nreturn a + b", `3`},
 	} {
@@ -146,6 +152,8 @@ func TestErrors(t *testing.T) {
 		{"a computed key without a function", `const a = [1]; return a["nope"](1);`, `TYPE test.work:1:24: undefined is not a function`},
 		{"reading undefined", "const o = {};\nreturn o.a.b;", "TYPE test.work:2:12: cannot read properties of undefined (reading \"b\")"},
 		// null và mảng có tên riêng trong lời báo (value.Describe), không phải "object" của typeof
+		{"writing the name of a function", `const f = () => 1; f.name = "g";`, `TYPE test.work:1:22: cannot create property "name" on function`},
+		{"deleting the length of a function", `const f = () => 1; delete f.length;`, `TYPE test.work:1:29: cannot delete property "length" of function`},
 		{"reading null", "const o = null;\nreturn o.b;", "TYPE test.work:2:10: cannot read properties of null (reading \"b\")"},
 		{"a method of null", "const o = null;\nreturn o.b();", "TYPE test.work:2:10: cannot read properties of null (reading \"b\")"},
 		{"setting on null", "const o = null;\no.b = 1;", "TYPE test.work:2:3: cannot set properties of null (setting \"b\")"},

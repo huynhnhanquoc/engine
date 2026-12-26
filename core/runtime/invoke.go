@@ -254,6 +254,29 @@ type readMethod struct {
 // Name là f.name: "map".
 func (f readMethod) Name() string { return f.name }
 
+// Length là f.length như JavaScript khai: phần lớn là 1.
+func (f readMethod) Length() int {
+	if n, ok := methodLengths[f.name]; ok && !(f.kind == kindNumber && f.name == "toString") {
+		return n
+	}
+	return 1
+}
+
+// methodLengths là f.length của những phương thức không phải 1.
+var methodLengths = map[string]int{
+	"flat": 0, "getTime": 0, "isWellFormed": 0, "pop": 0, "reverse": 0, "shift": 0, "toISOString": 0, "toLowerCase": 0,
+	"toReversed": 0, "toString": 0, "toUpperCase": 0, "toWellFormed": 0, "trim": 0, "trimEnd": 0, "trimLeft": 0,
+	"trimRight": 0, "trimStart": 0, "valueOf": 0,
+	"apply": 2, "copyWithin": 2, "replace": 2, "replaceAll": 2, "slice": 2, "splice": 2, "split": 2, "substr": 2,
+	"substring": 2, "toSpliced": 2, "with": 2,
+}
+
+// libraryLengths là f.length của những tên toàn cục khai ...Value ở Go mà JavaScript nói một số khác 0.
+var libraryLengths = map[string]int{
+	"Array": 1, "Array.from": 1, "Date": 7, "Date.UTC": 7, "Math.hypot": 2, "Math.max": 2, "Math.min": 2, "Number": 1, "Object.assign": 2,
+	"String": 1, "String.fromCharCode": 1, "String.fromCodePoint": 1,
+}
+
 // owner là loại có chữ name mà v đọc: loại của v, hay −1 (Object.prototype) cho hasOwnProperty của mọi giá trị, cho
 // valueOf của loại không có valueOf riêng, và cho mọi chữ của một object.
 func owner(v value.Value, name string) int {
@@ -366,6 +389,9 @@ func NewCallable(library value.Value) value.Value {
 	if call == nil {
 		return value.Invalid("%s has no Call method: it cannot be called", words.Name())
 	}
+	if n, ok := libraryLengths[words.Name()]; ok {
+		length = n
+	}
 	receiver := library.Struct()
 	return value.Function(&Native{name: words.Name(), length: length, library: library,
 		run: func(run *Machine, arguments []value.Value) value.Value {
@@ -476,7 +502,11 @@ func readWord(this value.Value, name string) value.Value {
 	}
 	receiver := this.Struct()
 	return value.HeldFunction(receiver, name, func() value.Value { // Math.max === Math.max: thư viện giữ hàm (value.Functions)
-		return value.Function(&Native{name: name, length: words.Length(name), // chữ tự đếm
+		length, ok := libraryLengths[words.Name()+"."+name]
+		if !ok {
+			length = words.Length(name)
+		}
+		return value.Function(&Native{name: name, length: length, // chữ tự đếm
 			run: func(run *Machine, arguments []value.Value) value.Value {
 				return word(receiver, &run.Execution, arguments)
 			}})

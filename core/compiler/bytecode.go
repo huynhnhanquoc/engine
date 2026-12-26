@@ -151,6 +151,7 @@ type Function struct {
 	Constants  []value.Value
 	Functions  []*Function // các hàm con, LAMBDA A
 	Parameters int         // số tham số: slot 0 … Parameters-1
+	Length     int         // f.length: số tham số trước cái đầu tiên có giá trị mặc định hay là ...rest
 	Rest       bool        // tham số cuối là ...rest, không nằm trong Parameters: slot Parameters giữ mảng của các đối số còn lại
 	Locals     int         // số slot của khung, tham số gồm cả
 	Cells      int         // số ô của khung (biến bị hàm con bắt)

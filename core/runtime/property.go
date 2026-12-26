@@ -22,7 +22,7 @@ func Get(run *Machine, v value.Value, key string) value.Value {
 }
 
 // own là khoá của v không cần máy: khoá riêng của object; "length" và chỉ số của mảng và chuỗi (chỉ số của chuỗi là
-// một đơn vị UTF-16, như JavaScript); khoá của một tên toàn cục (Math.PI) và khoá tĩnh (Number.MAX_SAFE_INTEGER).
+// một đơn vị UTF-16, như JavaScript); "name" và "length" của hàm; khoá của một tên toàn cục (Math.PI) và khoá tĩnh (Number.MAX_SAFE_INTEGER).
 // found true cả khi v là lỗi (lỗi ấy) hay null, undefined (TypeError).
 func own(v value.Value, key string) (value.Value, bool) {
 	switch {
@@ -61,8 +61,22 @@ func own(v value.Value, key string) (value.Value, bool) {
 			}
 			return value.Undefined(), true
 		}
+	case v.IsFunction():
+		f, ok := v.Function().(signature)
+		if ok && key == "name" {
+			return value.String(f.Name()), true
+		}
+		if ok && key == "length" {
+			return value.Number(float64(f.Length())), true
+		}
 	}
 	return value.Value{}, false
+}
+
+// signature là một hàm nói được f.name và f.length của nó: Closure, Native, readMethod.
+type signature interface {
+	Name() string
+	Length() int
 }
 
 // set là v[key] = item: một khoá của object; một chỉ số đã có của mảng. Object hay mảng đã đóng băng, hay dùng chung
@@ -129,7 +143,7 @@ func arrayIndex(key string) (int, bool) {
 	return n, true
 }
 
-// HasOwn là v có khoá riêng key không: khoá của object; chỉ số và "length" của mảng và chuỗi; khoá của một tên toàn
+// HasOwn là v có khoá riêng key không: khoá của object; chỉ số và "length" của mảng và chuỗi; "name", "length" của hàm; khoá của một tên toàn
 // cục (Object.hasOwn(Math, "PI")).
 func HasOwn(v value.Value, key string) bool {
 	switch {
@@ -145,6 +159,9 @@ func HasOwn(v value.Value, key string) bool {
 		if has, _ := libraryHas(library, key); has {
 			return true
 		}
+	}
+	if v.IsFunction() && (key == "name" || key == "length") {
+		return true
 	}
 	if v.IsStruct() { // Math.PI, Math.max: khoá và chữ của một struct là của riêng nó
 		words := value.WordsOfValue(v)

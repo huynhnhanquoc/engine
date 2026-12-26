@@ -505,7 +505,7 @@ func (c *compiler) destructure(pattern *syntax.Pattern, bindings []*binding, nex
 			c.emit(COMPARE, Same, 0)
 			keep := c.emit(FALSE, 0, Pop)
 			c.emit(POP, 0, 0)
-			c.expression(p.Default)
+			c.expressionNamed(p.Default, p.Name)
 			c.patch(keep)
 		}
 		if p.Pattern != nil {
@@ -1028,6 +1028,9 @@ func (c *compiler) arrow(e *syntax.Arrow, name string) {
 		if last := len(e.Parameters) - 1; last >= 0 && e.Parameters[last].Rest {
 			f.Parameters, f.Rest = last, true
 		}
+		for f.Length < f.Parameters && e.Parameters[f.Length].Default == nil {
+			f.Length++
+		}
 		// từng tham số, theo thứ tự viết: còn undefined thì tính giá trị mặc định của nó, rồi bị bắt thì chuyển từ slot vào
 		// ô của nó, để giá trị mặc định của tham số sau đọc và bắt được nó; tham số { … } thì giải cấu trúc đối số của nó
 		c.at = e.Pos
@@ -1040,7 +1043,7 @@ func (c *compiler) arrow(e *syntax.Arrow, name string) {
 				c.undefined()
 				c.emit(COMPARE, Same, 0)
 				skip := c.emit(FALSE, 0, 0)
-				c.expression(p.Default)
+				c.expressionNamed(p.Default, p.Name)
 				c.emit(STORE, b.slot, Slot)
 				c.patch(skip)
 			}

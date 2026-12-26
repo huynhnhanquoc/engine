@@ -271,7 +271,7 @@ func TestConstructors(t *testing.T) {
 	if !numberParseInt.Identical(parseInt) {
 		t.Error("Number.parseInt must be parseInt itself, as Number.parseInt === parseInt in JavaScript")
 	}
-	for name, length := range map[string]int{"Number": 0, "String": 0, "Array": 0, "Boolean": 1, "parseInt": 2, "parseFloat": 1} {
+	for name, length := range map[string]int{"Number": 1, "String": 1, "Array": 1, "Boolean": 1, "parseInt": 2, "parseFloat": 1} {
 		if n := global(name).Function().(*runtime.Native); n.Name() != name || n.Length() != length || global(name).Typeof() != "function" {
 			t.Errorf("%s: %q %d %s", name, n.Name(), n.Length(), global(name).Typeof())
 		}

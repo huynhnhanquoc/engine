@@ -30,7 +30,7 @@ func TestLibraryWordsReturnAnInvalidArgument(t *testing.T) {
 }
 
 // Một chữ thư viện đọc ra làm hàm có f.length của hàm JavaScript ấy: số đối số chữ khai (17/12/2026: chữ khai đúng các
-// đối số của nó). Hàm nhận bao nhiêu cũng được (...Value) là 0; JavaScript cho Math.max, Math.min, Math.hypot là 2.
+// đối số của nó). Hàm nhận bao nhiêu cũng được (...Value) lấy số của JavaScript ở một bảng (runtime.libraryLengths).
 func TestLibraryWordsHaveJavaScriptsLength(t *testing.T) {
 	for _, c := range []struct {
 		library, word string
@@ -38,6 +38,8 @@ func TestLibraryWordsHaveJavaScriptsLength(t *testing.T) {
 	}{
 		{"Math", "abs", 1}, {"Math", "pow", 2}, {"Math", "atan2", 2}, {"Math", "imul", 2}, {"Math", "random", 0},
 		{"JSON", "parse", 2}, {"JSON", "stringify", 3}, {"console", "log", 0},
+		{"Math", "max", 2}, {"Math", "min", 2}, {"Math", "hypot", 2}, {"Object", "assign", 2}, {"Number", "isInteger", 1},
+		{"String", "fromCharCode", 1}, {"String", "fromCodePoint", 1}, {"Date", "UTC", 7}, {"Array", "of", 0}, {"Array", "from", 1},
 	} {
 		library, _ := lookup(c.library)
 		if c.library == "console" { // console không ở bảng thuần: vm cấp nó

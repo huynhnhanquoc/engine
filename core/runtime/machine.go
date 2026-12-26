@@ -464,6 +464,9 @@ type Closure struct {
 // Name là tên của hàm (const f = … cho tên f), "" khi không có.
 func (c *Closure) Name() string { return c.function.Name }
 
+// Length là f.length: số tham số trước cái đầu tiên có giá trị mặc định hay là ...rest.
+func (c *Closure) Length() int { return c.function.Length }
+
 // At là chỗ của hàm trong file của nó: "application.work:15:9".
 func (c *Closure) At() string {
 	return fmt.Sprintf("%s:%d:%d", c.function.File, c.function.Pos.Line, c.function.Pos.Column)

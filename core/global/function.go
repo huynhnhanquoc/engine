@@ -14,8 +14,7 @@ import (
 // (parseInt, isNaN…) ở functions.go.
 type FunctionPrototype struct{}
 
-// Call là f.call(this, …đối số): all[0] là f, all[1] là this. Khai ...Value nên f.call.length là 0, JavaScript
-// cho 1.
+// Call là f.call(this, …đối số): all[0] là f, all[1] là this.
 func (*FunctionPrototype) Call(m *value.Execution, all ...value.Value) value.Value {
 	var this value.Value
 	if len(all) > 1 {

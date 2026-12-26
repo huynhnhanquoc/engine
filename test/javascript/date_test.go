@@ -96,7 +96,7 @@ func TestDateIsKitworks(t *testing.T) {
 		t.Errorf("Date(), Date.now(): %v %v, between %v and %v", now.Time(), ms, before, after)
 	}
 
-	if d := date.Function().(*runtime.Native); d.Name() != "Date" || d.Length() != 0 { // Call khai ...Value: 0, JavaScript cho 7
+	if d := date.Function().(*runtime.Native); d.Name() != "Date" || d.Length() != 7 {
 		t.Errorf("Date: %q %d", d.Name(), d.Length())
 	}
 }

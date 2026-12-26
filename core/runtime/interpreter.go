@@ -253,6 +253,13 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			case compiler.Different:
 				push(value.Boolean(!StrictEquals(a, b)))
 				continue
+			case compiler.Equal, compiler.Unequal:
+				r := looseEquals(m, a, b)
+				if r.IsInvalid() {
+					return fail(r)
+				}
+				push(value.Boolean(r.Boolean() == (in.A == compiler.Equal)))
+				continue
 			}
 			if a.IsNumber() && b.IsNumber() {
 				x, y := a.Number(), b.Number()

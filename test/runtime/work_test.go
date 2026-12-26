@@ -93,7 +93,7 @@ func TestEnergyEndsTheEngineWork(t *testing.T) {
 		// lần đọc lại, giờ tốn như một chuỗi ngắn)
 		`[a, b, v, w, text][i % 5].length`, `[a, b, v, w, text][i % 5].slice(-3)`, `[a, b, v, w, text][i % 5][200000]`,
 		`a.replaceAll("y", "z")`, `v.replaceAll("ệ", "e")`, `a.repeat(2)`, `a + "x"`, "`${a}${v}`", `a.padEnd(2000000)`,
-		`a === b`, `v === w`, `a < b`, `v < w`, `digits - 0`, `encodeURIComponent(a)`,
+		`a === b`, `v === w`, `a == b`, `a < b`, `v < w`, `digits - 0`, `encodeURIComponent(a)`,
 		`n.indexOf(-1)`, `t.includes("zz")`, `n.reverse()`, `n.fill(0)`, `n.join(",")`, `t.join(",")`,
 		`n.slice(0, 1000).toSorted()`, `t.slice(0, 1000).toSorted()`, `n.slice(0, 1000).toSorted((x, y) => x - y)`,
 		`[n, n].flat()`, `n.slice()`, `n.concat(n)`,
@@ -150,7 +150,7 @@ func TestEnergyChargedForWork(t *testing.T) {
 	for _, body := range []string{
 		`a.indexOf("zz")`, `v.indexOf("zz")`, `a.toUpperCase()`, `a.lastIndexOf("zz")`, `a.padEnd(2000000)`,
 		`a.slice(0, 50000).split("")`, `a.replaceAll("y", "z")`, `a + "x"`, "`${a}${v}`",
-		`a.length`, `v[300000]`, `a === b`, `a < b`, `digits.repeat(10) - 0`, `encodeURIComponent(a)`,
+		`a.length`, `v[300000]`, `a === b`, `a == b`, `a < b`, `digits.repeat(10) - 0`, `digits.repeat(10) == 0`, `encodeURIComponent(a)`,
 		`n.indexOf(-1)`, `n.reverse()`, `n.fill(0)`, `n.join(",")`, `n.toSorted()`, `n.slice(0, 1000).map((x) => x)`,
 		`[n, n].flat()`, `n.slice()`, `n.concat(n)`, `JSON.stringify(n)`, `JSON.parse(text)`, `JSON.parse(rows)`,
 		`Object.keys(o)`, `Object.assign({}, o)`, `({ ...o })`, `Array.from({ length: 100000 })`,
@@ -197,7 +197,7 @@ func TestEnergyChargedForWork(t *testing.T) {
 		}
 	}
 	// Math.max, o.f(): chương trình gọi, như một lệnh CALL, không phải lời gọi lại của engine (callbackUnits)
-	for _, body := range []string{`"abcdef".indexOf("c")`, `"abc".length`, `"ab" + "c"`, `"x" === "x"`, `[1, 2].indexOf(2)`,
+	for _, body := range []string{`"abcdef".indexOf("c")`, `"abc".length`, `"ab" + "c"`, `"x" === "x"`, `"x" == "x"`, `1 == "1"`, `null == a`, `[1, 2].indexOf(2)`,
 		`Math.max(1, 2)`, `({ f: () => 1 }).f()`} {
 		if used := spent(t, body); used > 20 {
 			t.Errorf("%s: %d units, want a few instructions", body, used)

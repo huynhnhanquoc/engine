@@ -171,3 +171,51 @@ func StrictEquals(a, b value.Value) bool {
 	}
 	return a.Identical(b)
 }
+
+// looseEquals là a == b của JavaScript: null và undefined chỉ bằng nhau; hai object (mảng, hàm, thời điểm… cũng vậy) so
+// như ===; một object với một giá trị nguyên thuỷ thì đổi object trước; rồi hai chuỗi so chữ, còn lại so số. Thời điểm
+// và hàm không có chữ, nên so chúng với một chuỗi, số hay boolean là lỗi TYPE của phép đổi ấy.
+func looseEquals(run *Machine, a, b value.Value) value.Value {
+	if a.IsNullish() || b.IsNullish() {
+		return value.Boolean(a.IsNullish() && b.IsNullish())
+	}
+	if !primitive(a) && !primitive(b) {
+		return value.Boolean(StrictEquals(a, b))
+	}
+	for _, side := range [2]*value.Value{&a, &b} {
+		if primitive(*side) {
+			continue
+		}
+		p, err := run.Primitive(*side, "number")
+		if err != nil {
+			return value.Error(err)
+		}
+		if p.IsNullish() { // valueOf riêng trả null: không bằng gì
+			return value.Boolean(false)
+		}
+		if !primitive(p) { // thời điểm, bytes, hàm, struct
+			if p = run.ToString(p); p.IsInvalid() {
+				return p
+			}
+		}
+		*side = p
+	}
+	if a.IsString() && b.IsString() {
+		if failure := run.Spend(equalWork(a, b)); failure.IsInvalid() {
+			return failure
+		}
+		return value.Boolean(StrictEquals(a, b))
+	}
+	x, err := run.NumberOf(a)
+	if err != nil {
+		return value.Error(err)
+	}
+	y, err := run.NumberOf(b)
+	if err != nil {
+		return value.Error(err)
+	}
+	return value.Boolean(x == y)
+}
+
+// primitive là v là một chuỗi, một số hay một boolean.
+func primitive(v value.Value) bool { return v.IsString() || v.IsNumber() || v.IsBoolean() }

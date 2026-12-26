@@ -38,7 +38,7 @@ const (
 	POW     // a ** b
 	NOT     // !a
 	UNARY   // A: Negate (-a), Plus (+a), Typeof (typeof a)
-	COMPARE // a b → boolean, A: Less, Greater, LessEqual, GreaterEqual, Same (===), Different (!==)
+	COMPARE // a b → boolean, A: Less, Greater, LessEqual, GreaterEqual, Same (===), Different (!==), Equal (==), Unequal (!=)
 
 	// --- Nhảy ---
 	JUMP  // nhảy tới A
@@ -118,6 +118,8 @@ const (
 	GreaterEqual = 3
 	Same         = 4 // ===
 	Different    = 5 // !==
+	Equal        = 6 // ==
+	Unequal      = 7 // !=
 )
 
 var opcodeNames = [...]string{

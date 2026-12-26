@@ -752,18 +752,11 @@ func (p *parser) equality() Expression {
 	left := p.relational()
 	for {
 		t := p.peek()
-		if t.Kind != Punct {
+		if t.Kind != Punct || t.Text != "===" && t.Text != "!==" && t.Text != "==" && t.Text != "!=" {
 			return left
 		}
-		switch t.Text {
-		case "===", "!==":
-			p.take()
-			left = &Binary{Pos: t.Pos, Op: t.Text, Left: left, Right: p.relational()}
-		case "==", "!=":
-			p.fail(t.Pos, "write %s=: Kitwork compares with === and !==, the loose %s comes in a later slice if ever", t.Text, t.Text)
-		default:
-			return left
-		}
+		p.take()
+		left = &Binary{Pos: t.Pos, Op: t.Text, Left: left, Right: p.relational()}
 	}
 }
 

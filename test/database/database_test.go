@@ -127,6 +127,17 @@ return JSON.stringify([typeof found.value, found.error.code, found.error.at.slic
 		t.Fatalf("expected the error of a value computed in a condition, got %v %v", mine, mine.Error())
 	}
 
+	// một điều kiện so bằng === và !==: SQL không có phép so lỏng của JavaScript
+	looseFile := filepath.Join(root, "loose.work")
+	_ = os.WriteFile(looseFile, []byte(strings.Replace(source, "const first", "const free = db.first((products) => products.status == null);\nconst first", 1)), 0o644)
+	free := vm.New().
+		Library("schema", database.SchemaLibrary()).
+		Library("database", database.Library(files, root, "apps/shop")).
+		Run(looseFile)
+	if !free.IsInvalid() || !strings.Contains(free.Error().Error(), "a condition compares with === and !==: write ===") {
+		t.Fatalf("expected the error of a loose comparison in a condition, got %v %v", free, free.Error())
+	}
+
 	// tham số của một điều kiện là tên của bảng: { … } không nêu bảng nào
 	patternFile := filepath.Join(root, "pattern.work")
 	_ = os.WriteFile(patternFile, []byte(strings.Replace(source, "const first", "const picked = db.first(({ id }) => id === 1);\nconst first", 1)), 0o644)

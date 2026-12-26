@@ -213,7 +213,10 @@ var comparisons = map[string]string{"===": "IS", "!==": "IS NOT", "<": "<", "<="
 // compare dịch một phép so: ít nhất một vế là một cột; vế kia là một cột, một giá trị viết thẳng, hay một tên bắt được.
 func (t *translator) compare(e *syntax.Binary) (string, error) {
 	op, ok := comparisons[e.Op]
-	if !ok { // == và != thì parser đã từ chối
+	if !ok {
+		if e.Op == "==" || e.Op == "!=" {
+			return "", t.fail(e.Pos, "a condition compares with === and !==: write %s=", e.Op)
+		}
 		return "", t.fail(e.Pos, "%s in a condition comes in a later slice of engine3", e.Op)
 	}
 	left, leftColumn, leftParam, err := t.operand(e.Left)

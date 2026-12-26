@@ -645,7 +645,7 @@ func (c *compiler) expressionNamed(e syntax.Expression, name string) {
 
 var (
 	arithmetic  = map[string]Opcode{"+": ADD, "-": SUB, "*": MUL, "/": DIV, "%": MOD, "**": POW}
-	comparisons = map[string]int{"<": Less, ">": Greater, "<=": LessEqual, ">=": GreaterEqual, "===": Same, "!==": Different}
+	comparisons = map[string]int{"<": Less, ">": Greater, "<=": LessEqual, ">=": GreaterEqual, "===": Same, "!==": Different, "==": Equal, "!=": Unequal}
 )
 
 // operator viết phép hai ngôi op: một lệnh của phép số, hay COMPARE với loại so sánh làm toán hạng.

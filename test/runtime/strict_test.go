@@ -106,3 +106,23 @@ func TestAPatternDoesNotDeclareAParameterAgain(t *testing.T) {
 		}
 	}
 }
+
+func TestNamesAModuleKeeps(t *testing.T) {
+	for _, name := range strings.Fields("implements interface package private protected public static eval arguments") {
+		for _, declaration := range []string{
+			"const % = 1;", "let %;", "const f = (%) => 1;", "const f = % => 1;", "const f = (...%) => 1;", "const f = (a, % = 2) => 1;",
+			"function %() {}", "const f = function %() {};", "const { % } = {};", "const { a: % } = {};", "const [%] = [1];", "const { ...% } = {};",
+			"for (const % of [1]) {}", "for (let % = 0; % < 2; %++) {}",
+		} {
+			source := strings.ReplaceAll(declaration, "%", name) + " return 1;"
+			if v := vm.New().Eval(source); !v.IsInvalid() || !strings.Contains(v.Error().Error(), name) {
+				t.Errorf("%s: got %v %v, want an error naming it", source, v, v.Error())
+			}
+		}
+		// một khoá thì tên nào cũng được
+		source := strings.ReplaceAll(`const o = { %: 1, a: 0 }; o.% = o?.% + 1; const { %: b } = o; const %s = 3; return [b, o["%"], %s];`, "%", name)
+		if v := answer(source); v.String() != "[2,2,3]" {
+			t.Errorf("%s: got %v %v, want [2,2,3]", source, v, v.Error())
+		}
+	}
+}

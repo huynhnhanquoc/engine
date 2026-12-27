@@ -624,6 +624,9 @@ func (c *compiler) computed(p syntax.Property) {
 	c.at = p.Pos
 	c.emit(MAKE, 1, Template)
 	c.expression(p.Value)
+	if arrow, ok := p.Value.(*syntax.Arrow); ok && arrow.Name == "" {
+		c.out.Functions[len(c.out.Functions)-1].Unnamed = true
+	}
 	c.at = p.Pos
 	c.emit(SET, 0, Keyed)
 	c.emit(POP, 0, 0)

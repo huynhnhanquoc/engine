@@ -115,3 +115,21 @@ func TestExportedFunction(t *testing.T) {
 		t.Errorf("calling the exported f: got %s", got)
 	}
 }
+
+// { [k]: () => … }: JavaScript lấy khoá làm tên của hàm. Kitwork không giữ tên ấy (giữ nó làm mọi hàm chậm hơn 4–6%, đo
+// 27/12/2026), nên đọc nó là lỗi, không phải "".
+func TestAFunctionOfAComputedKeyHasNoName(t *testing.T) {
+	for _, source := range []string{
+		`const o = { [k]: () => 1 }; return o.a.name;`, `const o = { b: 1, ...{}, [k]: function (x) {} }; return o.a.name;`,
+		`const { a } = { [k]: () => 1 }; return a["name"];`, `const { a: { name } } = { [k]: () => 1 }; return name;`,
+	} {
+		if v := answer(`const k = "a"; ` + source); v.Code() != "TYPE" || !strings.Contains(v.Error().Error(), "names it by its key") {
+			t.Errorf("%s: got %v %v, want TYPE", source, v, v.Error())
+		}
+	}
+	const named = `const k = "a"; const g = () => 1; const o = { [k]: () => 2, b: () => 3, ["c"]: g, ["d"]: function h() {}, ["e"]: [() => 1] };
+return [o.a(), o.a.length, typeof o.a, o.b.name, o.c.name, o.d.name, o.e[0].name];`
+	if v, want := answer(named), `[2,0,"function","b","g","h",""]`; v.String() != want {
+		t.Errorf("got %v %v, want %s", v, v.Error(), want)
+	}
+}

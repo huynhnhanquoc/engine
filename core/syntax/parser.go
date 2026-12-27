@@ -210,6 +210,9 @@ var reserved = map[string]bool{
 	"break": true, "continue": true, "try": true, "catch": true, "finally": true, "throw": true, "true": true,
 	"false": true, "null": true, "undefined": true, "yield": true, "await": true, "with": true, "debugger": true,
 	"super": true, "enum": true, "extends": true, "NaN": true, "Infinity": true,
+	// một module JavaScript (strict) giữ riêng các tên này
+	"implements": true, "interface": true, "package": true, "private": true, "protected": true, "public": true,
+	"static": true, "eval": true, "arguments": true,
 }
 
 func (p *parser) checkBindable(at Pos, name string) {

@@ -65,6 +65,9 @@ func own(v value.Value, key string) (value.Value, bool) {
 	case v.IsFunction():
 		f, ok := v.Function().(signature)
 		if ok && key == "name" {
+			if c, closure := f.(*Closure); closure && c.function.Unnamed {
+				return value.TypeError("a function written as { [k]: … } has no name in Kitwork, and JavaScript names it by its key: keep the key beside it"), true
+			}
 			return value.String(f.Name()), true
 		}
 		if ok && key == "length" {

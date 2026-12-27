@@ -236,34 +236,26 @@ func (l *lexer) number(start Pos) (Token, *Error) {
 			l.advance()
 		}
 	}
-	digits := func(accept func(byte) bool) {
-		for l.at < len(l.source) && (accept(l.source[l.at]) || l.source[l.at] == '_') {
+	digit := func(c byte) bool {
+		return c >= '0' && c <= '9' && int(c-'0') < base || base == 16 && c|0x20 >= 'a' && c|0x20 <= 'f'
+	}
+	digits := func() {
+		for l.at < len(l.source) && (digit(l.source[l.at]) || l.source[l.at] == '_') {
 			l.advance()
 		}
 	}
-	decimal := func(c byte) bool { return c >= '0' && c <= '9' }
-	if base != 10 {
-		digits(func(c byte) bool {
-			switch base {
-			case 16:
-				return decimal(c) || (c|0x20 >= 'a' && c|0x20 <= 'f')
-			case 8:
-				return c >= '0' && c <= '7'
-			}
-			return c == '0' || c == '1'
-		})
-	} else {
-		digits(decimal)
+	digits()
+	if base == 10 {
 		if l.at < len(l.source) && l.source[l.at] == '.' {
 			l.advance()
-			digits(decimal)
+			digits()
 		}
 		if l.at < len(l.source) && l.source[l.at]|0x20 == 'e' {
 			l.advance()
 			if c := l.peekByte(0); c == '+' || c == '-' {
 				l.advance()
 			}
-			digits(decimal)
+			digits()
 		}
 	}
 	text := l.source[begin:l.at]
@@ -275,10 +267,15 @@ func (l *lexer) number(start Pos) (Token, *Error) {
 			return Token{}, l.fail(start, "a number %s is followed by %q", text, r)
 		}
 	}
-	clean := strings.ReplaceAll(text, "_", "")
-	if strings.Contains(text, "__") || strings.HasSuffix(text, "_") || strings.Contains(text, "_.") || strings.Contains(text, "._") {
-		return Token{}, l.fail(start, "a number %s has a separator _ that is not between two digits", text)
+	for i := range text {
+		if text[i] == '_' && (i == len(text)-1 || !digit(text[i-1]) || !digit(text[i+1])) {
+			return Token{}, l.fail(start, "a number %s has a separator _ that is not between two digits", text)
+		}
 	}
+	if len(text) > 1 && text[0] == '0' && (digit(text[1]) || text[1] == '_') {
+		return Token{}, l.fail(start, "a number %s starts with a 0: take it out, write 0o… for an octal number, or a string when the 0 counts", text)
+	}
+	clean := strings.ReplaceAll(text, "_", "")
 	var n float64
 	if base != 10 {
 		u, err := strconv.ParseUint(clean[2:], base, 64)

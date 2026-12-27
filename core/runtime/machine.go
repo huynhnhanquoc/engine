@@ -245,6 +245,12 @@ func (m *Machine) make(f *compiler.Function, in compiler.Instruction) value.Valu
 		}
 		m.Stack = m.Stack[:n-1]
 		return list
+	case compiler.Open:
+		if v = m.Stack[n-1]; v.IsNullish() {
+			return value.TypeError("cannot destructure %s: a pattern {} takes a value", v.Describe())
+		}
+		m.Stack = m.Stack[:n-1]
+		return v
 	case compiler.Tail:
 		items := m.Stack[n-1].ReadItems()
 		items = items[min(int(in.A), len(items)):]

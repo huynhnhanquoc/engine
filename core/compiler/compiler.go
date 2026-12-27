@@ -457,6 +457,9 @@ func (c *compiler) destructure(pattern *syntax.Pattern, bindings []*binding, nex
 	if pattern.List {
 		c.at = pattern.Pos
 		c.emit(MAKE, 0, List)
+	} else if len(pattern.Properties) == 0 { // {} không đọc khoá nào, nên không GET nào từ chối null
+		c.at = pattern.Pos
+		c.emit(MAKE, 0, Open)
 	}
 	for i, p := range pattern.Properties {
 		c.at = p.Pos

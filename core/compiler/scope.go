@@ -530,10 +530,18 @@ func (r *resolver) arrow(e *syntax.Arrow) {
 	case *syntax.Block:
 		// thân là tầng của tham số: let x trùng tên một tham số là khai hai lần, như JavaScript
 		for _, s := range body.Body {
-			if d, ok := s.(*syntax.Declaration); ok {
+			d, ok := s.(*syntax.Declaration)
+			if !ok {
+				continue
+			}
+			names := []syntax.PatternProperty{{Pos: d.Pos, Name: d.Name}}
+			if d.Pattern != nil {
+				names = d.Pattern.Names()
+			}
+			for _, n := range names {
 				for _, p := range params {
-					if p.name == d.Name {
-						r.fail(d.Pos, "%s is declared twice: first as a parameter at %s", d.Name, p.declared)
+					if p.name == n.Name {
+						r.fail(n.Pos, "%s is declared twice: first as a parameter at %s", n.Name, p.declared)
 					}
 				}
 			}

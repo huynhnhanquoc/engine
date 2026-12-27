@@ -945,6 +945,12 @@ func (p *parser) postfix() Expression {
 	}
 	for {
 		t := p.peek()
+		if t.Kind == TemplateFull || t.Kind == TemplateHead {
+			if t.Newline {
+				p.fail(t.Pos, "this ` goes on with the line above, as in JavaScript: end that line with ;")
+			}
+			p.fail(t.Pos, "Kitwork has no tagged template: call the function, f(`…`)")
+		}
 		if t.Kind != Punct {
 			return end()
 		}
@@ -983,9 +989,6 @@ func (p *parser) postfix() Expression {
 			e = &Call{Pos: t.Pos, Callee: e, Arguments: p.arguments(), Optional: optional}
 		default:
 			return end()
-		}
-		if next := p.peek(); next.Kind == TemplateFull || next.Kind == TemplateHead {
-			p.fail(next.Pos, "a tagged template comes in a later slice of the engine3 runtime")
 		}
 	}
 }

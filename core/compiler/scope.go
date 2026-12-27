@@ -407,12 +407,20 @@ func (r *resolver) expression(e syntax.Expression) {
 		for _, p := range e.Properties {
 			if p.Computed != nil {
 				r.expression(p.Computed)
+			} else if p.Key == "__proto__" && !p.Shorthand { // viết tắt và [k] là một khoá thường, như JavaScript
+				r.prototype(p.Pos)
 			}
 			r.expression(p.Value)
 		}
 	case *syntax.Member:
+		if e.Name == "__proto__" {
+			r.prototype(e.Pos)
+		}
 		r.expression(e.Object)
 	case *syntax.Index:
+		if member, ok := named(e).(*syntax.Member); ok && member.Name == "__proto__" {
+			r.prototype(e.Pos)
+		}
 		r.expression(e.Object)
 		r.expression(e.Index)
 	case *syntax.Call:
@@ -483,6 +491,11 @@ func (r *resolver) expression(e syntax.Expression) {
 	case *syntax.Spread:
 		r.expression(e.Value)
 	}
+}
+
+// prototype là lỗi của __proto__ viết thẳng: JavaScript đọc hay đặt prototype ở đó, Kitwork không có.
+func (r *resolver) prototype(at syntax.Pos) {
+	r.fail(at, "Kitwork has no prototypes, so no __proto__: an object made from another is { ...o, … }")
 }
 
 func (r *resolver) arrow(e *syntax.Arrow) {

@@ -750,11 +750,11 @@ func (c *compiler) expression(e syntax.Expression) {
 		c.at = e.Pos
 		c.emit(GET, c.constant(value.String(e.Name)), Named)
 	case *syntax.Index:
-		c.expression(e.Object)
-		c.optional(e.Optional)
-		c.expression(e.Index)
-		c.at = e.Pos
-		c.emit(GET, 0, Keyed)
+		if member, ok := named(e).(*syntax.Member); ok {
+			c.expression(member)
+			return
+		}
+		c.keyed(e, Keyed)
 	case *syntax.Call:
 		if member, ok := e.Callee.(*syntax.Member); ok {
 			c.expression(member.Object)
@@ -779,9 +779,10 @@ func (c *compiler) expression(e syntax.Expression) {
 			}
 			return
 		}
-		c.expression(e.Callee)
-		if _, ok := e.Callee.(*syntax.Index); ok { // a[k](…): lệnh cuối là GET của a[k]
-			c.out.Code[len(c.out.Code)-1].B = Called
+		if index, ok := e.Callee.(*syntax.Index); ok {
+			c.keyed(index, Called)
+		} else {
+			c.expression(e.Callee)
 		}
 		c.optional(e.Optional)
 		spread := c.arguments(e.Arguments)
@@ -846,6 +847,29 @@ func (c *compiler) expression(e syntax.Expression) {
 	}
 }
 
+// keyed đọc a[k]; how là Keyed, hay Called khi nó được gọi ngay.
+func (c *compiler) keyed(e *syntax.Index, how int) {
+	c.expression(e.Object)
+	c.optional(e.Optional)
+	c.expression(e.Index)
+	c.at = e.Pos
+	c.emit(GET, 0, how)
+}
+
+// named là o["a"] thành o.a: viết thẳng một tên thì đọc như nhau, và một tên chỉ JavaScript có là lỗi ở cả hai cách viết;
+// o[k] thì là một từ điển (runtime getKeyed). Chỉ số (list["0"]) và mọi biểu thức khác để nguyên.
+func named(e syntax.Expression) syntax.Expression {
+	index, ok := e.(*syntax.Index)
+	if !ok {
+		return e
+	}
+	key, ok := index.Index.(*syntax.Literal)
+	if !ok || key.Kind != syntax.StringLiteral || key.Text == "" || key.Text[0] >= '0' && key.Text[0] <= '9' {
+		return e
+	}
+	return &syntax.Member{Pos: index.Pos, Object: index.Object, Name: key.Text, Optional: index.Optional}
+}
+
 // assign là a = v, a.b = v, a[k] = v, [a, b] = v, và các phép gộp (a += v): giá trị của phép gán ở lại trên ngăn xếp.
 func (c *compiler) assign(e *syntax.Assign) {
 	if e.Pattern != nil { // [a, b] = [b, a]: vế phải có trọn trước khi ghi tên nào, và là giá trị của phép gán
@@ -863,7 +887,7 @@ func (c *compiler) assign(e *syntax.Assign) {
 		c.assignUnlessDecided(e, op)
 		return
 	}
-	switch target := e.Target.(type) {
+	switch target := named(e.Target).(type) {
 	case *syntax.Identifier:
 		b := c.names[target]
 		if compound {
@@ -936,7 +960,7 @@ func (c *compiler) assignUnlessDecided(e *syntax.Assign, op string) {
 		return
 	}
 	held, key, kind := 1, 0, Keyed // held: a, hay a và k, nằm dưới giá trị trên ngăn xếp
-	if member, ok := e.Target.(*syntax.Member); ok {
+	if member, ok := named(e.Target).(*syntax.Member); ok {
 		c.expression(member.Object)
 		key, kind = c.constant(value.String(member.Name)), Named
 	} else {
@@ -1015,7 +1039,7 @@ func (c *compiler) update(e *syntax.Update) {
 		c.push(value.Number(1))
 		c.emit(op, 0, 0)
 	}
-	switch target := e.Target.(type) {
+	switch target := named(e.Target).(type) {
 	case *syntax.Identifier:
 		b := c.names[target]
 		c.load(b)

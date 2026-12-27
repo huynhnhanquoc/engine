@@ -394,7 +394,8 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 	}
 }
 
-// getKeyed là obj[k]: một chỉ số số nguyên của mảng đọc thẳng, còn lại qua chữ của khoá.
+// getKeyed là obj[k]: một chỉ số số nguyên của mảng đọc thẳng, còn lại qua chữ của khoá. Một object đọc bằng khoá tính ra
+// là một từ điển: count[word] không có word là undefined, cả khi word là "constructor" (Get thì báo lỗi, xem absent).
 func (m *Machine) getKeyed(object, k value.Value) value.Value {
 	if object.IsArray() && k.IsNumber() {
 		if n := k.Number(); n >= 0 && n == float64(int(n)) {
@@ -407,6 +408,11 @@ func (m *Machine) getKeyed(object, k value.Value) value.Value {
 	key, failure := m.key(k)
 	if failure.IsInvalid() {
 		return failure
+	}
+	if object.IsObject() {
+		if item, found := own(object, key); found || !HasMethod(m, object, key) {
+			return item
+		}
 	}
 	return m.get(object, key)
 }

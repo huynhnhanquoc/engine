@@ -10,7 +10,8 @@ import (
 // Đọc và ghi thuộc tính của JavaScript: v.key, v[key], v.key = x. Struct của engine đọc qua Member (invoke.go).
 
 // Get là v[key] trên máy run: khoá của v như own đọc, rồi một phương thức đọc ra không gọi ("a".toUpperCase) là một hàm
-// không gắn với v (readMethod), như JavaScript. Khoá không có là undefined; đọc trên undefined hay null là TypeError.
+// không gắn với v (readMethod), như JavaScript. Khoá không có là undefined, hay lỗi khi chỉ JavaScript có tên ấy (absent);
+// đọc trên undefined hay null là TypeError.
 func Get(run *Machine, v value.Value, key string) value.Value {
 	if item, found := own(v, key); found {
 		return item
@@ -18,7 +19,7 @@ func Get(run *Machine, v value.Value, key string) value.Value {
 	if HasMethod(run, v, key) {
 		return value.Function(readMethod{owner(v, key), key})
 	}
-	return value.Undefined()
+	return absent(v, key)
 }
 
 // own là khoá của v không cần máy: khoá riêng của object; "length" và chỉ số của mảng và chuỗi (chỉ số của chuỗi là

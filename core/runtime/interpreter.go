@@ -133,6 +133,10 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			var v value.Value
 			if in.B == compiler.Named {
 				v = m.get(pop(), f.Constants[in.A].String())
+			} else if in.B == compiler.Held {
+				if v = m.Stack[len(m.Stack)-1]; v.IsObject() || v.IsNullish() {
+					v = hold(v, f.Constants[in.A].String())
+				}
 			} else {
 				k := pop()
 				object := pop()
@@ -360,6 +364,12 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 			push(r)
 		case compiler.INVOKE:
 			if r := m.invoke(f, in); r.IsInvalid() {
+				return fail(r)
+			} else {
+				push(r)
+			}
+		case compiler.HELD:
+			if r := m.held(f, in); r.IsInvalid() {
 				return fail(r)
 			} else {
 				push(r)

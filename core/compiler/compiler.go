@@ -770,12 +770,18 @@ func (c *compiler) expression(e syntax.Expression) {
 				c.patch(present)
 				c.emit(POP, 0, 0)
 			}
+			call, apply := INVOKE, Method
+			if !c.fixed(member.Object) && !settled(e.Arguments...) { // JavaScript đọc a.b trước các đối số, và một đối số có thể ghi một hàm khác vào a.b
+				call, apply = HELD, Ready
+				c.at = member.Pos
+				c.emit(GET, c.constant(value.String(member.Name)), Held)
+			}
 			spread := c.arguments(e.Arguments)
 			c.at = member.Pos
 			if name := c.constant(value.String(member.Name)); spread {
-				c.emit(APPLY, Method, name)
+				c.emit(APPLY, apply, name)
 			} else {
-				c.emit(INVOKE, len(e.Arguments), name)
+				c.emit(call, len(e.Arguments), name)
 			}
 			return
 		}
@@ -1000,6 +1006,49 @@ func (c *compiler) arguments(list []syntax.Expression) (spread bool) {
 		c.expression(a)
 	}
 	return false
+}
+
+// fixed là không hàm nào ghi được một chữ khác vào giá trị của e: nó viết thẳng ra là một chuỗi, một số, một mảng, hay là
+// một tên toàn cục, một import, trừ một object.
+func (c *compiler) fixed(e syntax.Expression) bool {
+	switch e := e.(type) {
+	case *syntax.Literal, *syntax.Template, *syntax.Array:
+		return true
+	case *syntax.Identifier:
+		b := c.names[e]
+		return b.kind == constantBinding && !b.value.IsObject()
+	}
+	return false
+}
+
+// settled là tính các biểu thức ấy không chạy hàm nào và không ghi gì, nên đọc a.b trước hay sau chúng là một. Một phép
+// tính, một khoá a[k], một template có thể gọi valueOf, toString của một object, nên không phải.
+func settled(list ...syntax.Expression) bool {
+	for _, e := range list {
+		ok := false
+		switch e := e.(type) {
+		case *syntax.Identifier, *syntax.Literal, *syntax.Arrow:
+			ok = true
+		case *syntax.Member:
+			ok = settled(e.Object)
+		case *syntax.Array:
+			ok = settled(e.Items...)
+		case *syntax.Spread:
+			ok = settled(e.Value)
+		case *syntax.Object:
+			ok = true
+			for _, p := range e.Properties {
+				ok = ok && p.Computed == nil && settled(p.Value)
+			}
+		case *syntax.Unary:
+			_, literal := e.Operand.(*syntax.Literal)
+			ok = literal || (e.Op == "!" || e.Op == "typeof") && settled(e.Operand)
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // optional là một ?. sau giá trị trên đỉnh: nó là undefined hay null thì cả chuỗi là undefined, và nhảy ra cuối chuỗi.

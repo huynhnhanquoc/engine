@@ -370,6 +370,52 @@ func (m *Machine) invoke(f *compiler.Function, in compiler.Instruction) value.Va
 	return r
 }
 
+// hold là lệnh GET Held: thứ this.name(…) gọi, đọc trước các đối số của nó như JavaScript: một đối số có thể ghi hay gỡ
+// khoá ấy. Chỉ khoá riêng của một object đổi được, nên chỉ nó được đọc ở đây; chữ của mọi loại khác tìm lúc gọi
+// (execute để m là this, không tới đây), và không có khoá ấy thì kết quả là chính this. Khoá không phải hàm là lỗi của lời gọi, sau các đối số: loại của nó, bằng chữ, chờ ở đó.
+//
+//go:noinline
+func hold(this value.Value, name string) value.Value {
+	if this.IsNullish() {
+		return value.TypeError("cannot read properties of %s (reading %q)", this.Describe(), name)
+	}
+	item, found := this.Get(name)
+	switch {
+	case !found:
+		return this
+	case !item.IsFunction():
+		return value.String(item.Describe())
+	}
+	return item
+}
+
+// held là lệnh HELD: this, m của hold và các đối số trên đỉnh ngăn xếp; như invoke, chỉ khoá riêng của một object không
+// đọc lại.
+//
+//go:noinline
+func (m *Machine) held(f *compiler.Function, in compiler.Instruction) value.Value {
+	n, count := len(m.Stack), int(in.A)
+	all := m.Stack[n-count-1 : n : n] // m rồi các đối số
+	name := m.methodNames(f)[in.B]
+	var r value.Value
+	switch this := m.Stack[n-count-2]; {
+	case !this.IsObject(): // m là this
+		r = m.method(name, all)
+	case all[0].IsFunction():
+		r = m.CallStacked(count)
+	case all[0].IsString():
+		r = value.TypeError("%s is not a function, it is %s", name.text, all[0].String())
+	default: // không có khoá riêng: m là this
+		if word := name.everyWord(m); word != nil {
+			r = word(m.prototypes.object().Struct(), &m.Execution, all)
+		} else {
+			r = value.TypeError("%s has no method %q", this.Describe(), name.text)
+		}
+	}
+	m.Stack = m.Stack[:n-count-2]
+	return r
+}
+
 // apply là lệnh APPLY: f hay this, rồi mảng của mọi đối số, trên đỉnh ngăn xếp. Các đối số thay chỗ mảng, rồi gọi như
 // CALL hay INVOKE.
 //
@@ -382,8 +428,11 @@ func (m *Machine) apply(f *compiler.Function, in compiler.Instruction) value.Val
 		return value.RangeError("a call takes at most %d arguments, ... gives it %d", maxSpread, count)
 	}
 	m.Stack = append(m.Stack[:n], list.ReadItems()...)
-	if in.A == compiler.Method {
+	switch in.A {
+	case compiler.Method:
 		return m.invoke(f, compiler.Instruction{A: int32(count), B: in.B})
+	case compiler.Ready:
+		return m.held(f, compiler.Instruction{A: int32(count), B: in.B})
 	}
 	return m.CallStacked(count)
 }
@@ -404,7 +453,7 @@ func (m *Machine) rest(f *compiler.Function, base int) value.Value {
 	return list
 }
 
-// methodNames là Name của mỗi hằng của f mà một lệnh INVOKE, APPLY gọi (nil ở hằng khác), theo chỉ số hằng: tra một lần cho
+// methodNames là Name của mỗi hằng của f mà một lệnh INVOKE, HELD, APPLY gọi (nil ở hằng khác), theo chỉ số hằng: tra một lần cho
 // hàm, giữ ở f.Resolved; hai lượt chạy cùng dựng lần đầu thì dựng cùng một thứ, cái nào lưu sau cũng đúng.
 func (m *Machine) methodNames(f *compiler.Function) []*Name {
 	if names, ok := f.Resolved.Load().([]*Name); ok {
@@ -412,7 +461,7 @@ func (m *Machine) methodNames(f *compiler.Function) []*Name {
 	}
 	names := make([]*Name, len(f.Constants))
 	for _, in := range f.Code {
-		if calls := in.Op == compiler.INVOKE || in.Op == compiler.APPLY && in.A == compiler.Method; calls && names[in.B] == nil {
+		if calls := in.Op == compiler.INVOKE || in.Op == compiler.HELD || in.Op == compiler.APPLY && in.A != compiler.Callee; calls && names[in.B] == nil {
 			names[in.B] = named(f.Constants[in.B].String(), m.prototypes)
 		}
 	}

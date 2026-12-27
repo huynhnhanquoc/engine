@@ -24,7 +24,7 @@ const (
 	STORE               // lấy đỉnh ghi vào biến A ở nơi B (FreshCell: một ô mới mang giá trị ấy)
 
 	// --- Cấu trúc ---
-	GET    // B = Named: obj → obj[Constants[A]]; B = Keyed: obj key → obj[key]; B = Called: như Keyed, để gọi ngay: một phương thức đọc ra gắn với obj
+	GET    // B = Named: obj → obj[Constants[A]]; B = Keyed: obj key → obj[key]; B = Called: như Keyed, để gọi ngay: một phương thức đọc ra gắn với obj; B = Held: this → this m, trước các đối số có thể chạy mã khác: m là khoá Constants[A] của một object, chính this khi không có khoá ấy (lệnh HELD gọi nó)
 	SET    // B = Named: obj v → v, sau khi obj[Constants[A]] = v; B = Keyed: obj key v → v
 	DELETE // B = Named: obj → true, sau khi gỡ khoá Constants[A] của obj; B = Keyed: obj key → true
 	MAKE   // A phần tử trên ngăn xếp → loại B: Array, Object (A cặp khoá, giá trị), Template (A phần nối thành chữ), Join (A mảng hay giá trị trải ra, nối thành một mảng: [...a, b]), Shaped (A là hằng của một value.Shape: các giá trị của các khoá của nó trên ngăn xếp, theo thứ tự, thành một object mượn khoá của Shape). Object có ... dựng dần theo thứ tự viết: Copy (o → một object mới có các khoá riêng của o, mượn khoá của nó, chỗ cho A khoá viết sau: { ...o }), Merge (target o → target, các khoá riêng của o viết vào: { a, ...o }), Extend (target và các giá trị của các khoá của Shape ở hằng A → target, các khoá ấy viết vào: { ...o, a, b }). Rest là const { a, ...rest } = o: o → một object mới có các khoá riêng của o, trừ các khoá của Shape ở hằng A. Một mẫu [a, ...b]: List (đỉnh thành mảng nó đi qua: chính một mảng, các ký tự của một chuỗi), Tail (mảng → một mảng mới của các phần tử từ chỗ A)
@@ -49,7 +49,8 @@ const (
 	// --- Thực thi ---
 	CALL   // f và A đối số → kết quả
 	INVOKE // this và A đối số → this[Constants[B]](…)
-	APPLY  // lời gọi có ...list, các đối số là một mảng: A = Callee: f mảng → f(...mảng); A = Method: this mảng → this[Constants[B]](...mảng)
+	HELD   // this m và A đối số → m(…), hay this[Constants[B]](…) khi m là this: GET Held đã đọc m trước các đối số
+	APPLY  // lời gọi có ...list, các đối số là một mảng: A = Callee: f mảng → f(...mảng); A = Method: this mảng → this[Constants[B]](...mảng); A = Ready: this m mảng, như HELD
 	LAMBDA // đẩy closure của Functions[A]
 	RETURN // trả đỉnh
 )
@@ -81,6 +82,7 @@ const (
 	Named  = 0 // khoá là Constants[A]: obj.name
 	Keyed  = 1 // khoá trên ngăn xếp: obj[key]
 	Called = 2 // chỉ GET: Keyed của lời gọi obj[key](…)
+	Held   = 3 // chỉ GET: Named của lời gọi obj.name(…) đọc trước các đối số
 )
 
 // Loại của MAKE (toán hạng B).
@@ -102,6 +104,7 @@ const (
 const (
 	Callee = 0
 	Method = 1
+	Ready  = 2
 )
 
 // Toán hạng A của UNARY.
@@ -125,7 +128,7 @@ const (
 
 var opcodeNames = [...]string{
 	"PUSH", "POP", "DUP", "LOAD", "STORE", "GET", "SET", "DELETE", "MAKE", "ADD", "SUB", "MUL", "DIV", "MOD", "POW", "NOT", "UNARY",
-	"COMPARE", "JUMP", "TRUE", "ITER", "FALSE", "CALL", "INVOKE", "APPLY", "LAMBDA", "RETURN",
+	"COMPARE", "JUMP", "TRUE", "ITER", "FALSE", "CALL", "INVOKE", "HELD", "APPLY", "LAMBDA", "RETURN",
 }
 
 func (op Opcode) String() string {

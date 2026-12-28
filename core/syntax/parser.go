@@ -580,14 +580,14 @@ func (p *parser) forStatement() Statement {
 	}
 	s.Update = p.expression()
 	if !updatesCounter(s.Update, name) {
-		p.fail(s.Update.At(), "the update of a counting for changes its counter: %s++, %s--, %s += n or %s -= n", name, name, name, name)
+		p.fail(s.Update.At(), "the update of a counting for changes its counter: %s++, %s--, %s += n, -=, *=, /= or %s = …", name, name, name, name)
 	}
 	p.expect(")")
 	s.Body = p.loopBody()
 	return s
 }
 
-// updatesCounter là e là i++, i--, ++i, --i, i += n hay i -= n với i là name.
+// updatesCounter là e là i++, i--, ++i, --i, i += n, i -= n, i *= n, i /= n hay i = … với i là name.
 func updatesCounter(e Expression, name string) bool {
 	switch e := e.(type) {
 	case *Update:
@@ -595,7 +595,13 @@ func updatesCounter(e Expression, name string) bool {
 		return ok && id.Name == name
 	case *Assign:
 		id, ok := e.Target.(*Identifier)
-		return ok && id.Name == name && (e.Op == "+=" || e.Op == "-=")
+		if !ok || id.Name != name {
+			return false
+		}
+		switch e.Op {
+		case "=", "+=", "-=", "*=", "/=":
+			return true
+		}
 	}
 	return false
 }

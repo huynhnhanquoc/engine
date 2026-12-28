@@ -257,7 +257,7 @@ func TestLanguageErrors(t *testing.T) {
 	for _, c := range []struct{ name, source, want string }{
 		{"an endless for", "for (;;) {}", "test.work:1:6: loops are for (let i = 0; i < n; i++) and for (const x of list)"},
 		{"a for without a condition", "for (let i = 0; ; i++) {}", "test.work:1:17: a for takes a condition, i < n: Kitwork has no endless loop"},
-		{"an update of another name", "let j = 0; for (let i = 0; i < 3; j++) {}", "test.work:1:36: the update of a counting for changes its counter: i++, i--, i += n or i -= n"},
+		{"an update of another name", "let j = 0; for (let i = 0; i < 3; j++) {}", "test.work:1:36: the update of a counting for changes its counter: i++, i--, i += n, -=, *=, /= or i = …"},
 		{"a const counter", "for (const i = 0; i < 3; i++) {}", "test.work:1:6: a counting for changes its counter: for (let i = 0; i < n; i++)"},
 		{"let in for of", "for (let x of [1]) {}", "test.work:1:6: write for (const x of …): the name is new at each turn"},
 		{"break outside a loop", "break;", "test.work:1:1: break is written inside a loop"},

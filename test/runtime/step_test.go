@@ -39,3 +39,25 @@ func TestStepsOfACountingFor(t *testing.T) {
 		}
 	}
 }
+
+// Điều kiện của vòng đếm so sánh biến đếm (28/12/2026): thứ khác là một while viết kiểu khác.
+func TestTheConditionOfACountingFor(t *testing.T) {
+	for _, c := range []struct{ condition, want string }{
+		{"i < 3", "3"}, {"i <= 3", "4"}, {"3 > i", "3"}, {"3 >= i", "4"}, {"i !== 3", "3"}, {"i != 3", "3"}, {"3 !== i", "3"}, {"3 != i", "3"},
+		{"(i < 3)", "3"}, {"(i) < list.length", "2"}, {"i < (done ? 0 : 1)", "1"}, {"i > 3", "0"}, {"3 < i", "0"},
+	} {
+		source := "const list = [1, 2]; const done = false; let n = 0; for (let i = 0; " + c.condition + "; i++) { n++; } return n;"
+		if v := answer(source); v.String() != c.want {
+			t.Errorf("%s: got %v %v, want %s", source, v, v.Error(), c.want)
+		}
+	}
+	for _, condition := range []string{
+		"i", "!i", "true", "ok", "ok < 3", "f()", "f(i)", "i < 3 && ok", "ok && i < 3", "i < 3 || ok", "i ?? ok", "!(i < 3)", "i === 0", "i == 0",
+		"i + 1", "i + 1 < 3", "-i > -3", "o.i < 3", "i.v < 3", "ok ? i < 3 : false", "i = 0", "i++ < 3", "typeof i !== ok", "() => i < 3",
+	} {
+		source := "const ok = true; const o = { i: 0 }; const f = () => false; for (let i = 0; " + condition + "; i++) { return i; }"
+		if v := answer(source); !v.IsInvalid() || !strings.Contains(v.Error().Error(), "compares its counter") {
+			t.Errorf("%s: got %v %v, want an error about the condition", source, v, v.Error())
+		}
+	}
+}

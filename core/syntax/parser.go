@@ -574,6 +574,9 @@ func (p *parser) forStatement() Statement {
 		p.fail(p.peek().Pos, "a for takes a condition, i < n: Kitwork has no endless loop")
 	}
 	s.Test = p.expression()
+	if !comparesCounter(s.Test, name) {
+		p.fail(s.Test.At(), "the condition of a counting for compares its counter: %s < n, %s >= 0; to stop early, write if (…) { break; } inside", name, name)
+	}
 	p.expect(";")
 	if p.is(")") {
 		p.fail(p.peek().Pos, "a for takes an update of its counter: i++")
@@ -585,6 +588,22 @@ func (p *parser) forStatement() Statement {
 	p.expect(")")
 	s.Body = p.loopBody()
 	return s
+}
+
+// comparesCounter là e là i < n, i <= n, i > n, i >= n, i !== n hay i != n với i là name, ở vế nào cũng được. Điều kiện
+// tuỳ ý là while viết kiểu khác, mà Kitwork không có.
+func comparesCounter(e Expression, name string) bool {
+	b, ok := e.(*Binary)
+	if !ok {
+		return false
+	}
+	switch b.Op {
+	case "<", "<=", ">", ">=", "!==", "!=":
+		left, _ := b.Left.(*Identifier)
+		right, _ := b.Right.(*Identifier)
+		return left != nil && left.Name == name || right != nil && right.Name == name
+	}
+	return false
 }
 
 // updatesCounter là e là i++, i--, ++i, --i, i += n, i -= n, i *= n, i /= n hay i = … với i là name.

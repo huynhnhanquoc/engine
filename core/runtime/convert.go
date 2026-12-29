@@ -172,7 +172,7 @@ func negate(run *Machine, a value.Value) value.Value {
 }
 
 // StrictEquals là a === b, dựng trên value.Identical (cùng loại, cùng bit, cùng chỗ sau con trỏ): số so như số (NaN
-// khác mọi thứ, 0 bằng -0); thời điểm là giá trị, hai cái cùng một mốc là bằng nhau. SameValueZero (includes) và
+// khác mọi thứ, 0 bằng -0). Hai thời điểm không tới đây: nơi gọi báo value.ErrTimesCompared. SameValueZero (includes) và
 // SameValue (Object.is) chỉ chữ của loại dùng, ở core/global/global_helper.go.
 func StrictEquals(a, b value.Value) bool {
 	if a.IsNumber() && b.IsNumber() {
@@ -182,13 +182,16 @@ func StrictEquals(a, b value.Value) bool {
 }
 
 // looseEquals là a == b của JavaScript: null và undefined chỉ bằng nhau; hai object (mảng, hàm, thời điểm… cũng vậy) so
-// như ===; một object với một giá trị nguyên thuỷ thì đổi object trước; rồi hai chuỗi so chữ, còn lại so số. Thời điểm
-// và hàm không có chữ, nên so chúng với một chuỗi, số hay boolean là lỗi TYPE của phép đổi ấy.
+// như ===, và hai thời điểm là lỗi như ở ===; một object với một giá trị nguyên thuỷ thì đổi object trước; rồi hai chuỗi
+// so chữ, còn lại so số. Thời điểm và hàm không có chữ, nên so chúng với một chuỗi, số hay boolean là lỗi TYPE của phép đổi ấy.
 func looseEquals(run *Machine, a, b value.Value) value.Value {
 	if a.IsNullish() || b.IsNullish() {
 		return value.Boolean(a.IsNullish() && b.IsNullish())
 	}
 	if !primitive(a) && !primitive(b) {
+		if a.IsTime() && b.IsTime() {
+			return value.Error(value.ErrTimesCompared)
+		}
 		return value.Boolean(StrictEquals(a, b))
 	}
 	for _, side := range [2]*value.Value{&a, &b} {

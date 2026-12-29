@@ -7,6 +7,12 @@ import "time"
 // viết theo múi giờ của nơi chạy, máy giữ múi ấy, nên nó ở core/global.
 type datetime int64
 
+// ErrTimesCompared là lỗi của ===, !==, ==, !=, switch, includes, indexOf, lastIndexOf và Object.is khi hai bên đều là
+// thời điểm. JavaScript so chỗ của hai object Date (new Date(0) === new Date(0) là false); một thời điểm của Kitwork là
+// giá trị, không có chỗ, nên không trả lời được như JavaScript, kể cả t === t. Trả câu trả lời khác trong im lặng thì
+// không, nên là lỗi. So trước sau (<, >=) và so với null, một số, một chuỗi thì vẫn như cũ.
+var ErrTimesCompared = Errorf(TypeCode, "two times are not compared for equality: JavaScript compares the Date objects, not the moments; write a.getTime() === b.getTime()")
+
 // TimeWords là chữ của thời điểm; không chữ nào cần lượt chạy.
 var TimeWords = wordsOf(func(v Value) datetime { return datetime(v.number) }, readingPrice(0), nil)
 

@@ -247,20 +247,20 @@ func (m *Machine) execute(closure *Closure, arguments []value.Value, at int) val
 		case compiler.COMPARE:
 			b, a := pop(), pop()
 			if in.A == compiler.Same || in.A == compiler.Different {
-				// hai chuỗi dài cùng độ dài so từng byte: tốn năng lượng (bảng giá ở memory.go)
-				if work := equalWork(a, b); work > 0 {
-					if failure := m.Spend(work); failure.IsInvalid() {
-						return fail(failure)
+				if a.IsString() {
+					// hai chuỗi dài cùng độ dài so từng byte: tốn năng lượng (bảng giá ở memory.go)
+					if work := equalWork(a, b); work > 0 {
+						if failure := m.Spend(work); failure.IsInvalid() {
+							return fail(failure)
+						}
 					}
+				} else if a.IsTime() && b.IsTime() { // cả case của switch
+					return fail(value.Error(value.ErrTimesCompared))
 				}
+				push(value.Boolean(StrictEquals(a, b) == (in.A == compiler.Same)))
+				continue
 			}
 			switch in.A {
-			case compiler.Same:
-				push(value.Boolean(StrictEquals(a, b)))
-				continue
-			case compiler.Different:
-				push(value.Boolean(!StrictEquals(a, b)))
-				continue
 			case compiler.Equal, compiler.Unequal:
 				r := looseEquals(m, a, b)
 				if r.IsInvalid() {

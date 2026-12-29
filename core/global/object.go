@@ -129,8 +129,11 @@ func (*Object) HasOwn(m *value.Execution, v, key value.Value) value.Value {
 	return value.Boolean(runtime.HasOwn(v, name))
 }
 
-// Is là Object.is(a, b): SameValue của JavaScript.
+// Is là Object.is(a, b): SameValue của JavaScript; hai thời điểm là lỗi, như ===.
 func (*Object) Is(_ *value.Execution, a, b value.Value) value.Value {
+	if a.IsTime() && b.IsTime() {
+		return value.Error(value.ErrTimesCompared)
+	}
 	return value.Boolean(sameValue(a, b))
 }
 

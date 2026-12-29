@@ -332,6 +332,9 @@ func (a *list) Includes(arguments ...Value) Value {
 		return failure
 	}
 	search, items := argument(arguments, 0), a.items // không mã nào của chương trình chạy giữa chừng
+	if ok && meetsTime(items[start:], search) {
+		return Error(ErrTimesCompared)
+	}
 	for i := start; ok && i < length; i++ {
 		if sameValueZero(items[i], search) {
 			return Boolean(true)
@@ -354,6 +357,9 @@ func (a *list) IndexOf(arguments ...Value) Value {
 		return failure
 	}
 	search, items := argument(arguments, 0), a.items
+	if ok && meetsTime(items[start:], search) {
+		return Error(ErrTimesCompared)
+	}
 	for i := start; ok && i < length; i++ {
 		if strictEquals(items[i], search) {
 			return Number(float64(i))
@@ -387,6 +393,9 @@ func (a *list) LastIndexOf(arguments ...Value) Value {
 		start = int(n + float64(length))
 	}
 	search, items := argument(arguments, 0), a.items
+	if meetsTime(items[:start+1], search) {
+		return Error(ErrTimesCompared)
+	}
 	for i := start; i >= 0; i-- {
 		if strictEquals(items[i], search) {
 			return Number(float64(i))
@@ -611,6 +620,11 @@ func relativeArgument(word string, a Value, length, absent int) (int, Value) {
 		return 0, n
 	}
 	return relativeUnits(n.Number(), length), Value{}
+}
+
+// meetsTime là tìm một thời điểm trong items mà items có một thời điểm: hai cái không so được (ErrTimesCompared).
+func meetsTime(items []Value, search Value) bool {
+	return search.kind == _datetime_ && slices.ContainsFunc(items, Value.IsTime)
 }
 
 // strictEquals là a === b: số so như số (NaN khác NaN, 0 bằng -0), loại khác như Identical.

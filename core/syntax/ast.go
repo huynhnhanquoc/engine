@@ -278,7 +278,7 @@ type Parameter struct {
 	Rest    bool
 }
 
-// Unary là !a, -a, +a, typeof a, delete a.b (Operand là *Member hay *Index).
+// Unary là !a, -a, +a, typeof a, void a, delete a.b (Operand là *Member hay *Index).
 type Unary struct {
 	Pos     Pos
 	Op      string

@@ -830,6 +830,9 @@ func (c *compiler) expression(e syntax.Expression) {
 			c.emit(UNARY, Plus, 0)
 		case "typeof":
 			c.emit(UNARY, Typeof, 0)
+		case "void":
+			c.emit(POP, 0, 0)
+			c.undefined()
 		}
 	case *syntax.Binary:
 		c.expression(e.Left)

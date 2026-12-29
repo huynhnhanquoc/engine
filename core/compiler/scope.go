@@ -186,8 +186,29 @@ func (r *resolver) assignable(at syntax.Pos, name string) *binding {
 	return b
 }
 
-// lookup tìm binding của name từ tầng trong cùng ra ngoài, qua các hàm ngoài, rồi các tên toàn cục.
+// typeof phân giải tên của typeof name: một tên không gì khai là undefined, không phải lỗi, như JavaScript. Tên khai ở
+// dưới thì vẫn là lỗi dùng trước khai báo.
+func (r *resolver) typeof(e *syntax.Identifier) {
+	b, found := r.find(e.Pos, e.Name)
+	if !found {
+		b = &binding{name: e.Name, kind: constantBinding, constant: true} // value.Value{} là undefined
+	}
+	if b != nil {
+		r.names[e] = b
+	}
+}
+
+// lookup là binding của name; không gì khai nó là lỗi. nil là NaN, Infinity.
 func (r *resolver) lookup(at syntax.Pos, name string) *binding {
+	b, found := r.find(at, name)
+	if !found {
+		r.fail(at, "%s is not defined: declare it with const or let, or import it", name)
+	}
+	return b
+}
+
+// find tìm binding của name từ tầng trong cùng ra ngoài, qua các hàm ngoài, rồi các tên toàn cục.
+func (r *resolver) find(at syntax.Pos, name string) (b *binding, found bool) {
 	for f := r.current; f != nil; f = f.parent {
 		for i := len(f.blocks) - 1; i >= 0; i-- {
 			if b, found := f.blocks[i][name]; found {
@@ -202,19 +223,18 @@ func (r *resolver) lookup(at syntax.Pos, name string) *binding {
 					b.early = b.early || !b.initialized
 					r.captureOf(r.current, b)
 				}
-				return b
+				return b, true
 			}
 		}
 	}
 	switch name {
 	case "NaN", "Infinity":
-		return nil // literal, compiler.go
+		return nil, true // literal, compiler.go
 	}
 	if v, found := r.globals(name); found {
-		return &binding{name: name, kind: constantBinding, constant: true, value: v}
+		return &binding{name: name, kind: constantBinding, constant: true, value: v}, true
 	}
-	r.fail(at, "%s is not defined: declare it with const or let, or import it", name)
-	return nil
+	return nil, false
 }
 
 // builtin là e gọi đúng tên toàn cục name: chương trình khai hay import một tên như thế thì đó là của nó.
@@ -452,6 +472,10 @@ func (r *resolver) expression(e syntax.Expression) {
 		r.arrow(e)
 		f.blocks = f.blocks[:len(f.blocks)-1]
 	case *syntax.Unary:
+		if name, ok := e.Operand.(*syntax.Identifier); ok && e.Op == "typeof" {
+			r.typeof(name)
+			return
+		}
 		r.expression(e.Operand)
 	case *syntax.Binary:
 		r.expression(e.Left)

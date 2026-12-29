@@ -564,6 +564,9 @@ func (p *parser) forStatement() Statement {
 		s.Body = p.loopBody()
 		return s
 	}
+	if p.is("in") {
+		p.fail(p.peek().Pos, "Kitwork has no for…in: write for (const key of Object.keys(o))")
+	}
 	if kind.Text != "let" || pattern != nil {
 		p.fail(kind.Pos, "a counting for changes its counter: for (let i = 0; i < n; i++)")
 	}
@@ -840,11 +843,25 @@ func (p *parser) and() Expression {
 	return left
 }
 
-// bitwise từ chối |, ^, & (lát sau); chừa chỗ cho thứ tự ưu tiên của JavaScript.
+// noOperator là lời báo của một toán tử JavaScript mà Kitwork không có, kèm cách viết thay
+// (engine2/docs/language.md mục 3.3).
+var noOperator = map[string]string{
+	"&":          "Kitwork has no bitwise &: for and, write &&",
+	"|":          "Kitwork has no bitwise |: for or, write ||; for a | 0, write Math.trunc(a)",
+	"^":          "Kitwork has no bitwise ^: for a power, write a ** b",
+	"~":          "Kitwork has no bitwise ~: for ~~a, write Math.trunc(a)",
+	"<<":         "Kitwork has no shift <<: write a * 2 ** n",
+	">>":         "Kitwork has no shift >>: write Math.floor(a / 2 ** n)",
+	">>>":        "Kitwork has no shift >>>: write Math.floor(a / 2 ** n)",
+	"in":         "Kitwork has no in: write Object.hasOwn(o, key)",
+	"instanceof": "Kitwork has no instanceof: write Array.isArray(x), or typeof x",
+}
+
+// bitwise từ chối |, ^, &, ở đúng chỗ của chúng trong thứ tự ưu tiên của JavaScript.
 func (p *parser) bitwise() Expression {
 	left := p.equality()
 	if t := p.peek(); t.Kind == Punct && (t.Text == "|" || t.Text == "^" || t.Text == "&") {
-		p.fail(t.Pos, "the bitwise %s comes in a later slice of the engine3 runtime", t.Text)
+		p.fail(t.Pos, "%s", noOperator[t.Text])
 	}
 	return left
 }
@@ -870,7 +887,7 @@ func (p *parser) relational() Expression {
 			p.take()
 			left = &Binary{Pos: t.Pos, Op: t.Text, Left: left, Right: p.shift()}
 		case t.Kind == Name && (t.Text == "in" || t.Text == "instanceof"):
-			p.fail(t.Pos, "%s comes in a later slice of the engine3 runtime", t.Text)
+			p.fail(t.Pos, "%s", noOperator[t.Text])
 		default:
 			return left
 		}
@@ -880,7 +897,7 @@ func (p *parser) relational() Expression {
 func (p *parser) shift() Expression {
 	left := p.additive()
 	if t := p.peek(); t.Kind == Punct && (t.Text == "<<" || t.Text == ">>" || t.Text == ">>>") {
-		p.fail(t.Pos, "the shift %s comes in a later slice of the engine3 runtime", t.Text)
+		p.fail(t.Pos, "%s", noOperator[t.Text])
 	}
 	return left
 }
@@ -931,16 +948,16 @@ func (p *parser) unary() Expression {
 	case t.Kind == Punct && (t.Text == "!" || t.Text == "-" || t.Text == "+"):
 		p.take()
 		return &Unary{Pos: t.Pos, Op: t.Text, Operand: p.operand()}
-	case t.Kind == Name && t.Text == "typeof":
+	case t.Kind == Name && (t.Text == "typeof" || t.Text == "void"):
 		p.take()
-		return &Unary{Pos: t.Pos, Op: "typeof", Operand: p.operand()}
+		return &Unary{Pos: t.Pos, Op: t.Text, Operand: p.operand()}
 	case t.Kind == Punct && (t.Text == "++" || t.Text == "--"):
 		p.take()
 		target := p.operand()
 		p.updatable(t, target)
 		return &Update{Pos: t.Pos, Op: t.Text, Prefix: true, Target: target}
 	case t.Kind == Punct && t.Text == "~":
-		p.fail(t.Pos, "the bitwise ~ comes in a later slice of the engine3 runtime")
+		p.fail(t.Pos, "%s", noOperator[t.Text])
 	case t.Kind == Name && t.Text == "delete":
 		p.take()
 		target := p.operand()
@@ -949,8 +966,8 @@ func (p *parser) unary() Expression {
 			return &Unary{Pos: t.Pos, Op: "delete", Operand: target}
 		}
 		p.fail(t.Pos, "delete takes a key: delete a.b or delete a[b]")
-	case t.Kind == Name && (t.Text == "void" || t.Text == "await"):
-		p.fail(t.Pos, "%s comes in a later slice of the engine3 runtime", t.Text)
+	case t.Kind == Name && t.Text == "await":
+		p.fail(t.Pos, "Kitwork has no await: an engine call waits by itself")
 	}
 	e := p.postfix()
 	if t := p.peek(); t.Kind == Punct && (t.Text == "++" || t.Text == "--") && !t.Newline {
@@ -1088,7 +1105,7 @@ func (p *parser) primary() Expression {
 		case "{":
 			return p.object()
 		case "/", "/=":
-			p.fail(t.Pos, "regular expressions come in a later slice of the engine3 runtime")
+			p.fail(t.Pos, "Kitwork has no regular expression: write text.includes(…), .startsWith(…), .split(…) or .replaceAll(…)")
 		}
 	case EOF:
 		p.fail(t.Pos, "the file ends where a value is expected")

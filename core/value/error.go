@@ -46,6 +46,9 @@ const (
 	// DatabaseCode là một câu lệnh database không chạy được: file chưa có, bảng hay cột struct khai mà file thiếu (migrate
 	// thêm), lỗi của SQLite. Tên của engine2 (24/11 thêm khi database của engine3 tới).
 	DatabaseCode = "DATABASE"
+	// NotInitializedCode là một hàm đọc hay ghi một let, const, một tham số trước khi dòng khai nó chạy. ReferenceError
+	// của JavaScript; tên của engine2 (29/12, engine2/docs/language.md mục 5.4).
+	NotInitializedCode = "NOT_INITIALIZED"
 )
 
 // ErrTooDeep là lỗi của các lời gọi, các giá trị lồng nhau quá sâu (MaxDepth): errors.Is nhận ra nó, vì mã RANGE của nó là

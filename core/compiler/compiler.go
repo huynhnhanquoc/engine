@@ -243,7 +243,7 @@ func (c *compiler) lift(block syntax.Statement) {
 func (c *compiler) cells(bindings []*binding) {
 	for _, b := range bindings {
 		if b.early {
-			c.push(value.Invalid("%s is used before its declaration at %s", b.name, b.declared))
+			c.push(value.Fail(value.NotInitializedCode, "%s is used before its declaration at %s", b.name, b.declared))
 			c.emit(STORE, b.cell, FreshCell)
 		}
 	}

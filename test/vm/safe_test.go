@@ -22,7 +22,7 @@ func TestSafe(t *testing.T) {
 			`[{"error":{"code":"FAIL","message":"Đơn hàng trống","at":"eval:2:36"}},true,[1]]`},
 		{"an error of the engine", `return safe(() => JSON.parse("{")).error;`, `{"code":"INVALID_INPUT","message":"JSON.parse: expected a key at byte 1","at":"eval:1:24"}`},
 		{"a word given as it is has no place", `return safe(JSON.parse).error;`, `{"code":"INVALID_INPUT","message":"JSON.parse: unexpected character 'u' at byte 0","at":null}`},
-		{"an error without a code", `return safe(() => { const f = () => x; f(); const x = 1; return x; }).error.code;`, `null`},
+		{"a use before the declaration", `return safe(() => { const f = () => x; f(); const x = 1; return x; }).error.code;`, `"NOT_INITIALIZED"`},
 		{"an error goes up through the words of the engine", `const seen = []; const r = safe(() => [1, 2, 3].map((n) => { seen.push(n); return n === 2 ? error("two") : n; })); return [r.error.message, seen];`,
 			`["two",[1,2]]`},
 		{"an error goes up through frames and expressions", `const f = () => error("deep"); const g = () => [1, { a: f() + 1 }]; const h = () => { const x = g(); return typeof x; }; return safe(h).error.message;`, `"deep"`},
@@ -59,10 +59,19 @@ func TestSafe(t *testing.T) {
 			}
 		})
 	}
+	// lỗi không có mã chỉ còn từ một struct của Go trả Invalid
+	if result := vm.New().Global("codeless", value.Struct(&codeless{})).Eval(`return JSON.stringify(safe(() => codeless.stop).error);`); result.String() != `{"code":null,"message":"no reason","at":"eval:1:43"}` {
+		t.Errorf("an error without a code: %v %q", result, failed(result))
+	}
 	if result := vm.New().Eval(`error("the settings are wrong");`); failed(result) != "eval:1:1: the settings are wrong" || result.Code() != value.FailCode {
 		t.Errorf("error at the top of a file: %q %q", failed(result), result.Code())
 	}
 }
+
+// codeless là một struct của engine trả một lỗi không có mã.
+type codeless struct{}
+
+func (*codeless) Stop() value.Value { return value.Invalid("no reason") }
 
 // Lỗi dừng cả lượt chạy đi thẳng qua mọi safe.
 func TestSafeDoesNotHoldTheEndOfTheRun(t *testing.T) {

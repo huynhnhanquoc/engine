@@ -292,6 +292,9 @@ func (p *parser) statement() Statement {
 			return p.forStatement()
 		case "break", "continue":
 			p.take()
+			if next := p.peek(); next.Kind == Name && !next.Newline && !reserved[next.Text] {
+				p.fail(next.Pos, noLabel)
+			}
 			if t.Text == "break" && p.loops+p.choices == 0 {
 				p.fail(t.Pos, "break is written inside a loop or a switch")
 			}
@@ -323,9 +326,30 @@ func (p *parser) statement() Statement {
 		}
 		return p.block()
 	}
-	s := &ExpressionStatement{Pos: t.Pos, Value: p.expression()}
+	start := p.at
+	s := &ExpressionStatement{Pos: t.Pos, Value: p.assignment()}
+	p.notKey(start)
+	p.oneExpression()
 	p.end()
 	return s
+}
+
+const noLabel = "Kitwork has no label: put the loops in a function, and return leaves them all"
+
+// notKey từ chối một câu mở đầu như một khoá: a: … là một nhãn, và { a: …  hay { a, …  gần như luôn là một object thiếu
+// ngoặc, (x) => { id: x }, mà JavaScript lặng lẽ đọc thành nhãn và trả undefined. start là chỗ token đầu của câu.
+func (p *parser) notKey(start int) {
+	first := p.tokens[start]
+	if p.at != start+1 || first.Kind != Name && first.Kind != String || !p.is(":") && !p.is(",") {
+		return
+	}
+	loop := p.peekAt(1).Text == "for" || p.peekAt(1).Text == "switch"
+	switch {
+	case start > 0 && p.tokens[start-1].Text == "{" && !loop:
+		p.fail(first.Pos, "this { opens a block, not an object: write (x) => ({ id: x }), with ( ) around the object")
+	case first.Kind == Name && p.is(":"):
+		p.fail(first.Pos, noLabel)
+	}
 }
 
 // switchStatement là switch (…) { case …: … default: … }; default đứng ở đâu cũng được, một lần.
@@ -343,7 +367,10 @@ func (p *parser) switchStatement() Statement {
 		one := Case{Pos: t.Pos}
 		switch {
 		case p.accept("case"):
-			one.Test = p.expression()
+			one.Test = p.assignment()
+			if p.is(",") {
+				p.fail(p.peek().Pos, "a case takes one value: write case 1: case 2:")
+			}
 		case p.accept("default"):
 			if otherwise != nil {
 				p.fail(t.Pos, "a switch has one default: first at %s", otherwise)
@@ -446,7 +473,7 @@ func (p *parser) pattern(assigned bool) *Pattern {
 		}
 		switch {
 		case p.is("["):
-			p.fail(t.Pos, "a computed key [k] in a pattern comes in a later slice of the engine3 runtime")
+			p.fail(t.Pos, "Kitwork has no computed key in a pattern: write const x = o[k]")
 		case t.Kind != Name && t.Kind != String:
 			p.fail(t.Pos, "expected a key, found %s", describe(t))
 		}
@@ -570,13 +597,16 @@ func (p *parser) forStatement() Statement {
 	if kind.Text != "let" || pattern != nil {
 		p.fail(kind.Pos, "a counting for changes its counter: for (let i = 0; i < n; i++)")
 	}
+	p.oneCounter()
 	p.expect("=")
 	s := &For{Pos: at, Init: &Declaration{Pos: binding.Pos, Name: name, Init: p.assignment()}}
+	p.oneCounter()
 	p.expect(";")
 	if p.is(";") {
 		p.fail(p.peek().Pos, "a for takes a condition, i < n: Kitwork has no endless loop")
 	}
-	s.Test = p.expression()
+	s.Test = p.assignment()
+	p.oneCounter()
 	if !comparesCounter(s.Test, name) {
 		p.fail(s.Test.At(), "the condition of a counting for compares its counter: %s < n, %s >= 0; to stop early, write if (…) { break; } inside", name, name)
 	}
@@ -584,13 +614,21 @@ func (p *parser) forStatement() Statement {
 	if p.is(")") {
 		p.fail(p.peek().Pos, "a for takes an update of its counter: i++")
 	}
-	s.Update = p.expression()
+	s.Update = p.assignment()
+	p.oneCounter()
 	if !updatesCounter(s.Update, name) {
 		p.fail(s.Update.At(), "the update of a counting for changes its counter: %s++, %s--, %s += n, -=, *=, /= or %s = …", name, name, name, name)
 	}
 	p.expect(")")
 	s.Body = p.loopBody()
 	return s
+}
+
+// oneCounter từ chối dấu phẩy trong đầu một vòng đếm: let i = 0, n = list.length hay i++, j--.
+func (p *parser) oneCounter() {
+	if p.is(",") {
+		p.fail(p.peek().Pos, "a counting for has one counter: declare the others before the loop, change them inside")
+	}
 }
 
 // comparesCounter là e là i < n, i <= n, i > n, i >= n, i !== n hay i != n với i là name, ở vế nào cũng được. Điều kiện
@@ -647,7 +685,18 @@ func (p *parser) updatable(t Token, target Expression) {
 // --- Biểu thức, từ thấp tới cao ---
 
 // expression là một biểu thức; dấu phẩy chỉ ngăn đối số, khoá, phần tử: không có biểu thức a, b.
-func (p *parser) expression() Expression { return p.assignment() }
+func (p *parser) expression() Expression {
+	e := p.assignment()
+	p.oneExpression()
+	return e
+}
+
+// oneExpression từ chối toán tử dấu phẩy của JavaScript, chỗ một biểu thức vừa hết.
+func (p *parser) oneExpression() {
+	if p.is(",") {
+		p.fail(p.peek().Pos, "Kitwork has no comma operator: write two statements, or [a, b] for two values")
+	}
+}
 
 var assignOperators = map[string]bool{"=": true, "+=": true, "-=": true, "*=": true, "/=": true, "%=": true, "**=": true, "&&=": true, "||=": true, "??=": true}
 
@@ -1024,10 +1073,11 @@ func (p *parser) postfix() Expression {
 			e = &Member{Pos: name.Pos, Object: e, Name: name.Text}
 		case "[":
 			p.take()
-			e = &Index{Pos: t.Pos, Object: e, Index: p.expression(), Optional: optional}
+			e = &Index{Pos: t.Pos, Object: e, Index: p.assignment(), Optional: optional}
 			if t.Newline && p.is(",") {
 				p.fail(t.Pos, "this [ goes on with the line above, as in JavaScript: end that line with ;")
 			}
+			p.oneExpression()
 			p.expect("]")
 		case "(":
 			p.take()
@@ -1203,10 +1253,20 @@ func (p *parser) object() Expression {
 			key = t.Value
 		case t.Kind == Number:
 			key = strconv.FormatFloat(t.Number, 'f', -1, 64)
+		case p.is("*"):
+			p.fail(t.Pos, "Kitwork has no generator: give back an array")
 		default:
 			p.fail(t.Pos, "expected a key, found %s", describe(t))
 		}
 		p.take()
+		if next := p.peek(); t.Kind == Name && (p.is("[") || next.Kind != Punct && p.peekAt(1).Text == "(") {
+			switch t.Text {
+			case "get", "set":
+				p.fail(t.Pos, "Kitwork has no %s in an object: write a function, name: (…) => …, and call it", t.Text)
+			case "async":
+				p.fail(t.Pos, "Kitwork has no async: an engine call waits by itself")
+			}
+		}
 		switch {
 		case p.accept(":"):
 			e.Properties = append(e.Properties, Property{Pos: t.Pos, Key: key, Value: p.assignment()})

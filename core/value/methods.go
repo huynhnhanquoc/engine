@@ -122,6 +122,9 @@ func (v Value) ToString(arguments ...Value) Value {
 	case _function_:
 		return TypeError("a function has no text: JavaScript writes its source, which Kitwork does not keep")
 	case _structure_:
+		if library, ok := v.Struct().(Library); ok {
+			return TypeError("%s is a library, not data: it has no text", library.Library())
+		}
 		return TypeError("a struct of the engine has no text")
 	}
 	return TypeError("ToString: %s has no toString", v.Describe())

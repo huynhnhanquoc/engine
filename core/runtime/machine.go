@@ -193,7 +193,11 @@ func (m *Machine) call(function value.Value, arguments []value.Value) value.Valu
 	case readMethod:
 		return value.TypeError("%s was read out of its value and has none to work on: call it there, x.%s(…), or write (x) => x.%s(…)", f.name, f.name, f.name)
 	}
-	return value.TypeError("%s is not a function", kindPhrase(function))
+	name := kindPhrase(function)
+	if _, library := function.Struct().(value.Library); library {
+		return value.TypeError("%s is not a function: only its words are called, %s.word(…)", name, name)
+	}
+	return value.TypeError("%s is not a function", name)
 }
 
 // make là lệnh MAKE: mảng, object, [...a], { ...a }, template từ các phần trên đỉnh ngăn xếp; ngăn xếp bỏ các phần ấy,
@@ -559,7 +563,7 @@ func (c *Closure) Captured(name string) (value.Value, bool) {
 // loại lỗi node ném. Lỗi dựng bằng value.TypeError, value.RangeError; code trả error của Go thì dùng value.Errorf cùng
 // mã.
 
-// kindPhrase là loại của v cho lời báo của máy: "an array", "a struct of the engine", hay typeof.
+// kindPhrase là loại của v cho lời báo của máy: "an array", "Math", "a struct of the engine", hay typeof.
 func kindPhrase(v value.Value) string {
 	switch {
 	case v.IsNull():
@@ -567,6 +571,9 @@ func kindPhrase(v value.Value) string {
 	case v.IsArray():
 		return "an array"
 	case v.IsStruct():
+		if library, ok := v.Struct().(value.Library); ok {
+			return library.Library()
+		}
 		return "a struct of the engine"
 	}
 	return v.Typeof()

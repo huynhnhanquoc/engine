@@ -279,6 +279,7 @@ let sum = 0;
 for (const [key, n] of Object.entries(o)) { sum += n; }
 sum;                                            // → 3
 for (const x of o) { }                          // lỗi TYPE: object is not iterable
+for (let i = 0, n = 9; i < n; i++) { }          // lỗi biên dịch: declare the others before the loop
 for (const k in o) { }                          // lỗi biên dịch: write for (const key of Object.keys(o))
 for (let i = 0; i < 9 && sum > 0; i++) { }      // lỗi biên dịch: to stop early, write if (…) { break; } inside
 while (sum > 0) { sum--; }                      // lỗi biên dịch: Kitwork has no while
@@ -314,9 +315,11 @@ count(1, 2, 3);            // → 3
 pair(7);                   // → {"id":7,"done":false}
 twice(add(1, 2));          // → 6
 add.name;                  // → "add"
+const bad = (id) => { id: id };                 // lỗi biên dịch: write (x) => ({ id: x }), with ( ) around the object
 ```
 
-- Mũi tên trả về một object phải có ngoặc: `(id) => ({ id })`.
+- Mũi tên trả về một object phải có ngoặc: `(id) => ({ id })`. Không có ngoặc thì `{` mở một khối; JavaScript lặng lẽ trả
+  `undefined`, ở đây là lỗi.
 - `function` có tên gọi được từ trước dòng khai nó, trong cùng khối.
 - Giá trị mặc định dùng khi đối số thiếu hay là `undefined`, không dùng cho `null`.
 - Hàm nhớ các biến quanh nó; mỗi lượt của vòng lặp có biến riêng.
@@ -543,6 +546,9 @@ const o = { a: 1 };
 Object.hasOwn(o, "a");                              // → true
 5.7 | 0;                                            // lỗi biên dịch: write Math.trunc(a)
 Math.trunc(5.7);                                    // → 5
+const p = { get a() { return 1; } };                // lỗi biên dịch: write a function, name: (…) => …
+outer: for (const x of [1]) { }                     // lỗi biên dịch: put the loops in a function
+Object(5);                                          // lỗi TYPE: only its words are called, Object.word(…)
 try { } catch (e) { }                               // lỗi biên dịch: wrap one call in safe(() => …)
 ```
 

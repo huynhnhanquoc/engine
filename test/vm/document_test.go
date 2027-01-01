@@ -3,7 +3,9 @@ package vm_test
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -28,6 +30,8 @@ var documentMark = regexp.MustCompile(`^(.*?)\s*// (→|lỗi biên dịch:|lỗ
 // Dòng cuối của một ví dụ mà lỗi chỉ tới khi hàm file trả được gọi ở lượt sau.
 var documentLater = regexp.MustCompile(`^// gọi ở lượt sau → (lỗi \w+:) (.*)$`)
 
+var documentFile = regexp.MustCompile(`^// (\w+\.work)$`)
+
 func document(t *testing.T) []string {
 	raw, err := os.ReadFile("../../docs/language.md")
 	if err != nil {
@@ -38,6 +42,18 @@ func document(t *testing.T) []string {
 
 func documentRun(source string) value.Value {
 	return vm.New().Library("website", value.Struct(&documentLibrary{})).Eval(source)
+}
+
+// documentFiles chạy một ví dụ nhiều file: mỗi file mở bằng dòng // tên.work, file cuối là file chạy.
+func documentFiles(t *testing.T, body []string) value.Value {
+	files, name := map[string]string{}, ""
+	for _, line := range body {
+		if m := documentFile.FindStringSubmatch(line); m != nil {
+			name = m[1]
+		}
+		files[name] += line + "\n"
+	}
+	return vm.New().Run(filepath.Join(folder(t, files), name))
 }
 
 func TestDocumentExamples(t *testing.T) {
@@ -57,6 +73,14 @@ func TestDocumentExamples(t *testing.T) {
 				result = runtime.Take(runtime.Options{Prototypes: global.Prototypes()}).Call(result)
 			}
 			documentFails(t, first+len(body), m[1], m[2], result)
+			continue
+		}
+		if documentFile.MatchString(body[0]) {
+			examples++
+			want, told := strings.CutPrefix(body[len(body)-1], "// → ")
+			if result := documentFiles(t, body); !told || !result.IsString() || strconv.Quote(result.String()) != want {
+				t.Errorf("docs/language.md:%d: got %q %v, the document says %s", first+len(body), result.String(), result.Error(), want)
+			}
 			continue
 		}
 		var before []string // các dòng đã qua, không tính dòng báo lỗi

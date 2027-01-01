@@ -63,7 +63,29 @@ return [typeof website, typeof web.website];
 ```
 
 File nào dùng được thư viện nào là do loại file ấy; tên sai thì lỗi kể đủ các tên dùng được. Tên thư viện không có
-`kitwork/` ở đầu. Import một file `.work` khác, và `export const` cho file khác dùng, **chưa có**.
+`kitwork/` ở đầu.
+
+**Import một file `.work` khác** thì viết đường tới nó, tính từ thư mục của file đang viết: `./` là cùng thư mục, `../` là
+thư mục trên. Viết đủ cả đuôi `.work`.
+
+```js
+// price.work
+const rate = 1.1;
+export const vat = (n) => Math.round(n * rate);
+export const currency = "đ";
+
+// main.work
+import { vat, currency } from "./price.work";
+return vat(200) + currency;
+// → "220đ"
+```
+
+- File được import chỉ `export const` (hay `export function`), không `return`. Tên không `export` là của riêng nó.
+- Lấy theo tên `{ vat }`, đổi tên `{ vat as tax }`, hay cả file `import * as price from "./price.work"`. Không có
+  `export default`.
+- Nó chạy một lần, trước thân của file import nó, dù nhiều file cùng import. Thứ nó đưa ra chỉ đọc ngay từ đó.
+- Hai file import lẫn nhau là lỗi. Import ra ngoài thư mục của site cũng vậy.
+- File được import dùng được đúng những thư viện mà file import nó dùng được.
 
 ## 2. Giá trị
 
@@ -553,7 +575,7 @@ Object(5);                                          // lỗi TYPE: only its word
 try { } catch (e) { }                               // lỗi biên dịch: wrap one call in safe(() => …)
 ```
 
-**Chưa có** (JavaScript có, sẽ tới hay còn bàn): import file `.work`; khoá tính trong mẫu tách `{ [k]: x }`; mẫu lồng ở phần
+**Chưa có** (JavaScript có, sẽ tới hay còn bàn): khoá tính trong mẫu tách `{ [k]: x }`; mẫu lồng ở phần
 còn lại `[a, ...[b, c]]`; `Object.getOwnPropertyNames`; che `NaN`, `Infinity`.
 
 ## 14. Giới hạn của một lượt chạy

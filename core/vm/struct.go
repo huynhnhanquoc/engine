@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 
-	"github.com/huynhnhanquoc/engine/core/compiler"
 	"github.com/huynhnhanquoc/engine/core/global"
 	"github.com/huynhnhanquoc/engine/core/runtime"
-	"github.com/huynhnhanquoc/engine/core/syntax"
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
@@ -44,6 +44,8 @@ type VM struct {
 	energy int64
 	// memory là trần byte của lượt chạy. 0 là 64 MiB.
 	memory int64
+	// root là thư mục mọi file được import phải nằm trong. Rỗng là thư mục của file Run chạy.
+	root string
 }
 
 // New là một VM chưa đặt gì: không thư viện nào, context và các trần là mặc định của runtime.
@@ -117,56 +119,73 @@ func (vm VM) Memory(bytes int64) VM {
 	return vm
 }
 
+// Root trả VM với thư mục mọi file được import phải nằm trong (gốc của một site): một file sâu hơn import được
+// "../lib/price.work" tới đó, không xa hơn.
+func (vm VM) Root(folder string) VM {
+	vm.root = folder
+	return vm
+}
+
 // Run chạy file .work ở đường dẫn file và trả giá trị return của nó. file là tên của nó trong lời báo (shop.work:2:5).
 func (vm VM) Run(file string) value.Value {
-	source, err := os.ReadFile(file)
+	text, err := os.ReadFile(file)
 	if err != nil {
 		return value.Error(err)
 	}
-	return vm.run(file, string(source))
+	folder := vm.root
+	if folder == "" {
+		folder = filepath.Dir(file)
+	}
+	at, err := within(folder, file)
+	if err != nil {
+		return value.Error(err)
+	}
+	return vm.run(folder, source{name: file, at: at, text: string(text)})
+}
+
+// within là đường của file tính từ folder, dấu /. Lỗi khi file nằm ngoài folder.
+func within(folder, file string) (string, error) {
+	from, err := filepath.Abs(folder)
+	if err != nil {
+		return "", err
+	}
+	to, err := filepath.Abs(file)
+	if err != nil {
+		return "", err
+	}
+	at, err := filepath.Rel(from, to)
+	at = filepath.ToSlash(at)
+	if err != nil || strings.HasPrefix(at, "../") { // không filepath.IsLocal: trên Windows nó chê cả thư mục tên con
+		return "", fmt.Errorf("vm: %s is outside its root %s", file, folder)
+	}
+	return at, nil
 }
 
 // Eval chạy một chuỗi code và trả giá trị return của nó. Chuỗi không có tên, nên lời báo gọi nó là eval (eval:1:5); nó
 // cũng không có thư mục, nên khi file .work import được file .work ("./shop.work", tính từ thư mục của file), Eval
 // không import được file nào.
-func (vm VM) Eval(source string) value.Value {
-	return vm.run("eval", source)
+func (vm VM) Eval(code string) value.Value {
+	return vm.run("", source{name: "eval", at: "eval", text: code})
 }
 
-// run phân tích, biên dịch và chạy source (name là tên của nó trong lời báo), rồi trả giá trị return của nó. Bốn bước,
-// đi một chiều từ trên xuống (03/12/2026): phân tích; dựng bảng những gì code import được; biên dịch với bảng ấy
+// run phân tích, biên dịch và chạy s, rồi trả giá trị return của nó. Bốn bước, đi một chiều từ trên xuống (03/12/2026):
+// phân tích; dựng bảng những gì code import được, file .work nó import thì chạy trước (files.go); biên dịch với bảng ấy
 // (compiler chỉ tra bảng, không gọi ngược lên vm); chạy. Giá trị trả về đã đóng băng như dữ liệu dùng chung
 // (value.FreezeShared): file chạy một lần, rồi mọi lượt chạy sau (request, lượt lịch) cùng gọi các hàm nó để lại, nên
 // không lượt nào ghi được vào thứ nó dựng. Lỗi (đọc file, cú pháp, biên dịch, lúc chạy) cũng là một Value (IsInvalid),
 // như mọi lỗi của engine: Message, Code, At đọc nó; Error() là error của Go, errors.Is thấy lỗi gốc (fs.ErrNotExist,
 // context.Canceled). Máy chạy nó mượn từ kho của runtime và trả lại ngay: giá trị trả về không cần máy (closure giữ
 // bytecode và biến của nó).
-func (vm VM) run(name, source string) value.Value {
-	// 1. phân tích
-	program, err := syntax.Parse(name, source)
-	if err != nil {
-		return value.Error(err)
-	}
-	// 2. những gì code import được: các thư viện (mỗi thư viện một struct). File .work import file .work ("./shop.work")
-	// sẽ nạp ở đây, trước khi biên dịch, rồi thêm vào một bảng mới (không ghi vào vm.libraries).
+func (vm VM) run(folder string, s source) value.Value {
 	for name, library := range vm.libraries {
 		if !library.IsStruct() || reflect.TypeOf(library.Struct()).Elem().Kind() != reflect.Struct {
 			return value.Invalid("vm: the library %q is %s: a library is a struct, given as value.Struct(&Greet{})", name, describe(library))
 		}
 	}
-	// 3. biên dịch
-	main, err := compiler.Compile(program, compiler.Options{Imports: vm.libraries, Globals: vm.globalTable(), Member: runtime.Member})
-	if err != nil {
-		return value.Error(err)
-	}
-	// 4. chạy
-	m := runtime.Take(runtime.Options{Context: vm.context, Energy: vm.energy, Memory: vm.memory, Prototypes: global.Prototypes()})
-	defer m.Release()
-	result := m.Run(main)
-	if result.IsInvalid() {
-		return result
-	}
-	return result.FreezeShared()
+	machine := runtime.Take(runtime.Options{Context: vm.context, Energy: vm.energy, Memory: vm.memory, Prototypes: global.Prototypes()})
+	l := load{vm: vm, machine: machine, folder: folder}
+	defer l.close()
+	return l.file(s, false)
 }
 
 // describe là thứ một thư viện sai là, cho lời báo: kiểu Go của một struct không trỏ tới struct (*int), typeof của

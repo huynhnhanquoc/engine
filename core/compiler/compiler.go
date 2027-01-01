@@ -13,8 +13,8 @@ import (
 
 // Options là những gì một chương trình được thấy ngoài chính nó.
 type Options struct {
-	// Imports là những gì file import được, theo chữ viết sau from: một thư viện viết bằng struct ("website"), và sau
-	// này một file .work đã chạy ("./shop.work", người gọi nạp trước). Tên không có là lỗi biên dịch ở chỗ của import,
+	// Imports là những gì file import được, theo chữ viết sau from: một thư viện viết bằng struct ("website"), hay
+	// object các export của một file .work đã chạy ("./shop.work", người gọi nạp trước). Tên không có là lỗi biên dịch ở chỗ của import,
 	// nêu những gì có (imports.go). nil: file không import được gì.
 	Imports map[string]value.Value
 	// Globals là các tên toàn cục code thấy (Math, JSON, Number, console…, core/global): nút cấp chúng (vm). nil là

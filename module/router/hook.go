@@ -16,6 +16,17 @@ func After(c *Context) {
 	}
 }
 
+// Failure là lỗi của code đã thành 500, nil khi câu trả lời không phải một lỗi như thế. Đọc sau khi gửi.
+func Failure(c *Context) error {
+	switch {
+	case c.res.word != "fail":
+		return nil
+	case c.res.invalid.IsInvalid():
+		return c.res.invalid.Error()
+	}
+	return c.res.fault
+}
+
 func Hooks(c *Context, failed bool, success, errors, finally []value.Value) {
 	list, name := success, "success"
 	if failed {

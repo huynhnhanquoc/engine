@@ -9,6 +9,7 @@ import (
 	"github.com/huynhnhanquoc/engine/core/global"
 	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
+	"github.com/huynhnhanquoc/engine/render/html"
 )
 
 const (
@@ -39,6 +40,8 @@ var (
 // Mọi chữ chỉnh và trả lời chỉ ghi vào struct rồi trả *Response; Write kiểm một lần trước khi gửi ra mạng.
 type Response struct {
 	machine *runtime.Machine
+	page    *html.Page  // content.ui của thư mục đang trả lời, cho .view; nil khi thư mục không có
+	about   html.Head   // meta của các router đã đi qua, và đường dẫn đang xem
 	self    value.Value // chính nó trong VM (Context dựng một lần), chữ trả lại để nối chuỗi
 
 	word        string            // chữ trả lời đã gọi ("text", "json", "redirect", "error"…); "" là chưa trả lời
@@ -46,7 +49,7 @@ type Response struct {
 	contentType string            // kiểu .type(…) người viết đặt; "" là lấy mặc định theo word
 	body        string            // thân chuỗi, đường dẫn redirect, hay lời báo lỗi
 	errMessage  string            // lời báo riêng cho hook error (khi khác body gửi khách)
-	raw         []byte            // thân nhị phân (.bytes)
+	raw         []byte            // thân nhị phân (.bytes), hay HTML đã vẽ (.view)
 	headers     map[string]string // các header khác (.header, .headers, Allow)
 	cookies     []*http.Cookie    // các Set-Cookie (.cookie)
 
@@ -106,6 +109,7 @@ func (r *Response) Error(arguments ...value.Value) value.Value {
 func (r *Response) Headers(fields value.Value) value.Value { r.setHeaders(fields); return r.self }
 func (r *Response) Bytes(data value.Value) value.Value     { r.bytes(data); return r.self }
 func (r *Response) Json(data value.Value) value.Value      { r.json(data); return r.self }
+func (r *Response) View(data value.Value) value.Value      { r.view(data); return r.self }
 
 // answer là một chữ nhận một chuỗi rồi ghi bằng set.
 func (r *Response) answer(word string, arguments []value.Value, set func(*Response, string) *Response) value.Value {
@@ -191,6 +195,23 @@ func (r *Response) json(data value.Value) *Response {
 		r.fail(value.Errorf(value.TypeCode, "context.json(data): %s has no JSON: write an object, an array, a string, a number, a boolean or null", data.Typeof()))
 	}
 	return r.reply("json", encoded.String())
+}
+
+// view vẽ content.ui của thư mục với data, một object. Vẽ xong hết trên máy của request rồi mới ghi vào câu trả lời: trang
+// lỗi giữa chừng là 500, không bao giờ là nửa trang.
+func (r *Response) view(data value.Value) *Response {
+	if r.reply("view", ""); r.fault != nil {
+		return r
+	}
+	if r.page == nil {
+		return r.fail(value.Errorf(value.TypeCode, "context.view(data) draws the content.ui of the folder, and this folder has none"))
+	}
+	drawn, failure := r.page.Draw(r.machine, data, r.about)
+	if failure.IsInvalid() {
+		return r.fail(failure.Error())
+	}
+	r.raw = drawn
+	return r
 }
 
 func (r *Response) refuse(reason string) *Response {
@@ -338,6 +359,12 @@ func (r *Response) options(allow string) {
 	r.putHeader("Allow", allow)
 }
 
+// file trả một file có tên theo nội dung: trình duyệt giữ nó mãi, không hỏi lại.
+func (r *Response) file(file html.File) {
+	r.word, r.engine, r.status, r.contentType, r.raw = "bytes", true, http.StatusOK, file.Type, file.Content
+	r.putHeader("Cache-Control", "public, max-age=31536000, immutable")
+}
+
 func (r *Response) Fail(err error) {
 	if r.sent {
 		return
@@ -394,7 +421,7 @@ func (r *Response) Write(w http.ResponseWriter, request *http.Request) {
 	w.WriteHeader(r.status)
 	if !empty && request.Method != http.MethodHead {
 		switch r.word {
-		case "bytes":
+		case "bytes", "view":
 			w.Write(r.raw)
 		case "fail":
 			io.WriteString(w, http.StatusText(http.StatusInternalServerError))
@@ -436,7 +463,7 @@ func contentTypeHeader(word, custom string) []string {
 		return []string{custom}
 	}
 	switch word {
-	case "html":
+	case "html", "view":
 		return htmlHeader
 	case "css":
 		return cssHeader

@@ -27,6 +27,8 @@ func benchSite(b *testing.B) *router.Folder {
 	files := map[string]string{
 		"router.work":          guards + "\nreturn router().get((context) => context.text(\"home\"));\n",
 		"san-pham/router.work": products,
+		"mon/router.work":      "import { router } from \"router\";\nreturn router().get((context) => context.view({ shop: \"Quán\", drinks: Array.from({ length: 20 }, (x, i) => ({ id: i, name: \"Đen\" })) }));",
+		"mon/content.ui":       drinks,
 	}
 	for name, source := range files {
 		file := filepath.Join(dir, filepath.FromSlash(name))
@@ -79,3 +81,8 @@ func BenchmarkProductsPost(b *testing.B) {
 
 // san-pham GET chưa đăng nhập: guard từ chối
 func BenchmarkProductsRefused(b *testing.B) { benchRequest(b, "GET", "/san-pham", nil) }
+
+// BenchmarkView: một trang 20 dòng, từ request tới HTML.
+func BenchmarkView(b *testing.B) {
+	benchRequest(b, "GET", "/mon", nil)
+}

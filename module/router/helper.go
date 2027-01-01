@@ -17,6 +17,11 @@ func (r *Router) assign(config value.Value) value.Value {
 		item, _ := config.Get(key)
 		switch key {
 		case "meta":
+			for _, name := range []string{"title", "description"} {
+				if text, written := item.Get(name); written && !text.IsString() {
+					return value.Fail(value.TypeCode, "router({ meta }): meta.%s takes a string, got %s", name, text.Typeof())
+				}
+			}
 			r.meta = item
 		default:
 			return value.Fail(value.TypeCode, "router has no key %q: router({ meta }), then the words, router(…).guard(fn).get(handler)", key)

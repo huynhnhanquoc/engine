@@ -154,6 +154,7 @@ func (c *Context) Error(arguments ...value.Value) value.Value {
 }
 func (c *Context) Bytes(data value.Value) value.Value { c.res.bytes(data); return c.self }
 func (c *Context) Json(data value.Value) value.Value  { c.res.json(data); return c.self }
+func (c *Context) View(data value.Value) value.Value  { c.res.view(data); return c.self }
 
 // answer là một chữ nhận một chuỗi rồi ghi vào Response bằng set.
 func (c *Context) answer(word string, arguments []value.Value, set func(*Response, string) *Response) value.Value {

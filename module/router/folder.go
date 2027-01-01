@@ -9,23 +9,40 @@ import (
 
 	"github.com/huynhnhanquoc/engine/core/value"
 	"github.com/huynhnhanquoc/engine/core/vm"
+	"github.com/huynhnhanquoc/engine/module/design"
+	"github.com/huynhnhanquoc/engine/render"
+	"github.com/huynhnhanquoc/engine/render/html"
 )
 
 type Folder struct {
 	dir      string
+	root     string // gốc site: khung của một trang tìm từ dir lên tới đây
+	code     string // các file .work của site import được file tới đây: gốc site, hay thư mục của tenant (ImportFrom)
 	once     sync.Once
 	router   *Router
+	page     *html.Page     // content.ui, nil khi thư mục không có
+	design   *render.Design // hình thức của thư mục trên, rồi của chính nó khi open đã đọc design.work
+	files    *html.Files    // CSS và phông các trang đã mở, chung của cả site
 	allow    string
 	err      error
 	children map[string]*Folder
 }
 
 func NewFolder(dir string) *Folder {
-	return &Folder{dir: dir}
+	return &Folder{dir: dir, root: dir, code: dir, design: render.Kit, files: &html.Files{}}
+}
+
+// ImportFrom nới thư mục import được lên folder, thư mục của tenant: các site của nó dùng chung file. Gọi trước request đầu.
+func (f *Folder) ImportFrom(folder string) *Folder {
+	f.code = folder
+	return f
 }
 
 // Handle dẫn request đi theo cây thư mục xuống route đích và trả về value.Value (câu trả lời hoặc lỗi Invalid).
 func (f *Folder) Handle(c *Context, rest string) value.Value {
+	if strings.HasPrefix(rest, html.Folder) {
+		return f.file(c, rest) // chỉ ở gốc path còn / ở đầu; trước mọi guard: trang đăng nhập cũng cần CSS
+	}
 	f.once.Do(f.open)
 	if f.err != nil {
 		return value.Error(f.err)
@@ -45,7 +62,25 @@ func (f *Folder) Handle(c *Context, rest string) value.Value {
 	return f.serveRoute(c)
 }
 
+// file trả lời một file của các trang (html.Files).
+func (f *Folder) file(c *Context, path string) value.Value {
+	switch file, found := f.files.Find(path); {
+	case !found:
+		return NotFound(c, "no route for "+path)
+	case c.req.method != "get" && c.req.method != "head":
+		c.res.notAllowed(c.req.http.Method, path, "GET, HEAD")
+	default:
+		c.res.file(file)
+	}
+	return c.self
+}
+
 func (f *Folder) serveRoute(c *Context) value.Value {
+	c.res.page = f.page
+	if f.page != nil {
+		c.res.about = about(c.passed)
+		c.res.about.Path, c.res.about.Origin = c.req.http.URL.Path, c.req.scheme()+"://"+c.req.http.Host
+	}
 	path := c.req.http.URL.Path
 	route := f.router.route(c.req.method)
 	switch {
@@ -67,6 +102,19 @@ func (f *Folder) serveRoute(c *Context) value.Value {
 		return out
 	}
 	return runHandler(c, route.handler)
+}
+
+// about gộp meta của các router đã đi qua, từ gốc xuống: thư mục sâu hơn nói sau, từng khoá.
+func about(passed []*Router) (head html.Head) {
+	for _, r := range passed {
+		if title, _ := r.meta.Get("title"); title.IsString() {
+			head.Title = title.String()
+		}
+		if description, _ := r.meta.Get("description"); description.IsString() {
+			head.Description = description.String()
+		}
+	}
+	return head
 }
 
 func runGuards(c *Context, list []value.Value, name string) value.Value {
@@ -93,29 +141,42 @@ func (f *Folder) open() {
 		return
 	}
 	f.children = map[string]*Folder{}
-	found := false
+	found, drawn, designed := false, false, false
 	for _, e := range entries {
 		name := e.Name()
 		switch {
 		case !e.IsDir():
 			found = found || name == "router.work"
+			drawn = drawn || name == "content.ui"
+			designed = designed || name == "design.work"
 		case strings.HasPrefix(name, "_"), strings.HasPrefix(name, ".") && name != ".well-known":
 		default:
-			f.children[name] = NewFolder(filepath.Join(f.dir, name))
+			f.children[name] = &Folder{dir: filepath.Join(f.dir, name), root: f.root, code: f.code, files: f.files}
 		}
+	}
+	if designed {
+		if f.design, f.err = design.Read(f.code, filepath.Join(f.dir, "design.work"), f.design); f.err != nil {
+			return
+		}
+	}
+	for _, child := range f.children {
+		child.design = f.design
 	}
 	f.router = &Router{}
 	if found {
-		f.router, f.err = read(filepath.Join(f.dir, "router.work"))
+		f.router, f.err = read(f.code, filepath.Join(f.dir, "router.work"))
+	}
+	if f.err == nil && drawn {
+		f.page, f.err = html.Open(f.dir, f.root, f.design, f.files)
 	}
 	if f.err == nil {
 		f.allow = f.router.allow()
 	}
 }
 
-func read(file string) (*Router, error) {
+func read(root, file string) (*Router, error) {
 	library := &Library{}
-	result := vm.New().Library("router", value.Struct(library)).Run(file)
+	result := vm.New().Library("router", value.Struct(library)).Root(root).Run(file)
 	if result.IsInvalid() {
 		return nil, result.Error()
 	}

@@ -25,7 +25,7 @@ func TestRefusedWritingSaysWhatToWrite(t *testing.T) {
 		{`return { set a(v) { } };`, "1:10", "Kitwork has no set " + getter},
 		{`return { get "a b"() { } };`, "1:10", "Kitwork has no get " + getter},
 		{`return { get ["a"]() { } };`, "1:10", "Kitwork has no get " + getter},
-		{`return { get a, b };`, "1:14", `expected }, found "a"`}, // thiếu một dấu phẩy, không phải getter
+		{`return { get a, b };`, "1:14", `a comma is missing before "a"`}, // không phải getter
 		{`return { async run() { } };`, "1:10", "Kitwork has no async: an engine call waits by itself"},
 		{`return { *run() { } };`, "1:10", "Kitwork has no generator: give back an array"},
 

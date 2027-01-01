@@ -88,6 +88,56 @@ func (p *parser) expect(text string) Token {
 	return p.take()
 }
 
+// close đọc dấu đóng của danh sách mở ở token thứ open. Danh sách có đóng mà chỗ này là một phần tử nữa, thì cái thiếu là
+// dấu phẩy, không phải dấu đóng.
+func (p *parser) close(open int, text string) {
+	next := p.startsValue()
+	if text == "}" {
+		next = p.startsKey()
+	}
+	if next && p.tokens[p.closing[open]].Text == text {
+		p.fail(p.peek().Pos, "a comma is missing before %s", describe(p.peek()))
+	}
+	p.expect(text)
+}
+
+// startsValue nói một giá trị bắt đầu được ở đây; chỉ cho lời báo.
+func (p *parser) startsValue() bool {
+	switch t := p.peek(); t.Kind {
+	case String, Number, TemplateFull, TemplateHead:
+		return true
+	case Name:
+		switch t.Text {
+		case "true", "false", "null", "undefined", "NaN", "Infinity", "new", "function", "typeof":
+			return true
+		}
+		return !reserved[t.Text]
+	case Punct:
+		return t.Text == "{" || t.Text == "[" || t.Text == "(" || t.Text == "!" || t.Text == "..."
+	}
+	return false
+}
+
+// startsKey nói một khoá bắt đầu ở đây; chỉ cho lời báo. Ở dòng sau, b = 2 hay b() là một câu của khối ngoài, không phải khoá.
+func (p *parser) startsKey() bool {
+	t, next := p.peek(), p.peekAt(1)
+	switch {
+	case p.is("..."):
+		return true
+	case t.Kind == String || t.Kind == Number:
+		return next.Kind == Punct && next.Text == ":"
+	case t.Kind != Name:
+		return false
+	case next.Kind == Punct && next.Text == ":":
+		return true
+	case reserved[t.Text]:
+		return false
+	case next.Kind == Punct && (next.Text == "," || next.Text == "}"):
+		return true
+	}
+	return !t.Newline && (next.Kind == Name || next.Kind == Punct && (next.Text == "=" || next.Text == "("))
+}
+
 // describe là một token cho lời báo.
 func describe(t Token) string {
 	switch t.Kind {
@@ -160,6 +210,7 @@ func (p *parser) importDeclaration() *Import {
 		p.expect("as")
 		imp.Namespace = p.name("a name for the module")
 	case p.accept("{"):
+		open := p.at - 1
 		for !p.is("}") {
 			t := p.peek()
 			name := p.name("a name the module gives")
@@ -173,7 +224,7 @@ func (p *parser) importDeclaration() *Import {
 				break
 			}
 		}
-		p.expect("}")
+		p.close(open, "}")
 	default:
 		p.fail(p.peek().Pos, `import takes a name, { names }, * as name, or the module alone: import { website } from "application"`)
 	}
@@ -463,6 +514,7 @@ func (p *parser) pattern(assigned bool) *Pattern {
 	if p.is("[") {
 		return p.listPattern(assigned)
 	}
+	open := p.at
 	pattern := &Pattern{Pos: p.expect("{").Pos}
 	for !p.is("}") {
 		t := p.peek()
@@ -499,7 +551,7 @@ func (p *parser) pattern(assigned bool) *Pattern {
 			break
 		}
 	}
-	p.expect("}")
+	p.close(open, "}")
 	return pattern
 }
 
@@ -530,6 +582,7 @@ func (p *parser) target(property *PatternProperty, assigned bool) {
 
 // listPattern là [a, , b = 1, { c }, ...rest]: một chỗ trống bỏ qua phần tử ấy.
 func (p *parser) listPattern(assigned bool) *Pattern {
+	open := p.at
 	pattern := &Pattern{Pos: p.expect("[").Pos, List: true}
 	for i := 0; !p.is("]"); i++ {
 		if p.accept(",") {
@@ -546,7 +599,7 @@ func (p *parser) listPattern(assigned bool) *Pattern {
 			break
 		}
 	}
-	p.expect("]")
+	p.close(open, "]")
 	return pattern
 }
 
@@ -802,6 +855,7 @@ func (p *parser) function(at Pos) (*Arrow, Pos) {
 
 // parameters là (a, b = 1, { c }, ...rest) của một hàm.
 func (p *parser) parameters() []Parameter {
+	open := p.at
 	p.expect("(")
 	var parameters []Parameter
 	for !p.is(")") {
@@ -828,7 +882,7 @@ func (p *parser) parameters() []Parameter {
 			break
 		}
 	}
-	p.expect(")")
+	p.close(open, ")")
 	return parameters
 }
 
@@ -1075,7 +1129,10 @@ func (p *parser) postfix() Expression {
 			p.take()
 			e = &Index{Pos: t.Pos, Object: e, Index: p.assignment(), Optional: optional}
 			if t.Newline && p.is(",") {
-				p.fail(t.Pos, "this [ goes on with the line above, as in JavaScript: end that line with ;")
+				p.fail(t.Pos, "this [ goes on with the line above, as in JavaScript: end that line with ;, or with , in a list")
+			}
+			if _, row := e.(*Index).Object.(*Array); row && p.is(",") { // [[1, 2] [3, 4]]
+				p.fail(t.Pos, "a comma is missing before %s", describe(t))
 			}
 			p.oneExpression()
 			p.expect("]")
@@ -1090,6 +1147,7 @@ func (p *parser) postfix() Expression {
 
 // arguments đọc các đối số tới ), một ...list trong chúng là một Spread: dấu phẩy cuối được, như JavaScript.
 func (p *parser) arguments() []Expression {
+	open := p.at - 1
 	var list []Expression
 	for !p.is(")") {
 		if t := p.peek(); p.accept("...") {
@@ -1101,7 +1159,7 @@ func (p *parser) arguments() []Expression {
 			break
 		}
 	}
-	p.expect(")")
+	p.close(open, ")")
 	return list
 }
 
@@ -1198,6 +1256,7 @@ func (p *parser) template() Expression {
 
 // array là [a, b]: không dấu phẩy cuối (luật của Kitwork), không lỗ ([1, , 2]).
 func (p *parser) array() Expression {
+	open := p.at
 	e := &Array{Pos: p.take().Pos}
 	for !p.is("]") {
 		if p.is(",") {
@@ -1215,13 +1274,14 @@ func (p *parser) array() Expression {
 			p.fail(p.peek().Pos, "an array takes no comma after its last item")
 		}
 	}
-	p.expect("]")
+	p.close(open, "]")
 	return e
 }
 
 // object là { a: 1, b, "c": 2, 3: x, ...o }: dấu phẩy cuối được; một ...o là một Property có Value *Spread, không khoá;
 // [k]: v là một khoá tính lúc chạy (Computed). Phương thức không có: viết hàm mũi tên.
 func (p *parser) object() Expression {
+	open := p.at
 	e := &Object{Pos: p.take().Pos}
 	for !p.is("}") {
 		t := p.peek()
@@ -1276,6 +1336,9 @@ func (p *parser) object() Expression {
 			if reserved[key] {
 				p.fail(t.Pos, "%s is a word of the language: write %s: value", key, key)
 			}
+			if next := p.peek(); !next.Newline && (p.is("=") || p.startsValue() && !p.startsKey()) {
+				p.fail(next.Pos, "expected : after the key %q", key)
+			}
 			e.Properties = append(e.Properties, Property{Pos: t.Pos, Key: key, Value: &Identifier{Pos: t.Pos, Name: key}, Shorthand: true})
 		default:
 			p.fail(p.peek().Pos, "expected : after the key %q", key)
@@ -1284,6 +1347,6 @@ func (p *parser) object() Expression {
 			break
 		}
 	}
-	p.expect("}")
+	p.close(open, "}")
 	return e
 }

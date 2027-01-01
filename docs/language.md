@@ -84,7 +84,8 @@ return vat(200) + currency;
 - Lấy theo tên `{ vat }`, đổi tên `{ vat as tax }`, hay cả file `import * as price from "./price.work"`. Không có
   `export default`.
 - Nó chạy một lần, trước thân của file import nó, dù nhiều file cùng import. Thứ nó đưa ra chỉ đọc ngay từ đó.
-- Hai file import lẫn nhau là lỗi. Import ra ngoài thư mục của site cũng vậy.
+- Hai file import lẫn nhau là lỗi. Import ra ngoài thư mục của tenant, `apps/<tenant>/`, cũng vậy: các site của một tenant
+  dùng chung file được, hai tenant thì không.
 - File được import dùng được đúng những thư viện mà file import nó dùng được.
 
 ## 2. Giá trị

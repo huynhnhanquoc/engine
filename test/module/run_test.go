@@ -1,10 +1,10 @@
 package module_test
 
 import (
-	"context"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -16,10 +16,8 @@ import (
 	"github.com/huynhnhanquoc/engine"
 	"github.com/huynhnhanquoc/engine/core/value"
 	"github.com/huynhnhanquoc/engine/core/vm"
+	"github.com/huynhnhanquoc/engine/host"
 	"github.com/huynhnhanquoc/engine/module/application"
-	"github.com/huynhnhanquoc/engine/module/command"
-	"github.com/huynhnhanquoc/engine/module/database"
-	"github.com/huynhnhanquoc/engine/module/schedule"
 	"github.com/huynhnhanquoc/engine/module/website"
 )
 
@@ -40,9 +38,9 @@ func (l *serverLibrary) Keep(v value.Value) value.Value {
 	return value.Undefined()
 }
 
-func (l *serverLibrary) Application(options ...value.Value) *application.Application {
+func (l *serverLibrary) Application(options ...value.Value) value.Value {
 	app := application.New(options...)
-	l.lastApp = app
+	l.lastApp, _ = value.As[application.Application](app)
 	return app
 }
 
@@ -119,25 +117,22 @@ const app = application();
 		t.Fatal(err)
 	}
 	library := &serverLibrary{}
-	result, err := vm.Read(file).
-		Library("application", value.Struct(library)).
-		Library("website", value.Struct(&website.Library{})).
-		Library("database", value.Struct(&database.Library{})).
-		Library("schedule", value.Struct(&schedule.Library{})).
-		Library("command", value.Struct(&command.Library{})).
-		Run()
-	if err != nil {
-		t.Fatal(err)
+	result := vm.New().Libraries(testLibraries).Library("application", value.Struct(library)).Run(file)
+	if result.IsInvalid() {
+		t.Fatal(result.Error())
 	}
 	if app, ok := value.As[application.Application](result); ok {
-		result.FreezeShared()
 		return app, library, port
 	}
-	w, ok := value.As[website.Website](result)
-	if !ok {
+	if _, ok := value.As[website.Website](result); !ok {
 		t.Fatalf("the file returned %s, not the application or website", result.Typeof())
 	}
-	app := library.lastApp.Website(w).Run()
+	app := library.lastApp
+	if app.Config.Website == nil {
+		if out := app.Website(result); out.IsInvalid() {
+			t.Fatal(out.Error())
+		}
+	}
 	value.Struct(app).FreezeShared()
 	if !library.keptApp.IsUndefined() {
 		library.keptApp.FreezeShared()
@@ -154,27 +149,14 @@ func start(t *testing.T, source string) (string, *serverLibrary) {
 // startIn là start với application.work ở thư mục dir: thư mục routes trả tính từ dir.
 func startIn(t *testing.T, dir, source string) (string, *serverLibrary) {
 	t.Helper()
-	app, library, port := loadIn(t, dir, source)
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- engine.Serve(ctx, app, dir) }()
-	t.Cleanup(func() {
-		cancel()
-		if err := <-done; err != nil {
-			t.Errorf("Run: %v", err)
-		}
-	})
-	base := "http://127.0.0.1:" + strconv.Itoa(port)
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		if c, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
-			c.Close()
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the website never listened")
-		}
+	app, library, _ := loadIn(t, dir, source)
+	handler, err := website.Handler(app.Config.Website, host.New(dir))
+	if err != nil {
+		t.Fatal(err)
 	}
-	return base, library
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	return server.URL, library
 }
 
 // get là một request GET tới base+path với Host host ("" là 127.0.0.1), không đi theo chuyển hướng: mã, thân, Location.
@@ -292,8 +274,8 @@ return web;`)
 		{"/throws", `request has no key "nothing"`},
 		{"/number", `application.website.guard returned number: a guard returns context.next()`},
 		{"/response", `context.response is read after the response is sent`},
-		{"/website", `website was loaded by the engine and is read only now`},
-		{"/application", `application was loaded by the engine and is read only now`},
+		{"/website", `website is read only now: it was handed to its parent, or its file finished loading`},
+		{"/application", `application is read only now: it was handed to its parent, or its file finished loading`},
 		{"/refuse302", `context.status(302).error(…): a refusal is a 4xx`},
 		{"/redirect404", `context.status(404).redirect(…): a redirect is a 3xx`},
 		{"/status200", `context.status(200): a guard answers with 3xx then redirect(url), or 4xx then error(reason)`},
@@ -327,97 +309,85 @@ func TestRunAtOnce(t *testing.T) {
 	}
 }
 
-func TestRunStops(t *testing.T) {
-	app, _, port := load(t, "const web = website();\nweb.listen(\"127.0.0.1:PORT\");\nreturn web;")
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- engine.Serve(ctx, app, "") }()
-	address := "127.0.0.1:" + strconv.Itoa(port)
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		if c, err := net.Dial("tcp", address); err == nil {
-			c.Close()
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the website never listened")
-		}
-	}
-	cancel()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Errorf("Run after its context stopped: %v, want nil", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("Run did not return after its context stopped")
-	}
-	if c, err := net.Dial("tcp", address); err == nil {
-		c.Close()
-		t.Error("the port is still open after Run returned")
-	}
-}
-
-func TestRunErrors(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "application.work")
-	os.WriteFile(file, []byte("import { application } from \"application\";\nimport { website } from \"website\";\nreturn application().website(website().listen(\"127.0.0.1:1\")).run();"), 0o644)
-	result, err := vm.Read(file).
-		Library("application", value.Struct(&application.Library{})).
-		Library("website", value.Struct(&website.Library{})).
-		Run()
-	if err != nil {
-		t.Fatal(err)
-	}
-	unloaded, _ := value.As[application.Application](result)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	if err := engine.Serve(ctx, unloaded, ""); err == nil || !strings.Contains(err.Error(), "application: Start serves a loaded application") {
-		t.Errorf("not loaded: %v", err)
-	}
-
-	app, _, _ := load(t, "return website();")
-	if err := engine.Serve(ctx, app, ""); err == nil || err.Error() != "application.website: end the statement with .listen(443, 80)" {
-		t.Errorf("no address: %v", err)
-	}
-
+// Mở cổng tất cả hoặc không: một cổng đã có người giữ thì các cổng kia đóng lại. Nhánh hay chữ engine chưa làm là lỗi
+// trước khi mở cổng nào.
+func TestServeErrors(t *testing.T) {
 	taken, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer taken.Close()
-	app, _, port := load(t, "const web = website();\nweb.listen(\"127.0.0.1:PORT\", \""+taken.Addr().String()+"\");\nreturn web;")
-	if err := engine.Serve(ctx, app, ""); err == nil || !strings.Contains(err.Error(), "website: listen "+taken.Addr().String()) {
-		t.Errorf("a taken port: %v", err)
-	}
-	if c, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
-		c.Close()
-		t.Error("the port opened before the taken one is still open")
+	for _, c := range []struct{ source, want string }{
+		{"return website().listen(\"127.0.0.1:PORT\", \"" + taken.Addr().String() + "\");", "listen " + taken.Addr().String()},
+		{`return website().ssl((c) => true).listen("127.0.0.1:PORT");`, "application.website.ssl: this engine does not serve it yet"},
+		{`return website({ concurrency: 4 }).listen("127.0.0.1:PORT");`, "application.website.concurrency: this engine does not serve it yet"},
+		{`return website().memory((c) => "1mb").listen("127.0.0.1:PORT");`, "application.website.memory with a function"},
+		{`return app.schedule(schedule().run(".schedules")).website(website().listen("127.0.0.1:PORT"));`, "application.schedule: this engine does not run"},
+		{`return app.database(database({ port: 5445, password: "x" }).open(".database"));`, "application.database: this engine does not serve"},
+	} {
+		app, _, port := load(t, c.source)
+		if err := application.Serve(app, host.New(t.TempDir())); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want %q", c.source, err, c.want)
+		}
+		if conn, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
+			conn.Close()
+			t.Errorf("%s: a port is still open", c.source)
+		}
 	}
 }
 
-func TestRunAfterTheApplicationIsLoaded(t *testing.T) {
-	port := freePort(t)
-	file := filepath.Join(t.TempDir(), "application.work")
-	source := `import { application, keep } from "application";
+// Engine.Run từ một application.work thật trả lời trên cổng của nó, trang có content.ui.
+func TestEngineServes(t *testing.T) {
+	dir, port := t.TempDir(), freePort(t)
+	writeFiles(t, dir, map[string]string{
+		"application.work": `import { application } from "application";
 import { website } from "website";
-const web = website().listen("127.0.0.1:` + strconv.Itoa(port) + `");
-keep(web);
-return application().website(web).run();`
-	if err := os.WriteFile(file, []byte(source), 0o644); err != nil {
+return application().website(website().routes((context) => "apps/shop/" + context.request.hostname).listen("127.0.0.1:` + strconv.Itoa(port) + `")).run();`,
+		"apps/shop/a.vn/router.work": `import { router } from "router";
+return router({ meta: { title: "Quán" } }).get((context) => context.view({ name: "<An>" }));`,
+		"apps/shop/a.vn/content.ui": `<content>Chào {{ name }}</content>`,
+	})
+	go engine.Run(filepath.Join(dir, "application.work")) // chạy tới khi tiến trình test hết: engine không dừng êm (luật 3)
+	base := "http://127.0.0.1:" + strconv.Itoa(port)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if c, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
+			c.Close()
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatal("the website never listened")
+		}
+	}
+	status, body, header := fetch(t, "GET", base+"/", "A.vn:80")
+	if status != 200 || !strings.Contains(body, "<title>Quán</title>") || !strings.Contains(body, ">Chào &lt;An&gt;</main>") ||
+		header.Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Errorf("got %d %q %v", status, body, header)
+	}
+}
+
+// Host lạ không để lại gì trong bộ nhớ, và một thư mục chỉ có một site dù tên được viết khác đi.
+func TestSiteNamesDoNotPile(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{"apps/shop/a.vn/router.work": routeOf(`route.get((context) => context.text("a"));`)})
+	app, _, _ := loadIn(t, dir, `return website().routes((context) => "apps/shop/" + context.request.hostname).listen("127.0.0.1:PORT");`)
+	h := host.New(dir)
+	handler, err := website.Handler(app.Config.Website, h)
+	if err != nil {
 		t.Fatal(err)
 	}
-	library := &serverLibrary{}
-	result, err := vm.Read(file).
-		Library("application", value.Struct(library)).
-		Library("website", value.Struct(&website.Library{})).
-		Run()
-	if err != nil || library.kept == nil {
-		t.Fatalf("%v, kept %v", err, library.kept)
+	for name, want := range map[string]int{"a.vn": 200, "A.VN": 200, "a.vn.": 404, "a.vn..": 404, "b.vn": 404, "a.vn ": 404} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Host = name
+		w := httptest.NewRecorder()
+		if handler.ServeHTTP(w, r); w.Code != want {
+			t.Errorf("Host %q: got %d, want %d", name, w.Code, want)
+		}
 	}
-	result.FreezeShared()
-	app, _ := value.As[application.Application](result)
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
-	if err := engine.Serve(ctx, app, ""); err != nil {
-		t.Errorf("Start of a loaded application: %v", err)
+	tenant, _ := h.Tenants().Find("shop")
+	sites := 0
+	for range tenant.Sites.All() {
+		sites++
+	}
+	if sites != 1 {
+		t.Errorf("%d sites are kept, want 1", sites)
 	}
 }

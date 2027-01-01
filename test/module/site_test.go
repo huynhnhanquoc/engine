@@ -358,7 +358,7 @@ return web;`)
 		{"GET", "/function", 500, "Internal Server Error", "", "context.json(data): function has no JSON"},
 		{"GET", "/status", 500, "Internal Server Error", "", "RANGE context.status(700): a status is from 200 to 599"},
 		{"GET", "/redirect-text", 500, "Internal Server Error", "", "context.status(302).text(…): a 3xx is a redirect"},
-		{"GET", "/frozen", 500, "Internal Server Error", "", "router was loaded by the engine and is read only now"},
+		{"GET", "/frozen", 500, "Internal Server Error", "", "router is read only now: it was handed to its parent, or its file finished loading"},
 		{"GET", "/hits", 500, "Internal Server Error", "", "cannot assign to a variable this function holds"},
 		{"GET", "/host-text", 500, "Internal Server Error", "", "context.text answers in a site: a guard of the host says next(), error(reason) or redirect(url)"},
 	} {

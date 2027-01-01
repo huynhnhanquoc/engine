@@ -46,5 +46,3 @@ func New(options ...value.Value) value.Value {
 // cái là một Sharer) để những gì chúng giữ cũng đóng băng.
 func (a *Application) Share() []value.Value { a.shared = true; return value.Held(a) }
 func (a *Application) Shared() bool         { return a.shared }
-
-func (a *Application) Runing() bool { return a.run }

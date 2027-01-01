@@ -30,7 +30,7 @@ return application({ memory: "2gb" }).website(web).run();`))
 		t.Fatal(err)
 	}
 	runWord, _ := value.WordsOf(e.Application()).Word("run")
-	if r := runWord(e.Application(), nil); !r.IsInvalid() || !strings.Contains(r.Error().Error(), "read only now") {
+	if r := runWord(e.Application(), nil, nil); !r.IsInvalid() || !strings.Contains(r.Error().Error(), "read only now") {
 		t.Errorf("a word written on the application after Load is not refused: the blueprint is not frozen: %v", r.Error())
 	}
 }
@@ -79,7 +79,7 @@ const app = application();
 			`application.schedule: set the folders with .run(".schedules")`},
 		{"command not closed", "return app.command(command(\"kitcli\")).check();",
 			`application.command: set the commands with .execute({ … })`},
-		{"a wrong value", "return app.website(website().concurrency(0).listen(443)).check();", "application.website.concurrency:"},
+		{"a wrong value", "return app.website(website().concurrency(0).listen(443)).check();", "website.concurrency takes a whole number"},
 		{"no run nor check", "return app;", "end with return app.run(), or return app.check()"},
 		{"run and check", "return app.run().check();", "not both"},
 		{"run with an argument", "return app.run(5);", "application.run() takes no argument"},

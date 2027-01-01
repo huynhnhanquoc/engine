@@ -1,11 +1,9 @@
 package module_test
 
 import (
-	"context"
 	"strings"
 	"testing"
 
-	"github.com/huynhnhanquoc/engine"
 	"github.com/huynhnhanquoc/engine/core/value"
 	"github.com/huynhnhanquoc/engine/module/application"
 )
@@ -37,14 +35,14 @@ return application({ memory: "2gb", timezone: "Asia/Ho_Chi_Minh" }).website(web)
 
 func TestApplicationWrongTypes(t *testing.T) {
 	for _, c := range []struct{ body, want string }{
-		{`app.memory(2048);`, `application.memory takes a string, got number`},
-		{`app.memory();`, `application.memory takes 1 argument, got 0`},
+		{`app.memory(2048);`, `application.memory: a size is a string like "512kb", "64mb" or "2gb", got number`},
+		{`app.memory();`, `application.memory: a size is a string like "512kb", "64mb" or "2gb", got undefined`},
 		{`app.timezone(7);`, `application.timezone takes a string, got number`},
-		{`app.timezone();`, `application.timezone takes 1 argument, got 0`},
-		{`app.website(123);`, `application.website takes website, got number`},
-		{`app.website(null);`, `application.website takes website, got object`},
-		{`app.website(database());`, `application.website takes website, got database`},
-		{`app.database(website());`, `application.database takes database, got website`},
+		{`app.timezone();`, `application.timezone takes a string, got undefined`},
+		{`app.website(123);`, `application.website takes website(…), got number`},
+		{`app.website(null);`, `application.website takes website(…), got object`},
+		{`app.website(database());`, `application.website takes website(…), got object`},
+		{`app.database(website());`, `application.database takes database(…), got object`},
 		{`app.run(5);`, `application.run() takes no argument`},
 	} {
 		if _, err := run(t, c.body); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -61,13 +59,7 @@ func TestApplicationStartChecksValues(t *testing.T) {
 		{`return app.timezone("Local").check();`, `application.timezone: "Local" is no time zone`},
 		{`return app.timezone("").check();`, `application.timezone: "" is no time zone`},
 	} {
-		result, err := run(t, c.body)
-		if err != nil {
-			t.Fatalf("%s: unexpected load error: %v", c.body, err)
-		}
-		result.FreezeShared()
-		app, _ := value.As[application.Application](result)
-		if err := engine.Serve(context.Background(), app, ""); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := run(t, c.body); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: got %v, want %q", c.body, err, c.want)
 		}
 	}

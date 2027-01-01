@@ -98,6 +98,10 @@ func (a *Application) Command(v value.Value) value.Value {
 	return value.Struct(a)
 }
 
+// Run và Check là chữ cuối của application.work: chỉ ghi động từ, Engine làm theo nó.
+
+func (a *Application) Run(arguments ...value.Value) value.Value { return a.end("run", arguments) }
+
 func (a *Application) Check(arguments ...value.Value) value.Value { return a.end("check", arguments) }
 
 func (a *Application) end(verb string, arguments []value.Value) value.Value {

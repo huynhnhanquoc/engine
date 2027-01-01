@@ -1,16 +1,11 @@
 package module_test
 
 import (
-	"context"
-	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/huynhnhanquoc/engine"
 	"github.com/huynhnhanquoc/engine/core/value"
 	"github.com/huynhnhanquoc/engine/core/vm"
 	"github.com/huynhnhanquoc/engine/module/application"
@@ -42,7 +37,11 @@ const app = application();
 	if err := os.WriteFile(file, []byte(header+body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return vm.Read(file).Libraries(testLibraries).Run()
+	result := vm.New().Libraries(testLibraries).Run(file)
+	if result.IsInvalid() {
+		return result, result.Error()
+	}
+	return result, nil
 }
 
 func TestWebsiteWords(t *testing.T) {
@@ -113,8 +112,8 @@ func TestWebsiteSettingsAreItsWords(t *testing.T) {
 func TestWebsiteWrongNames(t *testing.T) {
 	for _, c := range []struct{ body, want string }{
 		{`return website({ concurency: 16 });`, `7:8: website has no key "concurency": certificates, concurrency,`},
-		{`website({ port: 80 });`, `website has no key "port": port is set by calling .port(…)`},
-		{`website({ listen: 443 });`, `website has no key "listen": listen is set by calling .listen(…)`},
+		{`website({ port: 80 });`, `website has no key "port": the addresses go to .listen(443, 80)`},
+		{`website({ listen: 443 });`, `website has no key "listen": the addresses go to .listen(443, 80)`},
 		{`website(443);`, `website(…) takes website() or website({ … })`},
 		{`website(1, 2);`, `website(…) takes website() or website({ … })`},
 		{`website().nothing(1);`, `website has no word "nothing"`},
@@ -127,53 +126,39 @@ func TestWebsiteWrongNames(t *testing.T) {
 
 func TestRunChecksValues(t *testing.T) {
 	for _, c := range []struct{ chain, want string }{
-		{`.certificates(5)`, `application.website.certificates: the folder of the TLS certificates, like ".certificates", got number`},
-		{`.certificates("")`, `application.website.certificates: the folder of the TLS certificates, like ".certificates", got string`},
-		{`.concurrency(0)`, `application.website.concurrency: the most requests a site runs at once, a whole number like 16, got number`},
-		{`.concurrency(1.5)`, `application.website.concurrency:`},
-		{`.concurrency("16")`, `application.website.concurrency: the most requests a site runs at once, a whole number like 16, got string`},
-		{`.concurrency(2000000)`, `application.website.concurrency:`},
-		{`.memory("64MB")`, `application.website.memory: "64MB" is not a size: write "512kb", "64mb" or "2gb", or a function (context) => size`},
-		{`.memory(64)`, `application.website.memory: a size is a string like "512kb", "64mb" or "2gb", got number`},
-		{`.energy(-1)`, `application.website.energy: a whole number of instructions like 10000000`},
-		{`.warm("yes")`, `application.website.warm: true, false, or a function (context) => boolean, got string`},
-		{`.ssl(true)`, `application.website.ssl: a function (context) => boolean, got boolean`},
-		{`.guard((context) => 1, 5)`, `application.website.guard[1]: a function (context) => …, got number`},
-		{`.routes("")`, `application.website.routes: the folder of the site`},
-		{`.routes("../shop")`, `application.website.routes: "../shop" is not a folder below the folder of application.work`},
-		{`.routes("apps/../shop")`, `application.website.routes: "apps/../shop" is not a folder below`},
-		{`.routes("./apps/shop")`, `application.website.routes: "./apps/shop" is not a folder below`},
-		{`.routes("apps/shop/")`, `application.website.routes: "apps/shop/" is not a folder below`},
-		{`.routes(".")`, `application.website.routes: "." is not a folder below`},
-		{`.routes("/apps/shop")`, `application.website.routes: "/apps/shop" is not a folder below`},
-		{`.success("x")`, `application.website.success[0]: a function (context) => …, got string`},
-		{`.error(1)`, `application.website.error[0]: a function (context) => …, got number`},
-		{`.finally(true)`, `application.website.finally[0]: a function (context) => …, got boolean`},
-		{`.concurrency("x").warm("y")`, `application.website.concurrency:`},
+		{`.certificates(5)`, `website.certificates takes the folder of the TLS certificates, like ".certificates", got number`},
+		{`.certificates("")`, `website.certificates takes the folder of the TLS certificates, like ".certificates", got string`},
+		{`.concurrency(0)`, `website.concurrency takes a whole number from 1 to 1000000, got 0`},
+		{`.concurrency(1.5)`, `website.concurrency takes`},
+		{`.concurrency("16")`, `website.concurrency takes the most requests a site runs at once, a whole number like 16, got string`},
+		{`.concurrency(2000000)`, `website.concurrency takes`},
+		{`.memory("64MB")`, `website.memory: "64MB" is not a size: write "512kb", "64mb" or "2gb", or a function (context) => size`},
+		{`.memory(64)`, `website.memory: a size is a string like "512kb", "64mb" or "2gb", got number`},
+		{`.energy(-1)`, `website.energy takes a whole number of instructions like 10000000`},
+		{`.warm("yes")`, `website.warm takes true, false, or a function (context) => boolean, got string`},
+		{`.ssl(true)`, `website.ssl takes a function (context) => boolean, got boolean`},
+		{`.guard((context) => 1, 5)`, `website.guard[1] takes a function, (context) => …, got number`},
+		{`.routes("")`, `website.routes: the folder of the site`},
+		{`.routes("../shop")`, `website.routes: "../shop" is not a folder below the folder of application.work`},
+		{`.routes("apps/../shop")`, `website.routes: "apps/../shop" is not a folder below`},
+		{`.routes("./apps/shop")`, `website.routes: "./apps/shop" is not a folder below`},
+		{`.routes("apps/shop/")`, `website.routes: "apps/shop/" is not a folder below`},
+		{`.routes(".")`, `website.routes: "." is not a folder below`},
+		{`.routes("/apps/shop")`, `website.routes: "/apps/shop" is not a folder below`},
+		{`.success("x")`, `website.success[0] takes a function, (context) => …, got string`},
+		{`.error(1)`, `website.error[0] takes a function, (context) => …, got number`},
+		{`.finally(true)`, `website.finally[0] takes a function, (context) => …, got boolean`},
+		{`.concurrency("x").warm("y")`, `website.concurrency takes`},
 	} {
-		app, _, port := load(t, "const web = website()"+c.chain+`;
-web.listen("127.0.0.1:PORT");
-return web;`)
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		err := engine.Serve(ctx, app, "")
-		cancel()
-		if err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := run(t, "return website()"+c.chain+";"); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: got %v, want %q", c.chain, err, c.want)
-		}
-		if conn, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
-			conn.Close()
-			t.Errorf("%s: a port is open after Run refused the website", c.chain)
 		}
 	}
 	for _, c := range []struct{ body, want string }{
-		{`web.listen("127.0.0.1:PORT", 70000);`, `application.website.listen[1]: port 70000 is not an integer from 1 to 65535`},
-		{`web.port("shop.vn");`, `application.website.listen[0]: "shop.vn" is not an address`},
+		{`web.listen("127.0.0.1:8080", 70000);`, `website.listen[1]: port 70000 is not an integer from 1 to 65535`},
+		{`web.port("shop.vn");`, `website.listen[0]: "shop.vn" is not an address`},
 	} {
-		app, _, _ := load(t, "const web = website();\n"+c.body+"\nreturn web;")
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		err := engine.Serve(ctx, app, "")
-		cancel()
-		if err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := run(t, "const web = website();\n"+c.body+"\nreturn web;"); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: got %v, want %q", c.body, err, c.want)
 		}
 	}

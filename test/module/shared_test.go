@@ -43,8 +43,8 @@ func TestALoadedBlueprintTakesNoWord(t *testing.T) {
 		samples          map[string]string
 		want             string
 	}{
-		{"web", "/website/", wordsOf(&website.Website{}), websiteSamples, "website was loaded by the engine and is read only now"},
-		{"app", "/application/", wordsOf(&application.Application{}), applicationSamples, "application was loaded by the engine and is read only now"},
+		{"web", "/website/", wordsOf(&website.Website{}), websiteSamples, "website is read only now: it was handed to its parent, or its file finished loading"},
+		{"app", "/application/", wordsOf(&application.Application{}), applicationSamples, "application is read only now: it was handed to its parent, or its file finished loading"},
 	} {
 		for _, word := range door.words {
 			sample, found := door.samples[word]

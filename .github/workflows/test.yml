@@ -1,0 +1,66 @@
+name: Test
+
+# Every push is checked from a fresh checkout, on Linux and on Windows: what only works in the folder
+# where it was written is red here. Windows turns LF into CRLF at checkout, and a file the engine
+# embeds or a test compares byte by byte must not change (.gitattributes, 01/01/2027).
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: engine
+
+    steps:
+      - name: Checkout the engine
+        uses: actions/checkout@v7
+        with:
+          path: engine
+
+      # go.mod replaces github.com/huynhnhanquoc/sqlitewire with ../sqlitewire. Its master, not a pinned
+      # commit: a change there that breaks the engine is to be seen.
+      - name: Checkout sqlitewire
+        uses: actions/checkout@v7
+        with:
+          repository: huynhnhanquoc/sqlitewire
+          path: sqlitewire
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+
+      # test/javascript asks node what JavaScript answers, and skips that without node.
+      - name: Set up node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: go vet
+        run: go vet ./...
+
+      # One test measures time, so it runs alone, after the others.
+      - name: go test
+        run: go test -skip TestEnergyEndsTheEngineWork ./...
+
+      - name: go test, the one that measures time
+        run: go test -run TestEnergyEndsTheEngineWork ./test/runtime

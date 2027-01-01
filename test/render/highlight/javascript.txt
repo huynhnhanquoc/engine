@@ -1,0 +1,274 @@
+// Giỏ hàng phía trình duyệt cho quán cà phê: một module, không framework.
+import { formatMoney, parseMoney } from "./money.js";
+import * as storage from "./storage.js";
+
+const TAX_RATE = 0.08;
+const EMAIL = /^[\w.+-]+@[\w-]+\.[a-z]{2,}$/i;
+const PHONE = /^(?:\+84|0)[35789]\d{8}$/;
+const SLASHES = /[/\\]+/g;
+const LIMITS = { items: 0x40, quantity: 0b1100, note: 0o777, total: 50_000_000, epsilon: 1e-9 };
+const COUNTER_START = 9_007_199_254_740_993n;
+
+/**
+ * Tính tổng một giỏ hàng, đã gồm thuế.
+ * @param {Array<{price: number, quantity: number}>} items
+ * @returns {number}
+ */
+export function total(items, { discount = 0, tax = TAX_RATE } = {}) {
+  const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  return Math.round((subtotal - discount) * (1 + tax) * 100) / 100;
+}
+
+export class Cart extends EventTarget {
+  #items = new Map();
+  #version = 0;
+  static storageKey = "cart:v2";
+
+  constructor(initial = []) {
+    super();
+    for (const item of initial) this.add(item, item.quantity ?? 1);
+  }
+
+  get size() {
+    return [...this.#items.values()].filter(item => item.quantity > 0).length;
+  }
+
+  set version(value) {
+    this.#version = Number.isInteger(value) ? value : this.#version + 1;
+  }
+
+  add(product, quantity = 1) {
+    if (quantity <= 0 || quantity > LIMITS.quantity) {
+      throw new RangeError(`số lượng ${quantity} nằm ngoài 1…${LIMITS.quantity}`);
+    }
+=====
+comment // Giỏ hàng phía trình duyệt cho quán cà phê: một module, không framework.
+keyword import
+punctuation {
+punctuation ,
+punctuation }
+keyword from
+string "./money.js"
+punctuation ;
+keyword import
+operator *
+keyword as
+keyword from
+string "./storage.js"
+punctuation ;
+keyword const
+operator =
+number 0.08
+punctuation ;
+keyword const
+operator =
+regular-expression /^[\w.+-]+@[\w-]+\.[a-z]{2,}$/i
+punctuation ;
+keyword const
+operator =
+regular-expression /^(?:\+84|0)[35789]\d{8}$/
+punctuation ;
+keyword const
+operator =
+regular-expression /[/\\]+/g
+punctuation ;
+keyword const
+operator =
+punctuation {
+property items
+punctuation :
+number 0x40
+punctuation ,
+property quantity
+punctuation :
+number 0b1100
+punctuation ,
+property note
+punctuation :
+number 0o777
+punctuation ,
+property total
+punctuation :
+number 50_000_000
+punctuation ,
+property epsilon
+punctuation :
+number 1e-9
+punctuation };
+keyword const
+operator =
+number 9_007_199_254_740_993n
+punctuation ;
+comment /**⏎ * Tính tổng một giỏ hàng, đã gồm thuế.⏎ * @param {Array<{price: number, quantity: number}>} items⏎ * @returns {number}⏎ */
+keyword export
+keyword function
+function total
+punctuation (
+punctuation ,
+punctuation {
+operator =
+number 0
+punctuation ,
+operator =
+punctuation }
+operator =
+punctuation {})
+punctuation {
+keyword const
+operator =
+punctuation .
+function reduce
+punctuation ((
+punctuation ,
+punctuation )
+operator =>
+operator +
+punctuation .
+property price
+operator *
+punctuation .
+property quantity
+punctuation ,
+number 0
+punctuation );
+keyword return
+type Math
+punctuation .
+function round
+punctuation ((
+operator -
+punctuation )
+operator *
+punctuation (
+number 1
+operator +
+punctuation )
+operator *
+number 100
+punctuation )
+operator /
+number 100
+punctuation ;
+punctuation }
+keyword export
+keyword class
+type Cart
+keyword extends
+type EventTarget
+punctuation {
+property #items
+operator =
+keyword new
+type Map
+punctuation ();
+property #version
+operator =
+number 0
+punctuation ;
+keyword static
+property storageKey
+operator =
+string "cart:v2"
+punctuation ;
+function constructor
+punctuation (
+operator =
+punctuation [])
+punctuation {
+keyword super
+punctuation ();
+keyword for
+punctuation (
+keyword const
+keyword of
+punctuation )
+keyword this
+punctuation .
+function add
+punctuation (
+punctuation ,
+punctuation .
+property quantity
+operator ??
+number 1
+punctuation );
+punctuation }
+keyword get
+function size
+punctuation ()
+punctuation {
+keyword return
+punctuation [
+operator ...
+keyword this
+punctuation .
+property #items
+punctuation .
+function values
+punctuation ()].
+function filter
+punctuation (
+operator =>
+punctuation .
+property quantity
+operator >
+number 0
+punctuation ).
+property length
+punctuation ;
+punctuation }
+keyword set
+function version
+punctuation (
+punctuation )
+punctuation {
+keyword this
+punctuation .
+property #version
+operator =
+type Number
+punctuation .
+function isInteger
+punctuation (
+punctuation )
+operator ?
+punctuation :
+keyword this
+punctuation .
+property #version
+operator +
+number 1
+punctuation ;
+punctuation }
+function add
+punctuation (
+punctuation ,
+operator =
+number 1
+punctuation )
+punctuation {
+keyword if
+punctuation (
+operator <=
+number 0
+operator ||
+operator >
+punctuation .
+property quantity
+punctuation )
+punctuation {
+keyword throw
+keyword new
+type RangeError
+punctuation (
+string `số lượng 
+punctuation ${
+punctuation }
+string  nằm ngoài 1…
+punctuation ${
+punctuation .
+property quantity
+punctuation }
+string `
+punctuation );
+punctuation }

@@ -1,0 +1,314 @@
+{
+  "name": "@kitwork/quancaphe",
+  "version": "1.4.0-beta.2",
+  "private": true,
+  "description": "Quán cà phê — thực đơn, giỏ hàng và \"thanh toán\" — ví dụ",
+  "homepage": "https://quancaphe.localhost:8107/",
+  "port": 8107,
+  "ratio": -0.75,
+  "opening": { "weekday": [7, 22], "weekend": [8, 23], "timezone": "Asia/Ho_Chi_Minh" },
+  "limits": {
+    "energy": 1e6,
+    "stack": 2048,
+    "timeout": 2.5E+1,
+    "minimum": -1.5e-3,
+    "body": 1048576
+  },
+  "tags": ["coffee", "ui", "vi-VN"],
+  "flags": { "drive": true, "preview": false, "theme": null },
+  "currency": { "code": "VND", "symbol": "₫", "separator": ".", "decimals": 0 },
+  "menu": [
+    {
+      "id": "ca-phe-sua-da",
+      "name": "Cà phê sữa đá",
+      "price": 29000,
+      "sizes": ["S", "M", "L"],
+      "hot": false,
+      "tags": ["signature", "milk"],
+      "nutrition": { "calories": 180, "sugar": 24.5, "caffeine": 95 }
+    },
+    {
+      "id": "bac-xiu",
+      "name": "Bạc xỉu",
+      "price": 32000,
+      "sizes": [],
+      "hot": true,
+      "tags": [],
+      "nutrition": { "calories": 210, "sugar": 28, "caffeine": 60 }
+    },
+    {
+      "id": "tra-dao",
+      "name": "Trà đào",
+      "price": 35000,
+      "sizes": ["M", "L"],
+      "hot": false,
+      "note": "path\\to\\file \/ slash \u00e9 \t tab",
+      "nutrition": null
+    },
+    {
+      "id": "banh-mi",
+      "name": "Bánh mì thịt",
+      "price": 25000,
+      "sizes": null,
+      "hot": true,
+=====
+punctuation {
+property "name"
+punctuation :
+string "@kitwork/quancaphe"
+punctuation ,
+property "version"
+punctuation :
+string "1.4.0-beta.2"
+punctuation ,
+property "private"
+punctuation :
+constant true
+punctuation ,
+property "description"
+punctuation :
+string "Quán cà phê — thực đơn, giỏ hàng và \"thanh toán\" — ví dụ"
+punctuation ,
+property "homepage"
+punctuation :
+string "https://quancaphe.localhost:8107/"
+punctuation ,
+property "port"
+punctuation :
+number 8107
+punctuation ,
+property "ratio"
+punctuation :
+number -0.75
+punctuation ,
+property "opening"
+punctuation :
+punctuation {
+property "weekday"
+punctuation :
+punctuation [
+number 7
+punctuation ,
+number 22
+punctuation ],
+property "weekend"
+punctuation :
+punctuation [
+number 8
+punctuation ,
+number 23
+punctuation ],
+property "timezone"
+punctuation :
+string "Asia/Ho_Chi_Minh"
+punctuation },
+property "limits"
+punctuation :
+punctuation {
+property "energy"
+punctuation :
+number 1e6
+punctuation ,
+property "stack"
+punctuation :
+number 2048
+punctuation ,
+property "timeout"
+punctuation :
+number 2.5E+1
+punctuation ,
+property "minimum"
+punctuation :
+number -1.5e-3
+punctuation ,
+property "body"
+punctuation :
+number 1048576
+punctuation },
+property "tags"
+punctuation :
+punctuation [
+string "coffee"
+punctuation ,
+string "ui"
+punctuation ,
+string "vi-VN"
+punctuation ],
+property "flags"
+punctuation :
+punctuation {
+property "drive"
+punctuation :
+constant true
+punctuation ,
+property "preview"
+punctuation :
+constant false
+punctuation ,
+property "theme"
+punctuation :
+constant null
+punctuation },
+property "currency"
+punctuation :
+punctuation {
+property "code"
+punctuation :
+string "VND"
+punctuation ,
+property "symbol"
+punctuation :
+string "₫"
+punctuation ,
+property "separator"
+punctuation :
+string "."
+punctuation ,
+property "decimals"
+punctuation :
+number 0
+punctuation },
+property "menu"
+punctuation :
+punctuation [
+punctuation {
+property "id"
+punctuation :
+string "ca-phe-sua-da"
+punctuation ,
+property "name"
+punctuation :
+string "Cà phê sữa đá"
+punctuation ,
+property "price"
+punctuation :
+number 29000
+punctuation ,
+property "sizes"
+punctuation :
+punctuation [
+string "S"
+punctuation ,
+string "M"
+punctuation ,
+string "L"
+punctuation ],
+property "hot"
+punctuation :
+constant false
+punctuation ,
+property "tags"
+punctuation :
+punctuation [
+string "signature"
+punctuation ,
+string "milk"
+punctuation ],
+property "nutrition"
+punctuation :
+punctuation {
+property "calories"
+punctuation :
+number 180
+punctuation ,
+property "sugar"
+punctuation :
+number 24.5
+punctuation ,
+property "caffeine"
+punctuation :
+number 95
+punctuation }
+punctuation },
+punctuation {
+property "id"
+punctuation :
+string "bac-xiu"
+punctuation ,
+property "name"
+punctuation :
+string "Bạc xỉu"
+punctuation ,
+property "price"
+punctuation :
+number 32000
+punctuation ,
+property "sizes"
+punctuation :
+punctuation [],
+property "hot"
+punctuation :
+constant true
+punctuation ,
+property "tags"
+punctuation :
+punctuation [],
+property "nutrition"
+punctuation :
+punctuation {
+property "calories"
+punctuation :
+number 210
+punctuation ,
+property "sugar"
+punctuation :
+number 28
+punctuation ,
+property "caffeine"
+punctuation :
+number 60
+punctuation }
+punctuation },
+punctuation {
+property "id"
+punctuation :
+string "tra-dao"
+punctuation ,
+property "name"
+punctuation :
+string "Trà đào"
+punctuation ,
+property "price"
+punctuation :
+number 35000
+punctuation ,
+property "sizes"
+punctuation :
+punctuation [
+string "M"
+punctuation ,
+string "L"
+punctuation ],
+property "hot"
+punctuation :
+constant false
+punctuation ,
+property "note"
+punctuation :
+string "path\\to\\file \/ slash \u00e9 \t tab"
+punctuation ,
+property "nutrition"
+punctuation :
+constant null
+punctuation },
+punctuation {
+property "id"
+punctuation :
+string "banh-mi"
+punctuation ,
+property "name"
+punctuation :
+string "Bánh mì thịt"
+punctuation ,
+property "price"
+punctuation :
+number 25000
+punctuation ,
+property "sizes"
+punctuation :
+constant null
+punctuation ,
+property "hot"
+punctuation :
+constant true
+punctuation ,

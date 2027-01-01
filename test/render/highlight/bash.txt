@@ -1,0 +1,303 @@
+#!/usr/bin/env bash
+# Triển khai một site lên máy chủ: build, kiểm tra, rồi chuyển phiên bản.
+# Dùng: ./deploy.sh [-n] [-k số-bản-giữ-lại] <site>
+set -euo pipefail
+IFS=$'\n\t'
+
+readonly SITE="${1:-kitwork.io}"
+readonly RELEASES=/srv/kitwork/releases
+readonly KEEP_DEFAULT=5
+STAMP=$(date +%Y%m%d%H%M%S)
+TARGET="$RELEASES/$SITE-$STAMP"
+declare -a FAILED=()
+declare -A SIZES
+dry_run=false
+keep=$KEEP_DEFAULT
+count=0
+
+log() {
+  local level=$1; shift
+  printf '[%s] %s %s\n' "$level" "$(date -Is)" "$*" >&2
+}
+
+die() { log error "$@"; exit 1; }
+
+usage() {
+  cat <<-USAGE
+	Dùng: ${0##*/} [-n] [-k N] <site>
+	  -n    chạy thử, không ghi gì
+	  -k N  giữ lại N bản cũ (mặc định $KEEP_DEFAULT)
+	USAGE
+}
+
+cleanup() {
+  local status=$?
+  [[ -n "${WORK_DIR:-}" && -d "$WORK_DIR" ]] && rm -rf -- "$WORK_DIR"
+  (( status == 0 )) || log warn "thoát với mã $status"
+}
+trap cleanup EXIT
+trap 'die "bị ngắt"' INT TERM
+
+while getopts ":nk:h" option; do
+  case "$option" in
+    n) dry_run=true ;;
+    k) keep=$OPTARG ;;
+    h) usage; exit 0 ;;
+    \?) die "không hiểu cờ -$OPTARG" ;;
+    :) die "cờ -$OPTARG cần giá trị" ;;
+  esac
+done
+shift $((OPTIND - 1))
+
+if [[ ! -d "$RELEASES" ]]; then
+  mkdir -p "$RELEASES" && log info "đã tạo $RELEASES"
+elif [ ! -w "$RELEASES" ]; then
+  die "không ghi được vào $RELEASES"
+fi
+
+WORK_DIR=$(mktemp -d "/tmp/${SITE}.XXXXXX")
+
+for file in ./apps/*/"$SITE"/*.ui; do
+  [ -f "$file" ] || continue
+=====
+comment #!/usr/bin/env bash
+comment # Triển khai một site lên máy chủ: build, kiểm tra, rồi chuyển phiên bản.
+comment # Dùng: ./deploy.sh [-n] [-k số-bản-giữ-lại] <site>
+function set
+attribute -euo
+variable IFS
+operator =
+string $'\n\t'
+function readonly
+variable SITE
+operator =
+string "
+variable ${1:-kitwork.io}
+string "
+function readonly
+variable RELEASES
+operator =
+function readonly
+variable KEEP_DEFAULT
+operator =
+number 5
+variable STAMP
+operator =
+punctuation $(
+function date
+punctuation )
+variable TARGET
+operator =
+string "
+variable $RELEASES
+string /
+variable $SITE
+string -
+variable $STAMP
+string "
+function declare
+attribute -a
+variable FAILED
+operator =
+punctuation ()
+function declare
+attribute -A
+variable SIZES
+variable dry_run
+operator =
+variable keep
+operator =
+variable $KEEP_DEFAULT
+variable count
+operator =
+number 0
+function log
+punctuation ()
+punctuation {
+function local
+variable level
+operator =
+variable $1
+operator ;
+function shift
+function printf
+string '[%s] %s %s\n'
+string "
+variable $level
+string "
+string "
+variable $(date -Is)
+string "
+string "
+variable $*
+string "
+operator >&
+number 2
+punctuation }
+function die
+punctuation ()
+punctuation {
+function log
+string "
+variable $@
+string "
+operator ;
+function exit
+number 1
+operator ;
+punctuation }
+function usage
+punctuation ()
+punctuation {
+function cat
+operator <<-
+string USAGE
+string 	Dùng: 
+variable ${0##*/}
+string  [-n] [-k N] <site>⏎	  -n    chạy thử, không ghi gì⏎	  -k N  giữ lại N bản cũ (mặc định 
+variable $KEEP_DEFAULT
+string )⏎	USAGE
+punctuation }
+function cleanup
+punctuation ()
+punctuation {
+function local
+variable status
+operator =
+variable $?
+keyword [[
+attribute -n
+string "
+variable ${WORK_DIR:-}
+string "
+operator &&
+attribute -d
+string "
+variable $WORK_DIR
+string "
+keyword ]]
+operator &&
+function rm
+attribute -rf
+attribute --
+string "
+variable $WORK_DIR
+string "
+punctuation ((
+variable status
+operator ==
+number 0
+punctuation ))
+operator ||
+function log
+string "thoát với mã 
+variable $status
+string "
+punctuation }
+function trap
+function trap
+string 'die "bị ngắt"'
+keyword while
+function getopts
+string ":nk:h"
+operator ;
+keyword do
+keyword case
+string "
+variable $option
+string "
+keyword in
+punctuation )
+variable dry_run
+operator =
+operator ;;
+punctuation )
+variable keep
+operator =
+variable $OPTARG
+operator ;;
+punctuation )
+function usage
+operator ;
+function exit
+number 0
+operator ;;
+punctuation )
+function die
+string "không hiểu cờ -
+variable $OPTARG
+string "
+operator ;;
+punctuation )
+function die
+string "cờ -
+variable $OPTARG
+string  cần giá trị"
+operator ;;
+keyword esac
+keyword done
+function shift
+punctuation $((
+variable OPTIND
+operator -
+number 1
+punctuation ))
+keyword if
+keyword [[
+operator !
+attribute -d
+string "
+variable $RELEASES
+string "
+keyword ]]
+operator ;
+keyword then
+function mkdir
+attribute -p
+string "
+variable $RELEASES
+string "
+operator &&
+function log
+string "đã tạo 
+variable $RELEASES
+string "
+keyword elif
+function [
+attribute -w
+string "
+variable $RELEASES
+string "
+punctuation ]
+operator ;
+keyword then
+function die
+string "không ghi được vào 
+variable $RELEASES
+string "
+keyword fi
+variable WORK_DIR
+operator =
+punctuation $(
+function mktemp
+attribute -d
+string "/tmp/
+variable ${SITE}
+string .XXXXXX"
+punctuation )
+keyword for
+variable file
+keyword in
+string "
+variable $SITE
+string "
+operator ;
+keyword do
+function [
+attribute -f
+string "
+variable $file
+string "
+punctuation ]
+operator ||
+function continue

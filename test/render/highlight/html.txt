@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quán cà phê &amp; bánh — Thực đơn</title>
+  <link rel="stylesheet" href="/_kitwork/page.css">
+  <style>
+    :root { --brand: #b45309; }
+    .menu > li:hover { color: var(--brand); font-weight: 600; }
+    @media (prefers-color-scheme: dark) { body { background: #111; } }
+  </style>
+</head>
+<body class="page" data-theme='light'>
+  <!-- Thanh điều hướng -->
+  <nav aria-label="Chính">
+    <a href="/" class=active>Trang chủ</a>
+    <a href="/menu?size=M&amp;sort=price">Thực đơn</a>
+  </nav>
+  <main>
+    <h1>Thực đơn hôm nay</h1>
+    <ul class="menu">
+      <li data-kit-text="item.name" data-price="29000">Cà phê sữa đá</li>
+      <li>Bạc xỉu &lt;mới&gt; &#9733; &#x2615;</li>
+    </ul>
+    <button type="button" disabled onclick="alert('Đã thêm')">Thêm vào giỏ</button>
+    <img src="/images/cafe.webp" alt="Ly cà phê" width="640" height="480" loading="lazy" />
+    <form method="post" action="/order">
+      <input name="email" type="email" required placeholder="ban@example.test">
+      <textarea name="note" rows="3">Ít đường, nhiều đá</textarea>
+    </form>
+  </main>
+  <script type="module">
+    const items = document.querySelectorAll(".menu li");
+    if (items.length > 0 && items[0].dataset.price < 30000) {
+      console.log(`có ${items.length} món`, "</div>");
+    }
+  </script>
+=====
+punctuation <!
+keyword DOCTYPE
+punctuation >
+punctuation <
+tag html
+attribute lang
+punctuation =
+string "vi"
+punctuation >
+punctuation <
+tag head
+punctuation >
+punctuation <
+tag meta
+attribute charset
+punctuation =
+string "utf-8"
+punctuation >
+punctuation <
+tag meta
+attribute name
+punctuation =
+string "viewport"
+attribute content
+punctuation =
+string "width=device-width, initial-scale=1"
+punctuation >
+punctuation <
+tag title
+punctuation >
+constant &amp;
+punctuation </
+tag title
+punctuation >
+punctuation <
+tag link
+attribute rel
+punctuation =
+string "stylesheet"
+attribute href
+punctuation =
+string "/_kitwork/page.css"
+punctuation >
+punctuation <
+tag style
+punctuation >
+keyword :root
+punctuation {
+variable --brand
+punctuation :
+number #b45309
+punctuation ;
+punctuation }
+attribute .menu
+operator >
+tag li
+keyword :hover
+punctuation {
+property color
+punctuation :
+function var
+punctuation (
+variable --brand
+punctuation );
+property font-weight
+punctuation :
+number 600
+punctuation ;
+punctuation }
+keyword @media
+punctuation (
+property prefers-color-scheme
+punctuation :
+constant dark
+punctuation )
+punctuation {
+tag body
+punctuation {
+property background
+punctuation :
+number #111
+punctuation ;
+punctuation }
+punctuation }
+punctuation </
+tag style
+punctuation >
+punctuation </
+tag head
+punctuation >
+punctuation <
+tag body
+attribute class
+punctuation =
+string "page"
+attribute data-theme
+punctuation =
+string 'light'
+punctuation >
+comment <!-- Thanh điều hướng -->
+punctuation <
+tag nav
+attribute aria-label
+punctuation =
+string "Chính"
+punctuation >
+punctuation <
+tag a
+attribute href
+punctuation =
+string "/"
+attribute class
+punctuation =
+string active
+punctuation >
+punctuation </
+tag a
+punctuation >
+punctuation <
+tag a
+attribute href
+punctuation =
+string "/menu?size=M
+constant &amp;
+string sort=price"
+punctuation >
+punctuation </
+tag a
+punctuation >
+punctuation </
+tag nav
+punctuation >
+punctuation <
+tag main
+punctuation >
+punctuation <
+tag h1
+punctuation >
+punctuation </
+tag h1
+punctuation >
+punctuation <
+tag ul
+attribute class
+punctuation =
+string "menu"
+punctuation >
+punctuation <
+tag li
+attribute data-kit-text
+punctuation =
+string "item.name"
+attribute data-price
+punctuation =
+string "29000"
+punctuation >
+punctuation </
+tag li
+punctuation >
+punctuation <
+tag li
+punctuation >
+constant &lt;
+constant &gt;
+constant &#9733;
+constant &#x2615;
+punctuation </
+tag li
+punctuation >
+punctuation </
+tag ul
+punctuation >
+punctuation <
+tag button
+attribute type
+punctuation =
+string "button"
+attribute disabled
+attribute onclick
+punctuation =
+string "alert('Đã thêm')"
+punctuation >
+punctuation </
+tag button
+punctuation >
+punctuation <
+tag img
+attribute src
+punctuation =
+string "/images/cafe.webp"
+attribute alt
+punctuation =
+string "Ly cà phê"
+attribute width
+punctuation =
+string "640"
+attribute height
+punctuation =
+string "480"
+attribute loading
+punctuation =
+string "lazy"
+punctuation />
+punctuation <
+tag form
+attribute method
+punctuation =
+string "post"
+attribute action
+punctuation =
+string "/order"
+punctuation >
+punctuation <
+tag input
+attribute name
+punctuation =
+string "email"
+attribute type
+punctuation =
+string "email"
+attribute required
+attribute placeholder
+punctuation =
+string "ban@example.test"
+punctuation >
+punctuation <
+tag textarea
+attribute name
+punctuation =
+string "note"
+attribute rows
+punctuation =
+string "3"
+punctuation >
+punctuation </
+tag textarea
+punctuation >
+punctuation </
+tag form
+punctuation >
+punctuation </
+tag main
+punctuation >
+punctuation <
+tag script
+attribute type
+punctuation =
+string "module"
+punctuation >
+keyword const
+operator =
+variable document
+punctuation .
+function querySelectorAll
+punctuation (
+string ".menu li"
+punctuation );
+keyword if
+punctuation (
+punctuation .
+property length
+operator >
+number 0
+operator &&
+punctuation [
+number 0
+punctuation ].
+property dataset
+punctuation .
+property price
+operator <
+number 30000
+punctuation )
+punctuation {
+variable console
+punctuation .
+function log
+punctuation (
+string `có 
+punctuation ${
+punctuation .
+property length
+punctuation }
+string  món`
+punctuation ,
+string "</div>"
+punctuation );
+punctuation }
+punctuation </
+tag script
+punctuation >

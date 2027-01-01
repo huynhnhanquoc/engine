@@ -1,0 +1,242 @@
+<#
+  Cài Kitwork cho môi trường phát triển trên Windows.
+  .PARAMETER Port  Cổng chạy thử (mặc định 8107).
+  .PARAMETER Root  Thư mục chứa mã nguồn.
+  .EXAMPLE
+    .\setup.ps1 -Port 8200 -Force
+#>
+[CmdletBinding(SupportsShouldProcess = $true)]
+param(
+    [Parameter(Mandatory = $false)]
+    [ValidateRange(1024, 65535)]
+    [int]$Port = 8107,
+    [string]$Root = "D:\project\kitwork",
+    [string[]]$Sites = @('kitwork.localhost', 'quancaphe.localhost'),
+    [switch]$Force
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$started = Get-Date
+
+function Write-Step {
+    param([string]$Message, [ConsoleColor]$Color = 'Cyan')
+    Write-Host "==> $Message" -ForegroundColor $Color
+}
+
+function Test-Port([int]$Number) {
+    $listener = $null
+    try {
+        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $Number)
+        $listener.Start()
+        return $true
+    } catch [System.Net.Sockets.SocketException] {
+        return $false
+    } finally {
+        if ($listener) { $listener.Stop() }
+    }
+}
+
+# Kiểm tra Go đã cài chưa.
+$go = Get-Command go -ErrorAction SilentlyContinue
+if ($null -eq $go) {
+    Write-Step "Go chưa có; tải tại https://go.dev/dl/" -Color Red
+    exit 1
+} elseif ($go.Version.Major -lt 1) {
+    throw "phiên bản Go quá cũ: $($go.Version)"
+}
+
+$version = (& go version) -replace '^go version go([\d.]+).*$', '$1'
+Write-Step "Go $version tại $($go.Source)"
+=====
+comment <#⏎  Cài Kitwork cho môi trường phát triển trên Windows.⏎  .PARAMETER Port  Cổng chạy thử (mặc định 8107).⏎  .PARAMETER Root  Thư mục chứa mã nguồn.⏎  .EXAMPLE⏎    .\setup.ps1 -Port 8200 -Force⏎#>
+punctuation [
+type CmdletBinding
+punctuation (
+property SupportsShouldProcess
+operator =
+constant $true
+punctuation )]
+keyword param
+punctuation (
+punctuation [
+type Parameter
+punctuation (
+property Mandatory
+operator =
+constant $false
+punctuation )]
+punctuation [
+type ValidateRange
+punctuation (
+number 1024
+punctuation ,
+number 65535
+punctuation )]
+punctuation [
+type int
+punctuation ]
+variable $Port
+operator =
+number 8107
+punctuation ,
+punctuation [
+type string
+punctuation ]
+variable $Root
+operator =
+string "D:\project\kitwork"
+punctuation ,
+punctuation [
+type string
+punctuation []]
+variable $Sites
+operator =
+punctuation @(
+string 'kitwork.localhost'
+punctuation ,
+string 'quancaphe.localhost'
+punctuation ),
+punctuation [
+type switch
+punctuation ]
+variable $Force
+punctuation )
+variable $ErrorActionPreference
+operator =
+string 'Stop'
+function Set-StrictMode
+attribute -Version
+variable $started
+operator =
+function Get-Date
+keyword function
+function Write-Step
+punctuation {
+keyword param
+punctuation ([
+type string
+punctuation ]
+variable $Message
+punctuation ,
+punctuation [
+type ConsoleColor
+punctuation ]
+variable $Color
+operator =
+string 'Cyan'
+punctuation )
+function Write-Host
+string "==> 
+variable $Message
+string "
+attribute -ForegroundColor
+variable $Color
+punctuation }
+keyword function
+function Test-Port
+punctuation ([
+type int
+punctuation ]
+variable $Number
+punctuation )
+punctuation {
+variable $listener
+operator =
+constant $null
+keyword try
+punctuation {
+variable $listener
+operator =
+punctuation [
+type System.Net.Sockets.TcpListener
+punctuation ]
+operator ::
+function new
+punctuation ([
+type System.Net.IPAddress
+punctuation ]
+operator ::
+property Loopback
+punctuation ,
+variable $Number
+punctuation )
+variable $listener
+punctuation .
+function Start
+punctuation ()
+keyword return
+constant $true
+punctuation }
+keyword catch
+punctuation [
+type System.Net.Sockets.SocketException
+punctuation ]
+punctuation {
+keyword return
+constant $false
+punctuation }
+keyword finally
+punctuation {
+keyword if
+punctuation (
+variable $listener
+punctuation )
+punctuation {
+variable $listener
+punctuation .
+function Stop
+punctuation ()
+punctuation }
+punctuation }
+punctuation }
+comment # Kiểm tra Go đã cài chưa.
+variable $go
+operator =
+function Get-Command
+attribute -ErrorAction
+keyword if
+punctuation (
+constant $null
+operator -eq
+variable $go
+punctuation )
+punctuation {
+function Write-Step
+string "Go chưa có; tải tại https://go.dev/dl/"
+attribute -Color
+keyword exit
+number 1
+punctuation }
+keyword elseif
+punctuation (
+variable $go
+punctuation .
+property Version
+punctuation .
+property Major
+operator -lt
+number 1
+punctuation )
+punctuation {
+keyword throw
+string "phiên bản Go quá cũ: 
+variable $($go.Version)
+string "
+punctuation }
+variable $version
+operator =
+punctuation (
+operator &
+function go
+punctuation )
+operator -replace
+string '^go version go([\d.]+).*$'
+punctuation ,
+string '$1'
+function Write-Step
+string "Go 
+variable $version
+string  tại 
+variable $($go.Source)
+string "

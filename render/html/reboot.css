@@ -1,0 +1,220 @@
+/* Nền của mọi trang .ui. Mọi selector ở đây không nặng gì (* và :where()), nên trong một layer chỉ thứ tự quyết định. Nó
+   gọi tên các màu, không giữ giá trị của chúng. */
+@layer reboot, elements, page, show;
+
+/* Màu của nền dưới một lớp kính là của chính phần tử, không phải của cha nó. */
+@property --kitwork-written { syntax: "*"; inherits: false; }
+@property --kitwork-glass { syntax: "*"; inherits: false; }
+
+@layer reboot {
+  /* Khoảng trống trong .ui chỉ là gap và padding: không thẻ nào mang margin hay padding riêng của trình duyệt. */
+  *, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid; }
+
+  :where(html) {
+    line-height: 1.5; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; tab-size: 4;
+    overflow-wrap: break-word; accent-color: var(--brand);
+    font-family: var(--kitwork-body); color: var(--ink); background: var(--canvas);
+  }
+  :where(img) { display: block; max-inline-size: 100%; block-size: auto; }
+
+  :where(button, input, select, textarea) { font: inherit; color: inherit; letter-spacing: inherit; }
+  :where(button) { background: none; cursor: pointer; }
+  :where(button:disabled, input:disabled, select:disabled, textarea:disabled, [aria-disabled="true"]) {
+    cursor: default; color: color-mix(in oklab, currentColor 50%, transparent);
+  }
+  :where(textarea) { resize: vertical; }
+  ::placeholder { opacity: 1; color: color-mix(in oklab, currentColor 70%, var(--paper)); }
+
+  :where(a) { color: inherit; text-decoration: inherit; }
+  :where(code, pre) { font-family: var(--kitwork-code); font-size: 1em; }
+  :where(pre) { overflow-x: auto; }
+  :where(ul, ol) { list-style: none; }
+  :where(summary) { list-style: none; cursor: pointer; }
+  :where(summary)::-webkit-details-marker { display: none; }
+  /* gap của một accordion là giữa mọi phần của nó khi mở, và không để lại gì khi đóng: trình duyệt gói cả nội dung vào một
+     khối của riêng nó. */
+  :where(details:not([open])) { gap: 0 !important; }
+  :where(details)::details-content { display: flex; flex-direction: column; gap: inherit; }
+
+  /* show="điều kiện" ghi hidden. !important ở layer đầu thắng mọi layer sau; trừ một phần tử có độ rộng làm nó hiện
+     (show="mở" medium:show="true"): layer show giữ nó. */
+  :where([hidden]:not([class*=":show-true"])) { display: none !important; }
+
+  /* Chữ mang một dải màu: ruột chữ trong suốt, nền hiện qua nét. Nơi không vẽ nền thì chữ có lại màu của nó. */
+  @media print, (forced-colors: active) { * { -webkit-text-fill-color: currentcolor !important; } }
+
+  :where(:focus-visible) { outline: 2px solid var(--kitwork-focus); outline-offset: 2px; }
+
+  /* 0.01ms, không phải 0: animationend và transitionend vẫn xảy ra. */
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important; scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer elements {
+  /* Mỗi phần tử xếp các con mang một trong flex-row, flex-column, grid. align và space chỉ đặt biến; hướng xếp đưa chúng
+     vào trục của nó, nên medium:flex="row" xoay cùng một align mà không cần class nào khác. */
+  :where(.flex-row, .flex-column, .grid) {
+    display: flex; --kitwork-horizontal: initial; --kitwork-vertical: initial; --kitwork-space: initial;
+  }
+  :where(a, button, label, span):where(.flex-row, .flex-column) { display: inline-flex; }
+  :where(.flex-row) {
+    flex-direction: row;
+    justify-content: var(--kitwork-space, var(--kitwork-horizontal, normal));
+    align-items: var(--kitwork-vertical, normal);
+  }
+  :where(.flex-column) {
+    flex-direction: column;
+    justify-content: var(--kitwork-space, var(--kitwork-vertical, normal));
+    align-items: var(--kitwork-horizontal, normal);
+  }
+  :where(.grid) {
+    display: grid; justify-items: var(--kitwork-horizontal, normal); align-items: var(--kitwork-vertical, normal);
+  }
+  /* Trên điện thoại một khối code trong hàng cuộn được, thay vì đẩy hàng rộng hơn màn hình. */
+  :where(.flex-row > :has(pre)) { min-inline-size: 0; }
+  @media (min-width: 640px) { :where(.flex-row > :has(pre)) { min-inline-size: auto; } }
+
+  /* Nhảy tới một #chỗ thì dừng cách thanh đang ghim. */
+  :where(html:has(.pin-top, [class*=":pin-top"])) { scroll-padding-block-start: 6rem; }
+  :where(html:has(.pin-bottom, [class*=":pin-bottom"])) { scroll-padding-block-end: 6rem; }
+
+  /* Cha của một phần tử có place. */
+  :where(.place-anchor) { position: relative; }
+
+  /* Hình là một khuôn cắt màu chữ, to bằng chữ. */
+  :where(i) {
+    --kitwork-icon: linear-gradient(transparent, transparent);
+    display: inline-block; flex: none; inline-size: 1em; block-size: 1em; vertical-align: -0.125em; background: currentColor;
+    -webkit-mask: var(--kitwork-icon) center/contain no-repeat; mask: var(--kitwork-icon) center/contain no-repeat;
+  }
+
+  /* Dải màu sau cả trang: một lớp đứng yên theo màn hình, không kéo dài theo trang. */
+  :where(.backdrop) { position: fixed; inset: 0; min-block-size: 100lvh; z-index: -1; pointer-events: none; }
+
+  :where(body) { min-block-size: 100vh; min-block-size: 100svh; }
+  :where(main) { flex: 1; }
+
+  /* 1.25, không chặt hơn: chữ hoa tiếng Việt chồng hai dấu. */
+  :where(h1, h2, h3, h4, h5, h6) { font-size: 1rem; font-weight: 600; line-height: 1.25; text-wrap: balance; }
+  :where(h1) { font-size: 1.875rem; letter-spacing: -0.04em; }
+  :where(h2) { font-size: 1.5rem; letter-spacing: -0.03em; }
+  :where(h3) { font-size: 1.125rem; letter-spacing: -0.02em; }
+  @media (min-width: 640px) { :where(h1) { font-size: 2.25rem; } }
+  :where(p) { text-wrap: pretty; }
+
+  /* Một nút không được viết nền hay viền thì có nền mực mờ, thấy được trên mọi nền; đậm hơn khi trỏ vào và khi nhấn. */
+  :where(a, button) { --kitwork-vertical: center; }
+  :where(button) {
+    --kitwork-horizontal: center; padding: 0.5rem 0.75rem; border: 1px solid transparent; border-radius: 0.375rem;
+  }
+  :where(button:not([class*="background-"], [class*="border-"])) { --kitwork-fill: 6%; background: color-mix(in srgb, var(--ink) var(--kitwork-fill), transparent); }
+  @media (hover: hover) { :where(button:hover) { --kitwork-fill: 10%; } }
+  :where(button:active) { --kitwork-fill: 14%; }
+  :where(button:disabled) { --kitwork-fill: 4%; }
+
+  :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    min-inline-size: 0; padding: 0.5rem 0.75rem; border: 1px solid transparent; border-radius: 0.375rem;
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+  }
+  :where(input:not([type="checkbox"], [type="radio"]):focus, select:focus, textarea:focus) {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  :where(.field) { gap: 0.25rem; }
+  :where(.hint, .error) { font-size: 0.875rem; color: color-mix(in oklab, var(--ink) 70%, var(--canvas)); }
+  :where(.error) { color: var(--kitwork-error); }
+
+  /* Một ảnh có tỉ lệ thì lấp đầy khung của nó. */
+  :where(img[class*="aspect-ratio-"]) { object-fit: cover; }
+
+  :where(.card) { background: var(--paper); border-radius: 0.75rem; }
+  :where(.badge) {
+    --kitwork-vertical: center;
+    inline-size: fit-content; gap: 0.25rem; padding: 0.125rem 0.5rem; border-radius: 999px;
+    font-size: 0.75rem; font-weight: 500; background-color: var(--kitwork-tint, transparent);
+  }
+  /* Bảng của một component nổi trên thứ khác bằng bóng, không bằng viền. Không viết place thì ở ngay dưới, thẳng mép trái. */
+  :where(.popover) {
+    position: absolute; inset-block: 100% auto; inset-inline: 0 auto; margin-block-start: 0.5rem; z-index: 50;
+    min-inline-size: 12rem; background: var(--paper); border: 1px solid transparent; border-radius: 0.75rem;
+    box-shadow: 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 10%);
+  }
+  /* Chồng thông báo, và một <network> có place: ở một mép màn hình, trên nội dung. Bấm vào chỗ trống của nó là bấm vào trang.
+     Khoảng cách tới mép là padding, để bóng của thông báo không bị cắt; nó tránh cả chỗ khuyết của màn hình. */
+  :where(.floating) {
+    position: fixed; z-index: 50; inset-inline: 0; max-block-size: 100dvh; overflow-y: auto; overscroll-behavior: contain;
+    pointer-events: none; outline-offset: -2px;
+    padding: calc(env(safe-area-inset-top, 0px) + 0.75rem) calc(env(safe-area-inset-right, 0px) + 0.75rem)
+      calc(env(safe-area-inset-bottom, 0px) + 0.75rem) calc(env(safe-area-inset-left, 0px) + 0.75rem);
+  }
+  :where(.floating-bottom) { inset-block-end: 0; }
+  :where(.floating-top) { inset-block-start: 0; }
+  @media (min-width: 640px) {
+    :where(.floating) { inline-size: 26rem; max-inline-size: 100%; margin-inline: auto; }
+    :where(.floating-right) { inset-inline: auto 0; margin: 0; }
+    :where(.floating-left) { inset-inline: 0 auto; margin: 0; }
+  }
+  /* Màn hình hẹp thì hai cái cùng mép che nhau: <network> sang mép kia khi đang có thông báo. */
+  @media (max-width: 51.99rem) {
+    :where(html:has(.toast.floating-bottom > [data-kitwork-key])) :where(.network.floating-bottom) { inset-block: 0 auto; }
+    :where(html:has(.toast.floating-top > [data-kitwork-key])) :where(.network.floating-top) { inset-block: auto 0; }
+  }
+  /* Một thông báo hiện dần từ mép của nó và về lại mép ấy; transition-fade thì đứng yên một chỗ, transition-none thì ngay.
+     Một chữ dài không có chỗ ngắt vẫn xuống dòng, để nút đóng không bị đẩy ra ngoài. */
+  :where(.toast, .network) { --kitwork-away: 0; }
+  :where(.floating) { --kitwork-away: 0.5rem; }
+  :where(.floating-top) { --kitwork-away: -0.5rem; }
+  :where(.transition-fade) { --kitwork-away: 0; }
+  :where(.toast > *, .network > *) {
+    pointer-events: auto; border: 1px solid transparent; overflow-wrap: anywhere;
+    transition: opacity 0.2s ease-out, translate 0.2s ease-out, display 0.2s allow-discrete;
+  }
+  @starting-style { :where(.toast > *, .network > *) { opacity: 0; translate: 0 var(--kitwork-away); } }
+  :where(.toast > [data-leaving], .network > [hidden]) { opacity: 0; translate: 0 var(--kitwork-away); transition-duration: 0.15s; }
+  :where(.transition-none > *) { transition: none; }
+
+  /* Câu cho trình đọc màn hình: không ai thấy, không ai chép phải. */
+  :where(.reader) {
+    position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%);
+    white-space: nowrap; -webkit-user-select: none; user-select: none;
+  }
+
+  /* Dấu nhắc trước một lệnh; chữ chưa gõ tới và con trỏ của <terminal> (browser/terminal.js). */
+  :where(.prompt) { color: color-mix(in oklab, var(--ink) 70%, var(--canvas)); -webkit-user-select: none; user-select: none; }
+  ::highlight(kitwork-untyped) { color: transparent; }
+  ::highlight(kitwork-caret) { color: transparent; background-color: color-mix(in oklab, var(--ink) 50%, var(--canvas)); }
+
+  /* Vạch chạy khi đang tới trang sau (browser/progressbar.js): nhanh lúc đầu, rồi chậm dần, không bao giờ tới hết. */
+  :where(.progressbar) { position: fixed; inset-block-start: 0; inset-inline: 0; z-index: 50; color: var(--brand); pointer-events: none; }
+  :where(.progressbar > *) { block-size: 100%; background: currentColor; animation: kitwork-progress 10s cubic-bezier(0, 0.7, 0.3, 1) both; }
+  @keyframes kitwork-progress { from { inline-size: 0; } to { inline-size: 95%; } }
+
+  :where(.breadcrumb) { flex-wrap: wrap; --kitwork-vertical: center; }
+  :where(.breadcrumb > li) { --kitwork-vertical: center; }
+  :where(blockquote) {
+    gap: 0.5rem; padding: 1rem; border: 1px solid transparent; border-radius: 0.5rem;
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+
+  /* Một trạng thái đổi cỡ hay góc thì đổi dần, cả hai chiều. */
+  :where([class*=":scale-"], [class*=":rotate-"]) { transition: scale 0.15s, rotate 0.15s; }
+  :where([class*="scrolled:"], [class*="scrolled,"]) {
+    transition: background-color 0.15s, box-shadow 0.15s, backdrop-filter 0.15s, border-color 0.15s, color 0.15s, padding 0.15s,
+      scale 0.15s, rotate 0.15s, opacity 0.15s;
+  }
+
+  @media print {
+    :where(body) { min-block-size: auto; }
+    :where(.floating, .progressbar) { display: none; }
+    :where(h1, h2, h3, h4, h5, h6) { break-after: avoid; }
+    :where(img, blockquote, li, .card) { break-inside: avoid; }
+    [class*="lazy-"] { content-visibility: visible !important; }
+  }
+}
+
+@layer show {
+  :where([hidden]) { display: none; }
+}

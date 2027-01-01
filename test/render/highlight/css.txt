@@ -1,0 +1,315 @@
+/*
+ * Bảng điều khiển của quán: đơn hàng, doanh thu, kho.
+ * Thứ tự lớp: reboot < tokens < layout < components < utilities.
+ */
+@charset "utf-8";
+@import url("/_kitwork/reboot.css") layer(reboot);
+@layer reboot, tokens, layout, components, utilities;
+
+@layer tokens {
+  :root {
+    --surface: #ffffff;
+    --canvas: oklch(98% 0.01 85);
+    --ink: rgb(24 24 27);
+    --ink-soft: color-mix(in oklch, var(--ink) 70%, transparent);
+    --brand: hsl(32deg 95% 44%);
+    --line: #e4e4e7;
+    --radius-small: 0.375rem;
+    --radius-large: 0.75rem;
+    --shadow-medium: 0 1px 2px rgb(0 0 0 / 6%), 0 8px 24px -12px rgb(0 0 0 / 25%);
+    --space: clamp(1rem, 0.5rem + 2vw, 2rem);
+    --font-body: "Outfit", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-code: "Fira Code", ui-monospace, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --surface: #18181b;
+      --canvas: #09090b;
+      --ink: rgb(244 244 245);
+      --line: #27272a;
+    }
+  }
+}
+
+@layer layout {
+  .shell {
+    display: grid;
+    grid-template-columns: [sidebar] 16rem [content] minmax(0, 1fr);
+    grid-template-areas: "sidebar content";
+    min-height: 100dvh;
+    background: var(--canvas);
+  }
+
+  .grid { display: grid; gap: var(--space); grid-template-columns: repeat(1, minmax(0, 1fr)); }
+  .md\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hover\:shadow-medium:hover { box-shadow: var(--shadow-medium); }
+=====
+comment /*⏎ * Bảng điều khiển của quán: đơn hàng, doanh thu, kho.⏎ * Thứ tự lớp: reboot < tokens < layout < components < utilities.⏎ */
+keyword @charset
+string "utf-8"
+punctuation ;
+keyword @import
+function url
+punctuation (
+string "/_kitwork/reboot.css"
+punctuation )
+function layer
+punctuation (
+constant reboot
+punctuation );
+keyword @layer
+constant reboot
+punctuation ,
+constant tokens
+punctuation ,
+constant layout
+punctuation ,
+constant components
+punctuation ,
+constant utilities
+punctuation ;
+keyword @layer
+constant tokens
+punctuation {
+keyword :root
+punctuation {
+variable --surface
+punctuation :
+number #ffffff
+punctuation ;
+variable --canvas
+punctuation :
+function oklch
+punctuation (
+number 98%
+number 0.01
+number 85
+punctuation );
+variable --ink
+punctuation :
+function rgb
+punctuation (
+number 24
+number 24
+number 27
+punctuation );
+variable --ink-soft
+punctuation :
+function color-mix
+punctuation (
+constant in
+constant oklch
+punctuation ,
+function var
+punctuation (
+variable --ink
+punctuation )
+number 70%
+punctuation ,
+constant transparent
+punctuation );
+variable --brand
+punctuation :
+function hsl
+punctuation (
+number 32deg
+number 95%
+number 44%
+punctuation );
+variable --line
+punctuation :
+number #e4e4e7
+punctuation ;
+variable --radius-small
+punctuation :
+number 0.375rem
+punctuation ;
+variable --radius-large
+punctuation :
+number 0.75rem
+punctuation ;
+variable --shadow-medium
+punctuation :
+number 0
+number 1px
+number 2px
+function rgb
+punctuation (
+number 0
+number 0
+number 0
+operator /
+number 6%
+punctuation ),
+number 0
+number 8px
+number 24px
+number -12px
+function rgb
+punctuation (
+number 0
+number 0
+number 0
+operator /
+number 25%
+punctuation );
+variable --space
+punctuation :
+function clamp
+punctuation (
+number 1rem
+punctuation ,
+number 0.5rem
+operator +
+number 2vw
+punctuation ,
+number 2rem
+punctuation );
+variable --font-body
+punctuation :
+string "Outfit"
+punctuation ,
+constant system-ui
+punctuation ,
+constant -apple-system
+punctuation ,
+string "Segoe UI"
+punctuation ,
+constant sans-serif
+punctuation ;
+variable --font-code
+punctuation :
+string "Fira Code"
+punctuation ,
+constant ui-monospace
+punctuation ,
+constant monospace
+punctuation ;
+punctuation }
+keyword @media
+punctuation (
+property prefers-color-scheme
+punctuation :
+constant dark
+punctuation )
+punctuation {
+keyword :root:not
+punctuation ([
+attribute data-theme
+operator =
+string "light"
+punctuation ])
+punctuation {
+variable --surface
+punctuation :
+number #18181b
+punctuation ;
+variable --canvas
+punctuation :
+number #09090b
+punctuation ;
+variable --ink
+punctuation :
+function rgb
+punctuation (
+number 244
+number 244
+number 245
+punctuation );
+variable --line
+punctuation :
+number #27272a
+punctuation ;
+punctuation }
+punctuation }
+punctuation }
+keyword @layer
+constant layout
+punctuation {
+attribute .shell
+punctuation {
+property display
+punctuation :
+constant grid
+punctuation ;
+property grid-template-columns
+punctuation :
+punctuation [
+constant sidebar
+punctuation ]
+number 16rem
+punctuation [
+constant content
+punctuation ]
+function minmax
+punctuation (
+number 0
+punctuation ,
+number 1fr
+punctuation );
+property grid-template-areas
+punctuation :
+string "sidebar content"
+punctuation ;
+property min-height
+punctuation :
+number 100dvh
+punctuation ;
+property background
+punctuation :
+function var
+punctuation (
+variable --canvas
+punctuation );
+punctuation }
+attribute .grid
+punctuation {
+property display
+punctuation :
+constant grid
+punctuation ;
+property gap
+punctuation :
+function var
+punctuation (
+variable --space
+punctuation );
+property grid-template-columns
+punctuation :
+function repeat
+punctuation (
+number 1
+punctuation ,
+function minmax
+punctuation (
+number 0
+punctuation ,
+number 1fr
+punctuation ));
+punctuation }
+attribute .md\:grid-cols-3
+punctuation {
+property grid-template-columns
+punctuation :
+function repeat
+punctuation (
+number 3
+punctuation ,
+function minmax
+punctuation (
+number 0
+punctuation ,
+number 1fr
+punctuation ));
+punctuation }
+attribute .hover\:shadow-medium
+keyword :hover
+punctuation {
+property box-shadow
+punctuation :
+function var
+punctuation (
+variable --shadow-medium
+punctuation );
+punctuation }

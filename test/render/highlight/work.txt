@@ -1,0 +1,314 @@
+// Router của quán cà phê: tập con JavaScript mà máy ảo Kitwork chạy.
+import * as router from "kitwork/router";
+import { environment } from "kitwork";
+import { desc } from "kitwork/database";
+import { db } from "app/.shared/schema/shop.work";
+import { normalize, slugOf } from "app/.shared/normalize.work";
+import { receipt } from "app/.shared/receipt.work";
+
+const PAGE_SIZE = environment.PAGE_SIZE || 20;
+const OPEN_HOUR = environment.OPEN_HOUR || 7;
+const CLOSE_HOUR = environment.CLOSE_HOUR || 22;
+const SIZES = ["S", "M", "L"];
+const SURCHARGE = { S: 0, M: 4000, L: 6000 };
+const TAX = 0.08;
+const MAX_QUANTITY = 20;
+
+router.reload(false);
+router.favicon("assets/favicon.ico");
+router.language("vi");
+router.meta({ title: "Quán cà phê — thực đơn hôm nay", site: "Quán cà phê", type: "website", locale: "vi_VN" });
+
+function priceOf(drink, size) {
+  const extra = SURCHARGE[size] || 0;
+  return size === "L" ? drink.price + extra : drink.price + extra / 2 * 2;
+}
+
+function isOpen(hour) {
+  return hour >= OPEN_HOUR && hour < CLOSE_HOUR;
+}
+
+function lineTotal(line) {
+  return Math.round(line.price * line.quantity * (1 + TAX));
+}
+
+const toCard = row => ({
+  id: row.id,
+  slug: slugOf(row.name),
+  name: normalize(row.name),
+  price: priceOf(row, "M"),
+  tags: row.tags || [],
+});
+
+function statusOf(code) {
+  let label = "";
+  switch (code) {
+    case "open":
+      label = "Đang mở";
+      break;
+    case "paused":
+      label = "Tạm nghỉ";
+      break;
+=====
+comment // Router của quán cà phê: tập con JavaScript mà máy ảo Kitwork chạy.
+keyword import
+operator *
+keyword as
+variable router
+keyword from
+string "kitwork/router"
+punctuation ;
+keyword import
+punctuation {
+variable environment
+punctuation }
+keyword from
+string "kitwork"
+punctuation ;
+keyword import
+punctuation {
+punctuation }
+keyword from
+string "kitwork/database"
+punctuation ;
+keyword import
+punctuation {
+punctuation }
+keyword from
+string "app/.shared/schema/shop.work"
+punctuation ;
+keyword import
+punctuation {
+punctuation ,
+punctuation }
+keyword from
+string "app/.shared/normalize.work"
+punctuation ;
+keyword import
+punctuation {
+punctuation }
+keyword from
+string "app/.shared/receipt.work"
+punctuation ;
+keyword const
+operator =
+variable environment
+punctuation .
+property PAGE_SIZE
+operator ||
+number 20
+punctuation ;
+keyword const
+operator =
+variable environment
+punctuation .
+property OPEN_HOUR
+operator ||
+number 7
+punctuation ;
+keyword const
+operator =
+variable environment
+punctuation .
+property CLOSE_HOUR
+operator ||
+number 22
+punctuation ;
+keyword const
+operator =
+punctuation [
+string "S"
+punctuation ,
+string "M"
+punctuation ,
+string "L"
+punctuation ];
+keyword const
+operator =
+punctuation {
+property S
+punctuation :
+number 0
+punctuation ,
+property M
+punctuation :
+number 4000
+punctuation ,
+property L
+punctuation :
+number 6000
+punctuation };
+keyword const
+operator =
+number 0.08
+punctuation ;
+keyword const
+operator =
+number 20
+punctuation ;
+variable router
+punctuation .
+function reload
+punctuation (
+constant false
+punctuation );
+variable router
+punctuation .
+function favicon
+punctuation (
+string "assets/favicon.ico"
+punctuation );
+variable router
+punctuation .
+function language
+punctuation (
+string "vi"
+punctuation );
+variable router
+punctuation .
+function meta
+punctuation ({
+property title
+punctuation :
+string "Quán cà phê — thực đơn hôm nay"
+punctuation ,
+property site
+punctuation :
+string "Quán cà phê"
+punctuation ,
+property type
+punctuation :
+string "website"
+punctuation ,
+property locale
+punctuation :
+string "vi_VN"
+punctuation });
+keyword function
+function priceOf
+punctuation (
+punctuation ,
+punctuation )
+punctuation {
+keyword const
+operator =
+punctuation [
+punctuation ]
+operator ||
+number 0
+punctuation ;
+keyword return
+operator ===
+string "L"
+operator ?
+punctuation .
+property price
+operator +
+punctuation :
+punctuation .
+property price
+operator +
+operator /
+number 2
+operator *
+number 2
+punctuation ;
+punctuation }
+keyword function
+function isOpen
+punctuation (
+punctuation )
+punctuation {
+keyword return
+operator >=
+operator &&
+operator <
+punctuation ;
+punctuation }
+keyword function
+function lineTotal
+punctuation (
+punctuation )
+punctuation {
+keyword return
+type Math
+punctuation .
+function round
+punctuation (
+punctuation .
+property price
+operator *
+punctuation .
+property quantity
+operator *
+punctuation (
+number 1
+operator +
+punctuation ));
+punctuation }
+keyword const
+operator =
+operator =>
+punctuation ({
+property id
+punctuation :
+punctuation .
+property id
+punctuation ,
+property slug
+punctuation :
+function slugOf
+punctuation (
+punctuation .
+property name
+punctuation ),
+property name
+punctuation :
+function normalize
+punctuation (
+punctuation .
+property name
+punctuation ),
+property price
+punctuation :
+function priceOf
+punctuation (
+punctuation ,
+string "M"
+punctuation ),
+property tags
+punctuation :
+punctuation .
+property tags
+operator ||
+punctuation [],
+punctuation });
+keyword function
+function statusOf
+punctuation (
+punctuation )
+punctuation {
+keyword let
+operator =
+string ""
+punctuation ;
+keyword switch
+punctuation (
+punctuation )
+punctuation {
+keyword case
+string "open"
+punctuation :
+operator =
+string "Đang mở"
+punctuation ;
+keyword break
+punctuation ;
+keyword case
+string "paused"
+punctuation :
+operator =
+string "Tạm nghỉ"
+punctuation ;
+keyword break
+punctuation ;

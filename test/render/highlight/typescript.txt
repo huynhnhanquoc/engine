@@ -1,0 +1,369 @@
+// Kho dữ liệu có kiểu cho trang quán cà phê.
+import type { Request, Response } from "./http";
+import { log } from "./log";
+
+export type Money = number & { readonly __brand: "money" };
+export type Status = "open" | "closed" | "paused";
+export type Line =
+  | { kind: "drink"; id: string; size: Size }
+  | { kind: "cake"; id: string; slices: 1 | 2 | 4 };
+
+export enum Size { Small = "S", Medium = "M", Large = "L" }
+export const enum Flag { None = 0, Hot = 1 << 0, Iced = 1 << 1 }
+
+export interface Drink {
+  id: string;
+  name: string;           // tên món, ví dụ "Cà phê sữa đá"
+  price: Money;
+  sizes?: readonly Size[];
+  tags: Array<string>;
+  [extra: string]: unknown;
+}
+
+export interface Seasonal extends Drink, Partial<Record<"from" | "until", Date>> {
+  readonly season: "spring" | "summer" | "autumn" | "winter";
+}
+
+type Handler<T extends object = {}> = (request: Request, context: T) => Promise<Response>;
+type Pair = [name: string, price: number];
+type Keys = keyof Drink;
+
+const prices: Record<Size, number> = { [Size.Small]: 25_000, [Size.Medium]: 29_000, [Size.Large]: 35_000 };
+const opening = { weekday: [7, 22], weekend: [8, 23] } as const;
+
+export abstract class Repository<Item extends { id: string }> {
+  protected readonly items = new Map<string, Item>();
+  private static count: number = 0;
+  #dirty = false;
+
+  constructor(public readonly name: string, private limit = 100) {}
+
+  abstract validate(item: Item): item is Item;
+
+  get size(): number {
+=====
+comment // Kho dữ liệu có kiểu cho trang quán cà phê.
+keyword import
+keyword type
+punctuation {
+type Request
+punctuation ,
+type Response
+punctuation }
+keyword from
+string "./http"
+punctuation ;
+keyword import
+punctuation {
+punctuation }
+keyword from
+string "./log"
+punctuation ;
+keyword export
+keyword type
+type Money
+operator =
+type number
+operator &
+punctuation {
+keyword readonly
+property __brand
+punctuation :
+string "money"
+punctuation };
+keyword export
+keyword type
+type Status
+operator =
+string "open"
+operator |
+string "closed"
+operator |
+string "paused"
+punctuation ;
+keyword export
+keyword type
+type Line
+operator =
+operator |
+punctuation {
+property kind
+punctuation :
+string "drink"
+punctuation ;
+property id
+punctuation :
+type string
+punctuation ;
+property size
+punctuation :
+type Size
+punctuation }
+operator |
+punctuation {
+property kind
+punctuation :
+string "cake"
+punctuation ;
+property id
+punctuation :
+type string
+punctuation ;
+property slices
+punctuation :
+number 1
+operator |
+number 2
+operator |
+number 4
+punctuation };
+keyword export
+keyword enum
+type Size
+punctuation {
+property Small
+operator =
+string "S"
+punctuation ,
+property Medium
+operator =
+string "M"
+punctuation ,
+property Large
+operator =
+string "L"
+punctuation }
+keyword export
+keyword const
+keyword enum
+type Flag
+punctuation {
+property None
+operator =
+number 0
+punctuation ,
+property Hot
+operator =
+number 1
+operator <<
+number 0
+punctuation ,
+property Iced
+operator =
+number 1
+operator <<
+number 1
+punctuation }
+keyword export
+keyword interface
+type Drink
+punctuation {
+property id
+punctuation :
+type string
+punctuation ;
+property name
+punctuation :
+type string
+punctuation ;
+comment // tên món, ví dụ "Cà phê sữa đá"
+property price
+punctuation :
+type Money
+punctuation ;
+property sizes
+operator ?
+punctuation :
+keyword readonly
+type Size
+punctuation [];
+property tags
+punctuation :
+type Array
+punctuation <
+type string
+punctuation >;
+punctuation [
+punctuation :
+type string
+punctuation ]:
+type unknown
+punctuation ;
+punctuation }
+keyword export
+keyword interface
+type Seasonal
+keyword extends
+type Drink
+punctuation ,
+type Partial
+punctuation <
+type Record
+punctuation <
+string "from"
+operator |
+string "until"
+punctuation ,
+type Date
+punctuation >>
+punctuation {
+keyword readonly
+property season
+punctuation :
+string "spring"
+operator |
+string "summer"
+operator |
+string "autumn"
+operator |
+string "winter"
+punctuation ;
+punctuation }
+keyword type
+type Handler
+punctuation <
+type T
+keyword extends
+type object
+operator =
+punctuation {}>
+operator =
+punctuation (
+punctuation :
+type Request
+punctuation ,
+punctuation :
+type T
+punctuation )
+operator =>
+type Promise
+punctuation <
+type Response
+punctuation >;
+keyword type
+type Pair
+operator =
+punctuation [
+punctuation :
+type string
+punctuation ,
+punctuation :
+type number
+punctuation ];
+keyword type
+type Keys
+operator =
+keyword keyof
+type Drink
+punctuation ;
+keyword const
+punctuation :
+type Record
+punctuation <
+type Size
+punctuation ,
+type number
+punctuation >
+operator =
+punctuation {
+punctuation [
+punctuation .
+property Small
+punctuation ]:
+number 25_000
+punctuation ,
+punctuation [
+punctuation .
+property Medium
+punctuation ]:
+number 29_000
+punctuation ,
+punctuation [
+punctuation .
+property Large
+punctuation ]:
+number 35_000
+punctuation };
+keyword const
+operator =
+punctuation {
+property weekday
+punctuation :
+punctuation [
+number 7
+punctuation ,
+number 22
+punctuation ],
+property weekend
+punctuation :
+punctuation [
+number 8
+punctuation ,
+number 23
+punctuation ]
+punctuation }
+keyword as
+keyword const
+punctuation ;
+keyword export
+keyword abstract
+keyword class
+type Repository
+punctuation <
+type Item
+keyword extends
+punctuation {
+property id
+punctuation :
+type string
+punctuation }>
+punctuation {
+keyword protected
+keyword readonly
+property items
+operator =
+keyword new
+type Map
+punctuation <
+type string
+punctuation ,
+type Item
+punctuation >();
+keyword private
+keyword static
+property count
+punctuation :
+type number
+operator =
+number 0
+punctuation ;
+property #dirty
+operator =
+constant false
+punctuation ;
+function constructor
+punctuation (
+keyword public
+keyword readonly
+punctuation :
+type string
+punctuation ,
+keyword private
+operator =
+number 100
+punctuation )
+punctuation {}
+keyword abstract
+function validate
+punctuation (
+punctuation :
+type Item
+punctuation ):
+keyword is
+type Item
+punctuation ;
+keyword get
+function size
+punctuation ():
+type number
+punctuation {

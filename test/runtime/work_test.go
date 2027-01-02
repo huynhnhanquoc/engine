@@ -80,12 +80,21 @@ func spendAll(t *testing.T, body string) (time.Duration, value.Value) {
 	return time.Since(start), r
 }
 
-func TestEnergyEndsTheEngineWork(t *testing.T) {
-	baseline := time.Duration(1 << 62)
-	for range 3 {
-		d, _ := spendAll(t, "i = i + 0")
-		baseline = min(baseline, d)
+// fastest là lần chạy body nhanh nhất trong ba lần: một phép làm việc lớn (một triệu chỗ khớp) kéo GC theo, và máy bận
+// làm một lần chậm gấp đôi.
+func fastest(t *testing.T, body string) (time.Duration, value.Value) {
+	t.Helper()
+	elapsed, r := spendAll(t, body)
+	for range 2 {
+		again, _ := spendAll(t, body)
+		elapsed = min(elapsed, again)
 	}
+	return elapsed, r
+}
+
+func TestEnergyEndsTheEngineWork(t *testing.T) {
+	const addition = "i = i + 0" // vòng cộng làm mốc
+	baseline, _ := fastest(t, addition)
 	for _, body := range []string{
 		`a.indexOf("zz")`, `v.indexOf("zz")`, `a.includes("zz")`, `a.lastIndexOf("zz")`, `v.lastIndexOf("zz")`,
 		`a.toUpperCase()`, `v.toUpperCase()`, `a.split("z")`, `a.trim()`, `a.slice(0, 50000).split("")`, `a.replace("y", "z")`,
@@ -103,14 +112,16 @@ func TestEnergyEndsTheEngineWork(t *testing.T) {
 		`Object.assign({ x: 1 }, o)`, `({ x: 1, ...o })`, `({ ...o, x: 1 })`,
 		`Array.from({ length: 100000 })`, `Array.from(n)`,
 	} {
-		// nhanh nhất trong ba lần, như vòng cộng làm mốc: một phép làm việc lớn (một triệu chỗ khớp) kéo GC theo, và máy
-		// bận làm một lần chậm gấp đôi
-		elapsed, r := spendAll(t, body)
-		for range 2 {
-			again, _ := spendAll(t, body)
-			elapsed = min(elapsed, again)
-		}
+		elapsed, r := fastest(t, body)
 		ratio := float64(elapsed) / float64(baseline)
+		// Máy bận hay đổi tốc độ giữa lúc đo mốc và lúc đo phép này kéo tỉ số ra ngoài (CI 02/01/2027: a + "x" 0,19×, chạy
+		// lại thì xanh): ngoài ngưỡng thì đo lại cả hai cạnh nhau. Một giá sai ở ngoài ngưỡng cả năm lần.
+		for again := 1; again < 5 && (ratio > maxRatio || ratio < minRatio); again++ {
+			t.Logf("%-32s %6.2f× (%v), measured again", body, ratio, elapsed.Round(time.Millisecond))
+			baseline, _ = fastest(t, addition)
+			elapsed, _ = fastest(t, body)
+			ratio = float64(elapsed) / float64(baseline)
+		}
 		t.Logf("%-32s %6.2f× (%v)", body, ratio, elapsed.Round(time.Millisecond))
 		if r.Code() != value.EnergyCode {
 			t.Errorf("%s: want ENERGY_LIMIT, got %v", body, r.Error())

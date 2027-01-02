@@ -89,8 +89,14 @@ func (p *parser) expect(text string) Token {
 }
 
 // close đọc dấu đóng của danh sách mở ở token thứ open. Danh sách có đóng mà chỗ này là một phần tử nữa, thì cái thiếu là
-// dấu phẩy, không phải dấu đóng.
+// dấu phẩy, không phải dấu đóng; một ; ở đây thì nói đúng dấu ấy.
 func (p *parser) close(open int, text string) {
+	if p.is(";") && p.closed(open, text) {
+		if next := p.peekAt(1); next.Kind == Punct && next.Text == text {
+			p.fail(p.peek().Pos, "no ; goes before %s", text)
+		}
+		p.fail(p.peek().Pos, "a comma goes here, not ;")
+	}
 	next := p.startsValue()
 	if text == "}" {
 		next = p.startsKey()
@@ -99,6 +105,17 @@ func (p *parser) close(open int, text string) {
 		p.fail(p.peek().Pos, "a comma is missing before %s", describe(p.peek()))
 	}
 	p.expect(text)
+}
+
+// closed nói danh sách mở ở token thứ open đóng bằng text, và mọi dấu mở trước nó cũng đóng: một dấu mở còn thiếu dấu đóng
+// thì dấu đóng tìm thấy có thể là của nó, như } của hàm trong () => { const o = { a: 1; };
+func (p *parser) closed(open int, text string) bool {
+	for i, t := range p.tokens[:open] {
+		if t.Kind == Punct && (t.Text == "(" || t.Text == "[" || t.Text == "{") && p.closing[i] == 0 {
+			return false
+		}
+	}
+	return p.tokens[p.closing[open]].Text == text
 }
 
 // startsValue nói một giá trị bắt đầu được ở đây; chỉ cho lời báo.

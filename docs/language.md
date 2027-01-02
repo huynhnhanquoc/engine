@@ -233,6 +233,7 @@ o.a + o["b"] + o["c-d"];   // → 6
 o.zzz;                     // → undefined
 Object.keys(o);            // → ["a","b","c-d"]
 const bad = { a: 1 b: 2 };   // lỗi biên dịch: a comma is missing before "b"
+const wrong = { a: 1; b: 2 }; // lỗi biên dịch: a comma goes here, not ;
 ```
 
 Khoá viết tắt `{ a, b }` có. Hàm trong object viết `name: (x) => …`; không có cách viết `name(x) { … }`, `get`, `set`.

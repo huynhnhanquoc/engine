@@ -135,7 +135,7 @@ func (h *Handle) insert(run *runtime.Machine, arguments []value.Value) value.Val
 			return err
 		}
 		// đổi và trả năng lượng, byte ngay trong giao dịch: không trả nổi thì dòng cũng không được ghi
-		if row, failure = (&Query{handle: h}).decode(run, i.table, raw); failure.IsInvalid() {
+		if row, failure = (&Query{handle: h}).decode(run, i.table, i.table.open, raw); failure.IsInvalid() {
 			return failure.Error()
 		}
 		return nil
@@ -178,7 +178,7 @@ func (t *Table) row(data value.Value, now time.Time) ([]any, error) {
 
 // write ghi một dòng rồi đọc lại nó trong cùng giao dịch, đúng như file giữ nó.
 func (t *Table) write(tx *sqlite.Transaction, stored []any) ([]any, error) {
-	result, err := tx.Exec("INSERT INTO "+quote(t.name)+" ("+t.quoted()+") VALUES (?"+strings.Repeat(", ?", len(stored)-1)+")", stored...)
+	result, err := tx.Exec("INSERT INTO "+quote(t.name)+" ("+quoted(t.columns)+") VALUES (?"+strings.Repeat(", ?", len(stored)-1)+")", stored...)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +193,7 @@ func (t *Table) write(tx *sqlite.Transaction, stored []any) ([]any, error) {
 			return nil, err
 		}
 	}
-	rows, err := tx.Query("SELECT "+t.quoted()+" FROM "+quote(t.name)+" WHERE "+where+" = ?", key)
+	rows, err := tx.Query("SELECT "+quoted(t.open.columns)+" FROM "+quote(t.name)+" WHERE "+where+" = ?", key)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +204,7 @@ func (t *Table) write(tx *sqlite.Transaction, stored []any) ([]any, error) {
 		}
 		return nil, fmt.Errorf("the row written into %s is not there by its %s: an id() is an INTEGER PRIMARY KEY in the file", t.name, where)
 	}
-	raw, into := make([]any, len(t.columns)), make([]any, len(t.columns))
+	raw, into := make([]any, len(t.open.columns)), make([]any, len(t.open.columns))
 	for i := range raw {
 		into[i] = &raw[i]
 	}
@@ -214,10 +214,10 @@ func (t *Table) write(tx *sqlite.Transaction, stored []any) ([]any, error) {
 	return raw, rows.Err()
 }
 
-// quoted là các cột của bảng trong một câu SELECT.
-func (t *Table) quoted() string {
-	names := make([]string, len(t.columns))
-	for i, c := range t.columns {
+// quoted là tên các cột trong một câu SQL.
+func quoted(columns []column) string {
+	names := make([]string, len(columns))
+	for i, c := range columns {
 		names[i] = quote(c.name)
 	}
 	return strings.Join(names, ", ")

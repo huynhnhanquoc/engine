@@ -277,6 +277,9 @@ import `connection()` và khai bảng; site không có `.routes` mở database c
 chung file đang mở (`Tenant.Databases`), `Host.Close` đóng hết. **Chưa làm:** `connection("tên")` (trả lỗi "a later
 slice", `database/connection.go`), lời cấp, và các câu ghi update, delete.
 
+Cột `.secret()` không có trong dòng `list`, `first`, `insert` trả; điều kiện vẫn đọc nó, và chỉ `db.select(({ users }) =>
+({ id: users.id, hash: users.passwordHash }))` nêu đích danh mới đọc nó ra (02/01/2027).
+
 `db.insert(({ products }) => ({ name, price }))` đã có (02/01/2027, `database/insert.go`): một dòng mỗi câu, các cột viết thẳng ra
 (`...form` và `[khoá]` là lỗi, để dữ liệu người gửi không ghi được cột người viết không nêu), kiểm theo struct trước khi ghi,
 trả dòng đã ghi.

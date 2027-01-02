@@ -177,6 +177,9 @@ func (*Schema) Struct(arguments ...value.Value) (*Struct, error) {
 	if len(s.names) == 0 {
 		return nil, value.Errorf(value.TypeCode, "struct({ … }) declares one column or more")
 	}
+	if !slices.ContainsFunc(s.fields, func(f *Field) bool { return !f.has("secret") }) {
+		return nil, value.Errorf(value.TypeCode, "struct({ … }): every column is .secret(), so a row read from it would be empty")
+	}
 	return s, nil
 }
 

@@ -79,6 +79,60 @@ func translateOrder(f *compiler.Function, h *Handle) (*orderColumn, error) {
 	return o, nil
 }
 
+// selected là một hàm select đã đọc: bảng của nó và các cột nó nêu.
+type selected struct {
+	table *Table
+	*selection
+}
+
+// translateSelect là bản dịch của một hàm select (({ users }) => ({ id: users.id, hash: users.passwordHash })).
+func translateSelect(f *compiler.Function, h *Handle) (*selected, error) {
+	if done, found := h.selections.Load(f); found {
+		if err, failed := done.(error); failed {
+			return nil, err
+		}
+		return done.(*selected), nil
+	}
+	s, err := (&translator{function: f, handle: h}).selected()
+	if err != nil {
+		h.selections.Store(f, err)
+		return nil, err
+	}
+	h.selections.Store(f, s)
+	return s, nil
+}
+
+func (t *translator) selected() (*selected, error) {
+	expression, err := t.body("select")
+	if err != nil {
+		return nil, err
+	}
+	example := t.handle.names[0]
+	object, ok := expression.(*syntax.Object)
+	if !ok || len(object.Properties) == 0 {
+		return nil, t.fail(expression.At(), "select names the columns of a row, ({ %s }) => ({ key: %s.column })", example, example)
+	}
+	var columns []column
+	var keys []string
+	for _, p := range object.Properties {
+		if _, spread := p.Value.(*syntax.Spread); spread || p.Computed != nil {
+			return nil, t.fail(p.Pos, "select names each column, key: %s.column: ...x and [x] come in a later slice of engine3", example)
+		}
+		c, isColumn, err := t.columnOf(p.Value)
+		if err != nil {
+			return nil, err
+		}
+		if !isColumn {
+			return nil, t.fail(p.Value.At(), "%s is not a column: select takes %s.column, and a value computed from one is made after the statement", p.Key, example)
+		}
+		if slices.Contains(keys, p.Key) {
+			return nil, t.fail(p.Pos, "select has the key %s twice", p.Key)
+		}
+		columns, keys = append(columns, *c), append(keys, p.Key)
+	}
+	return &selected{table: t.table, selection: &selection{columns: columns, shape: value.NewShape(keys)}}, nil
+}
+
 type translator struct {
 	function *compiler.Function
 	handle   *Handle

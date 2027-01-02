@@ -37,6 +37,7 @@ type Query struct {
 	table  *Table
 	where  []bound
 	order  []ordered
+	picked *selection // các cột select nêu; nil là mọi cột không .secret()
 	// one là chỗ của điều kiện khi câu có một (phần lớn các câu): where trỏ vào nó, câu là một lần cấp phát
 	one [1]bound
 }
@@ -61,6 +62,27 @@ func (q *Query) Where(fn value.Value) (*Query, error) {
 
 func (q *Query) Ascending(fn value.Value) (*Query, error)  { return q.sort(fn, "ascending", false) }
 func (q *Query) Descending(fn value.Value) (*Query, error) { return q.sort(fn, "descending", true) }
+
+// Select là các cột câu trả về, mỗi cột một khoá: cách duy nhất đọc một cột .secret() ra.
+func (q *Query) Select(fn value.Value) (*Query, error) {
+	closure, failure := closureOf(fn, "select")
+	if failure.IsInvalid() {
+		return nil, failure.Error()
+	}
+	s, err := translateSelect(closure.Function(), q.handle)
+	if err != nil {
+		return nil, refused(err).Error()
+	}
+	if q.picked != nil {
+		return nil, value.Errorf(value.TypeCode, "a statement has one .select(…): name every column in it")
+	}
+	if q.table != nil && s.table != q.table {
+		return nil, value.Errorf(value.TypeCode, ".select(({ %s }) => …): this statement reads %s; one statement reads one table", s.table.name, q.table.name)
+	}
+	next := q.copy()
+	next.table, next.picked = s.table, s.selection
+	return next, nil
+}
 
 func (q *Query) sort(fn value.Value, name string, desc bool) (*Query, error) {
 	closure, failure := closureOf(fn, name)
@@ -101,7 +123,7 @@ func noWord(name string, words []string) value.Value {
 		hint = ": write .where(({ t }) => …)"
 	case "insert":
 		hint = ": an insert stands alone, db.insert(({ t }) => ({ … }))"
-	case "update", "delete", "upsert", "transaction", "join", "select", "group":
+	case "update", "delete", "upsert", "transaction", "join", "group":
 		hint = ": " + name + " comes in a later slice of engine3"
 	}
 	return value.Fail(value.TypeCode, "a statement has no word %q%s; the words are %s", name, hint, strings.Join(words, ", "))
@@ -178,7 +200,7 @@ func (q *Query) with(fn value.Value, word string) (*Query, value.Value) {
 }
 
 func (q *Query) copy() *Query {
-	return &Query{handle: q.handle, table: q.table, where: append([]bound(nil), q.where...), order: append([]ordered(nil), q.order...)}
+	return &Query{handle: q.handle, table: q.table, picked: q.picked, where: append([]bound(nil), q.where...), order: append([]ordered(nil), q.order...)}
 }
 
 // closureOf là hàm của chương trình fn là; một hàm có sẵn không đọc được thân, nên không dịch được.
@@ -198,7 +220,11 @@ func (q *Query) read(run *runtime.Machine, action string, limit int, bounded boo
 		}
 		table = q.handle.tables[q.handle.names[0]]
 	}
-	sql, arguments, failure := q.statement(table, action, limit)
+	picked := q.picked
+	if picked == nil {
+		picked = table.open
+	}
+	sql, arguments, failure := q.statement(table, picked, action, limit)
 	if failure.IsInvalid() {
 		return failure
 	}
@@ -229,7 +255,7 @@ func (q *Query) read(run *runtime.Machine, action string, limit int, bounded boo
 		if len(result.Rows) == 0 {
 			return value.Null()
 		}
-		row, failure := q.decode(meter, table, result.Rows[0])
+		row, failure := q.decode(meter, table, picked, result.Rows[0])
 		if failure.IsInvalid() {
 			return failure
 		}
@@ -240,7 +266,7 @@ func (q *Query) read(run *runtime.Machine, action string, limit int, bounded boo
 		defer meter.LetGo(meter.Keep(value.Kept{Items: &rows}))
 	}
 	for _, raw := range result.Rows {
-		row, failure := q.decode(meter, table, raw)
+		row, failure := q.decode(meter, table, picked, raw)
 		if failure.IsInvalid() {
 			return failure
 		}
@@ -253,8 +279,8 @@ func (q *Query) read(run *runtime.Machine, action string, limit int, bounded boo
 }
 
 // decode là một dòng đọc ra thành object, trả năng lượng và byte của nó cho meter.
-func (q *Query) decode(meter *runtime.Machine, table *Table, raw []any) (value.Value, value.Value) {
-	row, bytes, err := decodeRow(table, raw)
+func (q *Query) decode(meter *runtime.Machine, table *Table, picked *selection, raw []any) (value.Value, value.Value) {
+	row, bytes, err := decodeRow(table, picked, raw)
 	if err != nil {
 		return value.Value{}, failed(err, q.handle, table)
 	}
@@ -273,6 +299,7 @@ func (q *Query) decode(meter *runtime.Machine, table *Table, raw []any) (value.V
 // loại; câu dài hơn dựng SQL mỗi lần chạy). Hai câu cùng dạng có cùng SQL, chỉ đối số khác.
 type statementKey struct {
 	table  *Table
+	picked *selection
 	action string
 	limit  int
 	where  [keyedParts]*condition
@@ -317,11 +344,11 @@ func (s *statements) put(key statementKey, sql string) {
 }
 
 // shape là dạng của câu; keyed là false khi câu dài hơn một statementKey giữ được.
-func (q *Query) shape(table *Table, action string, limit int) (key statementKey, keyed bool) {
+func (q *Query) shape(table *Table, picked *selection, action string, limit int) (key statementKey, keyed bool) {
 	if len(q.where) > keyedParts || len(q.order) > keyedParts {
 		return key, false
 	}
-	key.table, key.action, key.limit = table, action, limit
+	key.table, key.picked, key.action, key.limit = table, picked, action, limit
 	for i, w := range q.where {
 		key.where[i] = w.condition
 	}
@@ -330,14 +357,14 @@ func (q *Query) shape(table *Table, action string, limit int) (key statementKey,
 }
 
 // statement là SQL của câu, nhớ theo dạng của nó trên Handle, và các đối số của nó.
-func (q *Query) statement(table *Table, action string, limit int) (string, []any, value.Value) {
-	key, keyed := q.shape(table, action, limit)
+func (q *Query) statement(table *Table, picked *selection, action string, limit int) (string, []any, value.Value) {
+	key, keyed := q.shape(table, picked, action, limit)
 	sql, found := "", false
 	if keyed {
 		sql, found = q.handle.statements.get(key)
 	}
 	if !found {
-		sql = q.sql(table, action, limit)
+		sql = q.sql(table, picked, action, limit)
 		if keyed {
 			q.handle.statements.put(key, sql)
 		}
@@ -364,13 +391,13 @@ func (q *Query) statement(table *Table, action string, limit int) (string, []any
 
 // sql là câu SQL của q: các cột của bảng (hay COUNT(*)), các điều kiện nối bằng AND, các bước sắp xếp rồi khoá của
 // bảng, LIMIT.
-func (q *Query) sql(table *Table, action string, limit int) string {
+func (q *Query) sql(table *Table, picked *selection, action string, limit int) string {
 	var b strings.Builder
 	if action == "count" {
 		b.WriteString("SELECT COUNT(*) FROM ")
 	} else {
 		b.WriteString("SELECT ")
-		b.WriteString(table.quoted())
+		b.WriteString(quoted(picked.columns))
 		b.WriteString(" FROM ")
 	}
 	b.WriteString(quote(table.name))
@@ -496,12 +523,12 @@ func number(n float64) any {
 // decodeRow đọc một dòng của table thành object, mỗi cột như struct nói nó đọc ra: decimal là số, timestamp là số mili
 // giây, boolean là true/false, NULL là null. Các dòng mượn chung khoá (Shape của bảng). bytes là cái dòng giữ: phần
 // đầu, một Value mỗi cột, và chữ của các chuỗi.
-func decodeRow(table *Table, raw []any) (row value.Value, bytes uint64, err error) {
-	if len(raw) != len(table.columns) {
-		return value.Value{}, 0, fmt.Errorf("%s: the database gave %d columns, the struct has %d", table.name, len(raw), len(table.columns))
+func decodeRow(table *Table, picked *selection, raw []any) (row value.Value, bytes uint64, err error) {
+	if len(raw) != len(picked.columns) {
+		return value.Value{}, 0, fmt.Errorf("%s: the database gave %d columns, the statement reads %d", table.name, len(raw), len(picked.columns))
 	}
 	items := make([]value.Value, len(raw))
-	for i, c := range table.columns {
+	for i, c := range picked.columns {
 		v, err := decode(c, raw[i])
 		if err != nil {
 			return value.Value{}, 0, fmt.Errorf("%s.%s: %w", table.name, c.name, err)
@@ -511,7 +538,7 @@ func decodeRow(table *Table, raw []any) (row value.Value, bytes uint64, err erro
 		}
 		items[i] = v
 	}
-	row = value.ObjectFrom(table.shape, items)
+	row = value.ObjectFrom(picked.shape, items)
 	return row, bytes + row.Shallow(), nil
 }
 

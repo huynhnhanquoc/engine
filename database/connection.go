@@ -133,8 +133,14 @@ func (c *Connection) Tables(object value.Value) (*Handle, error) {
 type Table struct {
 	name    string
 	columns []column
-	shape   *value.Shape
+	open    *selection // mọi cột không .secret(): dòng một câu không có select, và insert, trả
 	key     string
+}
+
+// selection là các cột một câu đọc ra và khoá của mỗi cột trong dòng nó trả (shape, cùng thứ tự).
+type selection struct {
+	columns []column
+	shape   *value.Shape
 }
 
 type column struct {
@@ -144,13 +150,18 @@ type column struct {
 
 func newTable(name string, s *Struct) *Table {
 	t := &Table{name: name}
+	var columns []column
+	var names []string
 	for i, field := range s.fields {
 		t.columns = append(t.columns, column{s.names[i], field})
 		if field.kind == "id" && t.key == "" {
 			t.key = s.names[i]
 		}
+		if !field.has("secret") {
+			columns, names = append(columns, column{s.names[i], field}), append(names, s.names[i])
+		}
 	}
-	t.shape = value.NewShape(slices.Clone(s.names))
+	t.open = &selection{columns: columns, shape: value.NewShape(names)}
 	return t
 }
 
@@ -179,17 +190,19 @@ type Handle struct {
 	names              []string
 	conditions, orders sync.Map
 	insertions         sync.Map // như conditions, cho hàm của insert
+	selections         sync.Map // như conditions, cho hàm của select
 	statements         statements
 	database           atomic.Pointer[sqlite.Database]
 }
 
 var (
-	statementWords = []string{"where", "ascending", "descending", "list", "first", "count"}
+	statementWords = []string{"where", "ascending", "descending", "select", "list", "first", "count"}
 	handleWords    = append(slices.Clone(statementWords), "insert")
 )
 
 func (h *Handle) Where(fn value.Value) (*Query, error)      { return (&Query{handle: h}).Where(fn) }
 func (h *Handle) Ascending(fn value.Value) (*Query, error)  { return (&Query{handle: h}).Ascending(fn) }
+func (h *Handle) Select(fn value.Value) (*Query, error)     { return (&Query{handle: h}).Select(fn) }
 func (h *Handle) Descending(fn value.Value) (*Query, error) { return (&Query{handle: h}).Descending(fn) }
 
 // Key là các chữ chạy câu. insert đứng một mình, chỉ có trên db: một câu đã có điều kiện không ghi dòng mới.

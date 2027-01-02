@@ -150,7 +150,9 @@ func start(t *testing.T, source string) (string, *serverLibrary) {
 func startIn(t *testing.T, dir, source string) (string, *serverLibrary) {
 	t.Helper()
 	app, library, _ := loadIn(t, dir, source)
-	handler, err := website.Handler(app.Config.Website, host.New(dir))
+	h := host.New(dir)
+	t.Cleanup(func() { _ = h.Close() }) // sau server.Close: Windows không xoá được một database còn mở
+	handler, err := website.Handler(app.Config.Website, h)
 	if err != nil {
 		t.Fatal(err)
 	}

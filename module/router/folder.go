@@ -16,6 +16,7 @@ import (
 
 type Folder struct {
 	dir      string
+	base     vm.VM  // máy ảo mỗi router.work chạy trên: các thư viện chung của tenant (Library) và gốc import
 	root     string // gốc site: khung của một trang tìm từ dir lên tới đây
 	code     string // các file .work của site import được file tới đây: gốc site, hay thư mục của tenant (ImportFrom)
 	once     sync.Once
@@ -29,12 +30,19 @@ type Folder struct {
 }
 
 func NewFolder(dir string) *Folder {
-	return &Folder{dir: dir, root: dir, code: dir, design: render.Kit, files: &html.Files{}}
+	return &Folder{dir: dir, base: vm.New().Root(dir), root: dir, code: dir, design: render.Kit, files: &html.Files{}}
 }
 
 // ImportFrom nới thư mục import được lên folder, thư mục của tenant: các site của nó dùng chung file. Gọi trước request đầu.
 func (f *Folder) ImportFrom(folder string) *Folder {
-	f.code = folder
+	f.code, f.base = folder, f.base.Root(folder)
+	return f
+}
+
+// Library thêm một thư viện mọi router.work của site import được, cạnh "router". Nó dùng chung, nên không giữ gì của một
+// lượt chạy. Gọi trước request đầu.
+func (f *Folder) Library(name string, library value.Value) *Folder {
+	f.base = f.base.Library(name, library)
 	return f
 }
 
@@ -151,7 +159,7 @@ func (f *Folder) open() {
 			designed = designed || name == "design.work"
 		case strings.HasPrefix(name, "_"), strings.HasPrefix(name, ".") && name != ".well-known":
 		default:
-			f.children[name] = &Folder{dir: filepath.Join(f.dir, name), root: f.root, code: f.code, files: f.files}
+			f.children[name] = &Folder{dir: filepath.Join(f.dir, name), base: f.base, root: f.root, code: f.code, files: f.files}
 		}
 	}
 	if designed {
@@ -164,7 +172,7 @@ func (f *Folder) open() {
 	}
 	f.router = &Router{}
 	if found {
-		f.router, f.err = read(f.code, filepath.Join(f.dir, "router.work"))
+		f.router, f.err = read(f.base, filepath.Join(f.dir, "router.work"))
 	}
 	if f.err == nil && drawn {
 		f.page, f.err = html.Open(f.dir, f.root, f.design, f.files)
@@ -174,9 +182,9 @@ func (f *Folder) open() {
 	}
 }
 
-func read(root, file string) (*Router, error) {
+func read(base vm.VM, file string) (*Router, error) {
 	library := &Library{}
-	result := vm.New().Library("router", value.Struct(library)).Root(root).Run(file)
+	result := base.Library("router", value.Struct(library)).Run(file)
 	if result.IsInvalid() {
 		return nil, result.Error()
 	}

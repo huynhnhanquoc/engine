@@ -15,6 +15,7 @@ import (
 	"github.com/huynhnhanquoc/engine/core/global"
 	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
+	"github.com/huynhnhanquoc/engine/database"
 	"github.com/huynhnhanquoc/engine/host"
 	"github.com/huynhnhanquoc/engine/module/router"
 )
@@ -141,6 +142,8 @@ func (s *handler) folder(c *router.Context) (string, value.Value) {
 // site là cây thư mục của site ở name, dựng ở request đầu tới nó và giữ ở tenant có nó: apps/<identity>/… là của
 // identity, chỗ khác là của application. Tên thư mục thường từ tên miền của request, nên mỗi đoạn được kiểm: Windows coi
 // "shop.vn." là "shop.vn", và mỗi cách viết như thế sẽ là thêm một site trong bộ nhớ. Thư mục không có thì không giữ gì.
+// connection() của code trong site mở .database/ ở gốc của tenant ấy, không chỗ khác (luật 5, hai tầng database); các site
+// của một tenant dùng chung các file đang mở.
 func (s *handler) site(name string) (*router.Folder, error) {
 	identity, rest := "", name
 	if name != "" {
@@ -165,7 +168,17 @@ func (s *handler) site(name string) (*router.Folder, error) {
 		} else if !info.IsDir() {
 			return nil, fs.ErrNotExist
 		}
-		return router.NewFolder(dir).ImportFrom(tenant.Root()), nil
+		files, err := tenant.Databases.Ensure("", func() (any, error) { return database.NewFiles(), nil })
+		if err != nil {
+			return nil, err
+		}
+		label := "."
+		if identity != "" {
+			label = "apps/" + identity
+		}
+		return router.NewFolder(dir).ImportFrom(tenant.Root()).
+			Library("database", database.Library(files.(*database.Files), tenant.Root(), label)).
+			Library("schema", database.SchemaLibrary()), nil
 	})
 	if err != nil {
 		return nil, err

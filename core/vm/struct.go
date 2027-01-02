@@ -182,7 +182,7 @@ func (vm VM) run(folder string, s source) value.Value {
 			return value.Invalid("vm: the library %q is %s: a library is a struct, given as value.Struct(&Greet{})", name, describe(library))
 		}
 	}
-	machine := runtime.Take(runtime.Options{Context: vm.context, Energy: vm.energy, Memory: vm.memory, Prototypes: global.Prototypes()})
+	machine := runtime.Take(runtime.Options{Loading: true, Context: vm.context, Energy: vm.energy, Memory: vm.memory, Prototypes: global.Prototypes()})
 	l := load{vm: vm, machine: machine, folder: folder}
 	defer l.close()
 	return l.file(s, false)

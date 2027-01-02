@@ -48,6 +48,7 @@ func (e *Engine) Run() error {
 	case "run":
 		stop := host.Ceiling(host.DefaultCeiling, os.LookupEnv) // trần bộ nhớ thay nhịp GOGC (host/memory.go)
 		defer stop()
+		defer e.host.Close()
 		return application.Serve(e.app, e.host)
 	}
 	return errors.New("application.work: end with return app.run(), or return app.check()")

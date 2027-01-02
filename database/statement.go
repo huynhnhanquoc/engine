@@ -105,7 +105,12 @@ func noWord(name string) value.Value {
 	return value.Fail(value.TypeCode, "a statement has no word %q%s; the words are %s", name, hint, strings.Join(statementWords, ", "))
 }
 
+// exec chạy câu. Lúc nạp file thì từ chối (RULES.md luật 2): file nạp một lần rồi giữ, nên một danh sách đọc lúc ấy là
+// danh sách cũ ở mọi request sau.
 func (q *Query) exec(run *runtime.Machine, name string, arguments []value.Value) value.Value {
+	if run.Loading() {
+		return value.Fail(value.TypeCode, "%s() reads the database, and this line runs once, when the file is loaded: write it in the function that answers, like .get((context) => …)", name)
+	}
 	argument := value.Undefined()
 	if len(arguments) > 0 {
 		argument = arguments[0]

@@ -56,7 +56,7 @@ Luật nào chốt sau phải không chặn đường tới nó.
 - Lúc nạp không hành động: không truy vấn database, không gọi http, không ghi file, không mở cổng. Lượt nạp có dấu
   `Loading` (`runtime.Options.Loading`, chỉ vm đặt); chữ hành động hỏi nó qua `javascript.Loading(run)` và từ chối với
   lỗi tại dòng. Đó là việc duy nhất của `Loading`: máy không kiểm thêm gì khi gọi chữ, đường nóng không đổi.
-  **Chưa làm.**
+  Chữ của database đã hỏi (02/01/2027); chữ hành động sau này phải hỏi như thế.
 - Lượt chạy theo event lấy máy từ pool (`runtime.Take`, `Release`), không `Loading`; máy không mang gì của lượt trước.
 - File kích hoạt (application.work, router.work, file lịch, file lệnh) `return` giá trị của nó; file được import chỉ
   `export const`. Compiler giữ cả hai chiều (owner 01/12). Khi có import file `.work`: giá trị của file được import đóng
@@ -272,8 +272,10 @@ application thì được application cấp, hay nhận dữ liệu qua `context
 7. Thêm `.routes` vào một application vốn không có tenant thì code cũ nào còn đọc database của application thành lỗi lúc
    nạp: lộ ra, không lặng lẽ giữ quyền cũ.
 
-**Chưa làm:** `connection("tên")` hôm nay trả lỗi "a later slice" (`database/connection.go`); chưa có tầng, chưa có lời
-cấp.
+Điều 1 và 3 đã làm (02/01/2027): `website` dựng thư viện `database` và `schema` cho gốc của mỗi tenant, router.work
+import `connection()` và khai bảng; site không có `.routes` mở database của application. Các site của một tenant dùng
+chung file đang mở (`Tenant.Databases`), `Host.Close` đóng hết. **Chưa làm:** `connection("tên")` (trả lỗi "a later
+slice", `database/connection.go`), lời cấp, và câu ghi (insert, update, delete).
 
 ## 6. VM và context (03/12)
 
@@ -375,7 +377,7 @@ Mục 1–5 sửa ở bước 12.2 (06/12, chưa commit): `module/` build lại,
    (chưa commit).
 7. `run.go`: `Run` bỏ kết quả của `vm.Run`; `Engine`, `Tenant`, `Website` chưa dùng; chú thích còn nói `app.check()`
    (luật 3, mục 10.2).
-8. `core/vm` còn `Context`, chưa có `Loading`; `test/database` truy vấn ngay lúc nạp (luật 2, 6).
+8. `core/vm` còn `Context` (luật 2, 6). ~~Chưa có `Loading`; `test/database` truy vấn ngay lúc nạp~~: sửa 02/01/2027.
 9. Context của router chưa có `tenant`, `account`; `next` chưa nhận object (luật 5).
 10. Điều kiện database lấy tên tham số làm tên bảng (luật 8).
 11. `test/module` dùng API cũ (`vm.Read`, `engine.Serve`).
@@ -383,8 +385,8 @@ Mục 1–5 sửa ở bước 12.2 (06/12, chưa commit): `module/` build lại,
     engine2 (`kitwork/<tên>`, `app.run()`, `app.limits`): chưa app thật nào chạy trên engine này.
 13. `run.go`: `Website.statics sync.Map` giữ file tĩnh trong bộ nhớ cho mọi site; luật là `io.Copy` từ đĩa, bộ nhớ chỉ khi
     `warm` (mục 3, biên mạng 1). `host/static.go`, timeout của server và `recover` đã gỡ khỏi cây làm việc (mục 3).
-14. `database`: chưa có tầng application/tenant, chưa có lời cấp; `connection("tên")` trả lỗi "a later slice" (luật 5,
-    hai tầng database).
+14. `database`: chưa có lời cấp; `connection("tên")` trả lỗi "a later slice" (luật 5, hai tầng database). Hai tầng có từ
+    02/01/2027.
 
 ## 12. Thứ tự làm: một lát dọc chạy thật trước mọi thứ ngang
 

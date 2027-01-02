@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/huynhnhanquoc/engine/core/vm"
 	"github.com/huynhnhanquoc/engine/database"
 	"github.com/huynhnhanquoc/sqlitewire/sqlite"
 )
@@ -62,11 +61,7 @@ return JSON.stringify({
 	if err := os.WriteFile(workFile, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	result := vm.New().
-		Library("schema", database.SchemaLibrary()).
-		Library("database", database.Library(files, root, "apps/shop")).
-		Context(ctx).
-		Run(workFile)
+	result := answer(t, files, root, workFile)
 	if result.IsInvalid() {
 		t.Fatalf("unexpected error: %v", result.Error())
 	}

@@ -19,7 +19,7 @@ type Tenant struct {
 	Bytes atomic.Int64 // tổng số byte RAM tenant này đang giữ
 
 	Sites     mapping.Sync[string, any] // thư mục site (tương đối với Root) -> cây của site, website dựng lần đầu có request
-	Databases mapping.Sync[string, any] // tên db   -> kết nối DB của tenant
+	Databases mapping.Sync[string, any] // "" -> các file database đang mở của tenant (*database.Files), Host.Close đóng
 	Schedules mapping.Sync[string, any] // tên lịch -> tác vụ lịch của tenant
 	// Cache dùng chung trong tenant chờ gói có hạn và có trần (như MemoryStore của storage v1): mapping không tự đẩy khoá
 	// ra, một cache trên nó chỉ lớn lên.

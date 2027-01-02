@@ -19,6 +19,12 @@ import (
 // database không chạy lúc nạp. Thân là mọi thứ sau dòng import cuối; số dòng trong lời báo không đổi.
 func answer(t *testing.T, files *database.Files, root, file string) value.Value {
 	t.Helper()
+	return answerWith(t, files, root, file, runtime.Options{Context: context.Background()})
+}
+
+// answerWith là answer, lượt sau chạy với options (năng lượng, context).
+func answerWith(t *testing.T, files *database.Files, root, file string, options runtime.Options) value.Value {
+	t.Helper()
 	raw, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +43,8 @@ func answer(t *testing.T, files *database.Files, root, file string) value.Value 
 	if loaded.IsInvalid() {
 		return loaded
 	}
-	return runtime.Take(runtime.Options{Prototypes: global.Prototypes(), Context: context.Background()}).Call(loaded)
+	options.Prototypes = global.Prototypes()
+	return runtime.Take(options).Call(loaded)
 }
 
 func TestSchemaAndConnectionStructsInVM(t *testing.T) {
@@ -79,9 +86,9 @@ const products = struct({
 });
 
 const db = connection().tables({ products });
-const active = db.where((products) => products.status === "active").descending((products) => products.price).list();
-const first = db.first((products) => products.id === 1);
-const total = db.count((products) => products.status === "active");
+const active = db.where(({ products }) => products.status === "active").descending(({ products }) => products.price).list();
+const first = db.first(({ products }) => products.id === 1);
+const total = db.count(({ products }) => products.status === "active");
 
 return JSON.stringify({ total, firstName: first.name, names: active.map((p) => p.name) });
 `
@@ -106,7 +113,7 @@ const items = struct({ id: id() });
 const db = connection().tables({ items });
 return db.filter((items) => items.id === 1);`), 0o644)
 	bad := answer(t, files, root, badFile)
-	if !bad.IsInvalid() || !strings.Contains(bad.Error().Error(), `write .where((t) => …)`) {
+	if !bad.IsInvalid() || !strings.Contains(bad.Error().Error(), `write .where(({ t }) => …)`) {
 		t.Fatalf("expected helpful statement word hint, got %v", bad.Error())
 	}
 
@@ -116,7 +123,7 @@ return db.filter((items) => items.id === 1);`), 0o644)
 import { connection } from "database";
 const ghosts = struct({ id: id() });
 const db = connection().tables({ ghosts });
-const found = safe(() => db.first((ghosts) => ghosts.id === 1));
+const found = safe(() => db.first(({ ghosts }) => ghosts.id === 1));
 return JSON.stringify([typeof found.value, found.error.code, found.error.at.slice(-4)]);`), 0o644)
 	held := answer(t, files, root, safeFile)
 	if held.String() != `["undefined","DATABASE","5:29"]` {
@@ -127,13 +134,13 @@ return JSON.stringify([typeof found.value, found.error.code, found.error.at.slic
 	restFile := filepath.Join(root, "rest.work")
 	_ = os.WriteFile(restFile, []byte(strings.Replace(source, "const first", "const all = db.first((...products) => products.id === 1);\nconst first", 1)), 0o644)
 	all := answer(t, files, root, restFile)
-	if !all.IsInvalid() || !strings.Contains(all.Error().Error(), "takes a function of one table, like (orders) => …") {
+	if !all.IsInvalid() || !strings.Contains(all.Error().Error(), "takes a function of one table, like ({ products }) => …") {
 		t.Fatalf("expected the error of a condition without a table, got %v %v", all, all.Error())
 	}
 
 	// một ?. trong điều kiện là một giá trị phải tính: viết nó trước câu lệnh
 	chainFile := filepath.Join(root, "chain.work")
-	_ = os.WriteFile(chainFile, []byte(strings.Replace(source, "const first", "const user = { id: 1 };\nconst mine = db.first((products) => products.id === user?.id);\nconst first", 1)), 0o644)
+	_ = os.WriteFile(chainFile, []byte(strings.Replace(source, "const first", "const user = { id: 1 };\nconst mine = db.first(({ products }) => products.id === user?.id);\nconst first", 1)), 0o644)
 	mine := answer(t, files, root, chainFile)
 	if !mine.IsInvalid() || !strings.Contains(mine.Error().Error(), "put it in a const before the statement") {
 		t.Fatalf("expected the error of a value computed in a condition, got %v %v", mine, mine.Error())
@@ -141,23 +148,23 @@ return JSON.stringify([typeof found.value, found.error.code, found.error.at.slic
 
 	// một điều kiện so bằng === và !==: SQL không có phép so lỏng của JavaScript
 	looseFile := filepath.Join(root, "loose.work")
-	_ = os.WriteFile(looseFile, []byte(strings.Replace(source, "const first", "const free = db.first((products) => products.status == null);\nconst first", 1)), 0o644)
+	_ = os.WriteFile(looseFile, []byte(strings.Replace(source, "const first", "const free = db.first(({ products }) => products.status == null);\nconst first", 1)), 0o644)
 	free := answer(t, files, root, looseFile)
 	if !free.IsInvalid() || !strings.Contains(free.Error().Error(), "a condition compares with === and !==: write ===") {
 		t.Fatalf("expected the error of a loose comparison in a condition, got %v %v", free, free.Error())
 	}
 
-	// tham số của một điều kiện là tên của bảng: { … } không nêu bảng nào
+	// ({ id }) lấy một bảng tên id, không phải một cột
 	patternFile := filepath.Join(root, "pattern.work")
 	_ = os.WriteFile(patternFile, []byte(strings.Replace(source, "const first", "const picked = db.first(({ id }) => id === 1);\nconst first", 1)), 0o644)
 	picked := answer(t, files, root, patternFile)
-	if !picked.IsInvalid() || !strings.Contains(picked.Error().Error(), "takes a function of one table, like (orders) => …") {
+	if !picked.IsInvalid() || !strings.Contains(picked.Error().Error(), "has no table id: it is one of products") {
 		t.Fatalf("expected the error of a condition without a table, got %v %v", picked, picked.Error())
 	}
 
 	// điều kiện đọc một biến khai sau câu lệnh: câu lệnh không chạy hàm ấy mà đọc biến của nó, vẫn cùng lỗi
 	earlyFile := filepath.Join(root, "early.work")
-	_ = os.WriteFile(earlyFile, []byte(strings.Replace(source, "const first", "const early = db.first((products) => products.id === wanted);\nconst wanted = 1;\nconst first", 1)), 0o644)
+	_ = os.WriteFile(earlyFile, []byte(strings.Replace(source, "const first", "const early = db.first(({ products }) => products.id === wanted);\nconst wanted = 1;\nconst first", 1)), 0o644)
 	early := answer(t, files, root, earlyFile)
 	if !early.IsInvalid() || !strings.Contains(early.Error().Error(), "wanted is used before its declaration at 14:7") {
 		t.Fatalf("expected the error of a variable read too early, got %v %v", early, early.Error())

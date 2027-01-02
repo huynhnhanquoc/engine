@@ -31,7 +31,7 @@ const (
 	timestampLayout = "2006-01-02T15:04:05.000Z"
 )
 
-// Query là một câu lệnh: Handle, bảng (tên tham số của hàm đầu tiên quyết), các điều kiện và các bước sắp xếp.
+// Query là một câu lệnh: Handle, bảng (hàm đầu tiên nêu nó quyết), các điều kiện và các bước sắp xếp.
 type Query struct {
 	handle *Handle
 	table  *Table
@@ -72,7 +72,7 @@ func (q *Query) sort(fn value.Value, name string, desc bool) (*Query, error) {
 		return nil, refused(err).Error()
 	}
 	if q.table != nil && o.table != q.table {
-		return nil, value.Errorf(value.TypeCode, ".%s((%s) => …): this statement reads %s; one statement reads one table", name, o.table.name, q.table.name)
+		return nil, value.Errorf(value.TypeCode, ".%s(({ %s }) => …): this statement reads %s; one statement reads one table", name, o.table.name, q.table.name)
 	}
 	next := q.copy()
 	next.table = o.table
@@ -87,29 +87,36 @@ func (q *Query) Key(name string) value.Value {
 			return q.exec(run, name, arguments)
 		})
 	}
-	return noWord(name)
+	return noWord(name, statementWords)
 }
 
-func noWord(name string) value.Value {
+func noWord(name string, words []string) value.Value {
 	hint := ""
 	switch name {
 	case "orderBy", "sort", "asc", "desc":
-		hint = ": order with .ascending((t) => t.column) or .descending(…)"
+		hint = ": order with .ascending(({ t }) => t.column) or .descending(…)"
 	case "limit", "take", "all", "find":
 		hint = ": the number of rows is list(n)"
 	case "filter":
-		hint = ": write .where((t) => …)"
-	case "insert", "update", "delete", "upsert", "transaction", "join", "select", "group":
+		hint = ": write .where(({ t }) => …)"
+	case "insert":
+		hint = ": an insert stands alone, db.insert(({ t }) => ({ … }))"
+	case "update", "delete", "upsert", "transaction", "join", "select", "group":
 		hint = ": " + name + " comes in a later slice of engine3"
 	}
-	return value.Fail(value.TypeCode, "a statement has no word %q%s; the words are %s", name, hint, strings.Join(statementWords, ", "))
+	return value.Fail(value.TypeCode, "a statement has no word %q%s; the words are %s", name, hint, strings.Join(words, ", "))
+}
+
+// loading là lỗi của một câu lệnh ở cấp file: what là "list() reads", "insert() writes".
+func loading(what string) value.Value {
+	return value.Fail(value.TypeCode, "%s the database, and this line runs once, when the file is loaded: write it in the function that answers, like .get((context) => …)", what)
 }
 
 // exec chạy câu. Lúc nạp file thì từ chối (RULES.md luật 2): file nạp một lần rồi giữ, nên một danh sách đọc lúc ấy là
 // danh sách cũ ở mọi request sau.
 func (q *Query) exec(run *runtime.Machine, name string, arguments []value.Value) value.Value {
 	if run.Loading() {
-		return value.Fail(value.TypeCode, "%s() reads the database, and this line runs once, when the file is loaded: write it in the function that answers, like .get((context) => …)", name)
+		return loading(name + "() reads")
 	}
 	argument := value.Undefined()
 	if len(arguments) > 0 {
@@ -129,7 +136,7 @@ func (q *Query) exec(run *runtime.Machine, name string, arguments []value.Value)
 		case argument.IsNumber() && argument.Number() >= 1 && argument.Number() <= maxList && argument.Number() == float64(int(argument.Number())):
 			limit = int(argument.Number())
 		default:
-			return value.Fail(value.TypeCode, "list(n) takes a whole number from 1 to %d, or a condition (table) => …, got %s", maxList, describe(argument))
+			return value.Fail(value.TypeCode, "list(n) takes a whole number from 1 to %d, or a condition ({ t }) => …, got %s", maxList, describe(argument))
 		}
 		return target.read(run, "list", limit, !argument.IsNumber())
 	default: // "first", "count"
@@ -145,7 +152,7 @@ func (q *Query) exec(run *runtime.Machine, name string, arguments []value.Value)
 	}
 }
 
-// with là q và một điều kiện nữa: fn là (table) => …, bảng của nó là bảng của câu.
+// with là q và một điều kiện nữa: fn là ({ orders }) => …, bảng của nó là bảng của câu.
 func (q *Query) with(fn value.Value, word string) (*Query, value.Value) {
 	closure, failure := closureOf(fn, word)
 	if failure.IsInvalid() {
@@ -156,7 +163,7 @@ func (q *Query) with(fn value.Value, word string) (*Query, value.Value) {
 		return nil, refused(err)
 	}
 	if q.table != nil && c.table != q.table {
-		return nil, value.Fail(value.TypeCode, ".%s((%s) => …): this statement reads %s; one statement reads one table (join comes in a later slice)",
+		return nil, value.Fail(value.TypeCode, ".%s(({ %s }) => …): this statement reads %s; one statement reads one table (join comes in a later slice)",
 			word, c.table.name, q.table.name)
 	}
 	next := q.copy()
@@ -179,7 +186,7 @@ func closureOf(fn value.Value, word string) (*runtime.Closure, value.Value) {
 	if closure, ok := fn.Function().(*runtime.Closure); ok && fn.IsFunction() {
 		return closure, value.Value{}
 	}
-	return nil, value.Fail(value.TypeCode, ".%s(…) takes a function written in the program, like (orders) => orders.status === \"moi\", got %s", word, describe(fn))
+	return nil, value.Fail(value.TypeCode, ".%s(…) takes a function written in the program, like ({ orders }) => orders.status === \"moi\", got %s", word, describe(fn))
 }
 
 // read chạy câu: list (tới limit dòng; bounded là list() không số, nhiều hơn defaultList dòng là lỗi), first, count.
@@ -187,7 +194,7 @@ func (q *Query) read(run *runtime.Machine, action string, limit int, bounded boo
 	table := q.table
 	if table == nil {
 		if len(q.handle.names) != 1 {
-			return value.Fail(value.TypeCode, "%s() of which table? write a condition naming it, like .%s((%s) => …)", action, action, q.handle.names[0])
+			return value.Fail(value.TypeCode, "%s() of which table? write a condition naming it, like .%s(({ %s }) => …)", action, action, q.handle.names[0])
 		}
 		table = q.handle.tables[q.handle.names[0]]
 	}
@@ -363,12 +370,7 @@ func (q *Query) sql(table *Table, action string, limit int) string {
 		b.WriteString("SELECT COUNT(*) FROM ")
 	} else {
 		b.WriteString("SELECT ")
-		for i, c := range table.columns {
-			if i > 0 {
-				b.WriteString(", ")
-			}
-			b.WriteString(quote(c.name))
-		}
+		b.WriteString(table.quoted())
 		b.WriteString(" FROM ")
 	}
 	b.WriteString(quote(table.name))
@@ -581,7 +583,7 @@ func failed(err error, h *Handle, table *Table) value.Value {
 		return failure
 	}
 	text := sqliteCode.ReplaceAllString(strings.TrimPrefix(err.Error(), "SQL logic error: "), "")
-	if strings.Contains(text, "no such table") || strings.Contains(text, "no such column") {
+	if strings.Contains(text, "no such table") || strings.Contains(text, "no such column") || strings.Contains(text, "has no column named") {
 		return value.Fail(value.DatabaseCode, "%s lacks what struct %s declares (%s): migrate adds it", h.shown, table.name, text)
 	}
 	return value.Fail(value.DatabaseCode, "%s: %v", h.shown, err)

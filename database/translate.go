@@ -11,9 +11,10 @@ import (
 	"github.com/huynhnhanquoc/engine/core/value"
 )
 
-// Dịch một hàm điều kiện ((orders) => orders.status === status) sang SQL, từ cây cú pháp của nó (compiler.Function.Syntax),
+// Dịch một hàm điều kiện (({ orders }) => orders.status === status) sang SQL, từ cây cú pháp của nó (compiler.Function.Syntax),
 // một lần cho mỗi hàm đã biên dịch (khác engine2: không đọc lại nguồn, không tìm hàm theo vị trí, nên một hàm giữ trong
-// biến vẫn dùng được). Tên tham số là bảng. Một tên bắt được (status, user.id) là một tham số ? của SQL, đọc lúc câu
+// biến vẫn dùng được). Hàm nhận một object của mọi bảng, như một handler nhận context (RULES.md luật 8, 02/01/2027):
+// ({ orders }) => orders.status, hay (tables) => tables.orders.status. Một tên bắt được (status, user.id) là một tham số ? của SQL, đọc lúc câu
 // chạy. Phần JavaScript dịch được (docs/KITWORK_DATABASE.md mục 2, lát này): && || !, === !== < <= > >=, null, chữ, số,
 // true/false, một cột boolean đứng một mình. Thứ khác là lỗi nêu file:dòng:cột và nói nó tới sau.
 
@@ -31,7 +32,7 @@ type param struct {
 	column  *column // cột nó được so với: giá trị đổi theo cách cột lưu (decimal, timestamp…)
 }
 
-// orderColumn là một bước ascending((orders) => orders.createdAt): bảng và cột.
+// orderColumn là một bước ascending(({ orders }) => orders.createdAt): bảng và cột.
 type orderColumn struct {
 	table  *Table
 	column *column
@@ -59,7 +60,7 @@ func translateCondition(f *compiler.Function, h *Handle) (*condition, error) {
 	return c, nil
 }
 
-// translateOrder là bản dịch của một hàm sắp xếp ((orders) => orders.createdAt).
+// translateOrder là bản dịch của một hàm sắp xếp (({ orders }) => orders.createdAt).
 func translateOrder(f *compiler.Function, h *Handle) (*orderColumn, error) {
 	translations, key := &h.orders, f
 	if done, found := translations.Load(key); found {
@@ -81,9 +82,18 @@ func translateOrder(f *compiler.Function, h *Handle) (*orderColumn, error) {
 type translator struct {
 	function *compiler.Function
 	handle   *Handle
-	table    *Table
-	param    string // tên tham số: tên bảng
+	table    *Table // bảng của câu; với (tables) => …, nil tới khi thân nêu nó
+	name     string // tên đứng cho bảng trong thân: orders của ({ orders }), o của ({ orders: o })
+	context  string // tên đứng cho mọi bảng: tables của (tables) => …, "" khi tham số là ({ orders })
 	params   []param
+}
+
+// shown là bảng như người viết gọi nó, cho lời báo: orders, hay tables.orders.
+func (t *translator) shown() string {
+	if t.context != "" && t.table != nil {
+		return t.context + "." + t.table.name
+	}
+	return t.name
 }
 
 func (t *translator) fail(at syntax.Pos, format string, arguments ...any) error {
@@ -105,26 +115,71 @@ func refused(err error) value.Value {
 	return value.Fail(value.TypeCode, "%v", err)
 }
 
-// body là thân của hàm: một biểu thức, tham số là một bảng của Handle.
+// body là thân của hàm: một biểu thức; tham số là ({ orders }) nêu một bảng của Handle, hay một tên đứng cho mọi bảng.
 func (t *translator) body(word string) (syntax.Expression, error) {
 	arrow := t.function.Syntax
 	if arrow == nil {
-		return nil, fmt.Errorf("%s takes a function (table) => …", word)
+		return nil, fmt.Errorf("%s takes a function ({ %s }) => …", word, t.handle.names[0])
 	}
-	if len(arrow.Parameters) != 1 || arrow.Parameters[0].Name == "" || arrow.Parameters[0].Rest || arrow.Parameters[0].Default != nil {
-		return nil, t.fail(arrow.Pos, "%s takes a function of one table, like (orders) => …", word)
+	if len(arrow.Parameters) != 1 || arrow.Parameters[0].Rest || arrow.Parameters[0].Default != nil {
+		return nil, t.fail(arrow.Pos, "%s takes a function of one table, like ({ %s }) => …", word, t.handle.names[0])
 	}
-	t.param = arrow.Parameters[0].Name
-	t.table = t.handle.tables[t.param]
-	if t.table == nil {
-		return nil, t.fail(arrow.Parameters[0].Pos, "%s has no table %s: the parameter names the table, one of %s", t.handle.shown,
-			t.param, strings.Join(t.handle.names, ", "))
+	switch p := arrow.Parameters[0]; {
+	case p.Pattern == nil:
+		t.context = p.Name
+	case p.Pattern.List || len(p.Pattern.Properties) == 0:
+		return nil, t.fail(p.Pos, "%s takes its table by name, like ({ %s }) => …", word, t.handle.names[0])
+	case len(p.Pattern.Properties) > 1:
+		return nil, t.fail(p.Pattern.Properties[1].Pos, "one statement reads one table: several in one, ({ a, b }) => …, come in a later slice of engine3")
+	default:
+		named := p.Pattern.Properties[0]
+		if named.Rest || named.Default != nil || named.Pattern != nil {
+			return nil, t.fail(named.Pos, "%s takes its table by name, like ({ %s }) => …", word, t.handle.names[0])
+		}
+		if t.table = t.handle.tables[named.Key]; t.table == nil {
+			return nil, t.noTable(named.Pos, named.Key)
+		}
+		t.name = named.Name
 	}
 	expression, ok := arrow.Body.(syntax.Expression)
 	if !ok {
-		return nil, t.fail(arrow.Pos, "write the %s as an expression, (%s) => …, not a block with return", word, t.param)
+		return nil, t.fail(arrow.Pos, "write the %s as an expression, ({ %s }) => …, not a block with return", word, t.handle.names[0])
 	}
 	return expression, nil
+}
+
+// noTable là lỗi của một bảng Handle không có. Dạng cũ (orders) => orders.status đọc ra đây: orders là mọi bảng, status
+// không là bảng nào.
+func (t *translator) noTable(at syntax.Pos, name string) error {
+	if t.handle.tables[t.context] != nil {
+		return t.fail(at, "the function takes every table, and %s is not one of %s: take the table out, ({ %s }) => %s.%s",
+			name, strings.Join(t.handle.names, ", "), t.context, t.context, name)
+	}
+	return t.fail(at, "%s has no table %s: it is one of %s", t.handle.shown, name, strings.Join(t.handle.names, ", "))
+}
+
+// isTable là e có phải bảng của câu: tên của nó, hay tables.orders; tables.orders đầu tiên quyết bảng của câu.
+func (t *translator) isTable(e syntax.Expression) (bool, error) {
+	if t.context == "" {
+		id, ok := e.(*syntax.Identifier)
+		return ok && id.Name == t.name, nil
+	}
+	member, ok := e.(*syntax.Member)
+	if !ok {
+		return false, nil
+	}
+	if id, ok := member.Object.(*syntax.Identifier); !ok || id.Name != t.context {
+		return false, nil
+	}
+	table := t.handle.tables[member.Name]
+	switch {
+	case table == nil:
+		return false, t.noTable(member.Pos, member.Name)
+	case t.table != nil && t.table != table:
+		return false, t.fail(member.Pos, "one statement reads one table, and this one reads %s: several in one come in a later slice of engine3", t.table.name)
+	}
+	t.table = table
+	return true, nil
 }
 
 func (t *translator) condition() (*condition, error) {
@@ -135,6 +190,9 @@ func (t *translator) condition() (*condition, error) {
 	sql, err := t.boolean(expression)
 	if err != nil {
 		return nil, err
+	}
+	if t.table == nil {
+		return nil, t.fail(expression.At(), "the condition names no table: like ({ %s }) => …", t.handle.names[0])
 	}
 	return &condition{table: t.table, sql: sql, params: t.params}, nil
 }
@@ -149,7 +207,7 @@ func (t *translator) order() (*orderColumn, error) {
 		return nil, err
 	}
 	if !isColumn {
-		return nil, t.fail(expression.At(), "an order is one column, (%s) => %s.column", t.param, t.param)
+		return nil, t.fail(expression.At(), "an order is one column, ({ %s }) => %s.column", t.handle.names[0], t.handle.names[0])
 	}
 	return &orderColumn{table: t.table, column: c}, nil
 }
@@ -194,7 +252,7 @@ func (t *translator) boolean(e syntax.Expression) (string, error) {
 			return quote(c.name) + " = 1", nil
 		}
 		if isColumn {
-			return "", t.fail(e.Pos, "%s.%s is a %s, not true or false: compare it, like %s.%s === …", t.param, c.name, c.kind, t.param, c.name)
+			return "", t.fail(e.Pos, "%s.%s is a %s, not true or false: compare it, like %s.%s === …", t.shown(), c.name, c.kind, t.shown(), c.name)
 		}
 	case *syntax.Literal:
 		if e.Kind == syntax.BooleanLiteral {
@@ -228,15 +286,15 @@ func (t *translator) compare(e *syntax.Binary) (string, error) {
 		return "", err
 	}
 	if leftColumn == nil && rightColumn == nil {
-		return "", t.fail(e.Pos, "this comparison has no column of %s: write it outside the condition", t.param)
+		return "", t.fail(e.Pos, "this comparison has no column of a table: write it outside the condition")
 	}
 	ordering := op != "IS" && op != "IS NOT"
 	for _, c := range []*column{leftColumn, rightColumn} {
 		if ordering && c != nil && c.nullable {
-			return "", t.fail(e.Pos, "%s.%s may be null and %s orders it: comparing a nullable column comes in a later slice of engine3", t.param, c.name, e.Op)
+			return "", t.fail(e.Pos, "%s.%s may be null and %s orders it: comparing a nullable column comes in a later slice of engine3", t.shown(), c.name, e.Op)
 		}
 		if ordering && c != nil && (c.kind == "boolean" || c.kind == "choice") {
-			return "", t.fail(e.Pos, "%s.%s is a %s: %s does not order it", t.param, c.name, c.kind, e.Op)
+			return "", t.fail(e.Pos, "%s.%s is a %s: %s does not order it", t.shown(), c.name, c.kind, e.Op)
 		}
 	}
 	// một giá trị so với một cột đổi theo cách cột ấy lưu
@@ -281,25 +339,35 @@ func (t *translator) operand(e syntax.Expression) (string, *column, int, error) 
 
 // columnOf là cột của e khi e là bảng.cột; false (không lỗi) khi e là thứ khác.
 func (t *translator) columnOf(e syntax.Expression) (*column, bool, error) {
+	whole, err := t.isTable(e)
+	if err != nil {
+		return nil, false, err
+	}
+	if whole {
+		return nil, false, t.fail(e.At(), "%s is the whole table: name a column, %s.column", t.shown(), t.shown())
+	}
+	if id, ok := e.(*syntax.Identifier); ok && t.context != "" && id.Name == t.context {
+		return nil, false, t.fail(id.Pos, "%s is every table: name a column of one, %s.%s.column", t.context, t.context, t.handle.names[0])
+	}
 	member, ok := e.(*syntax.Member)
 	if !ok {
-		if id, isName := e.(*syntax.Identifier); isName && id.Name == t.param {
-			return nil, false, t.fail(id.Pos, "%s is the whole table: name a column, %s.column", t.param, t.param)
-		}
 		return nil, false, nil
 	}
-	root, ok := member.Object.(*syntax.Identifier)
-	if !ok || root.Name != t.param {
+	if of, err := t.isTable(member.Object); err != nil {
+		return nil, false, err
+	} else if !of {
 		if inner, nested := member.Object.(*syntax.Member); nested {
-			if id, isName := inner.Object.(*syntax.Identifier); isName && id.Name == t.param {
-				return nil, false, t.fail(member.Pos, "%s.%s.%s: a column has no keys here", t.param, inner.Name, member.Name)
+			if of, err := t.isTable(inner.Object); err != nil {
+				return nil, false, err
+			} else if of {
+				return nil, false, t.fail(member.Pos, "%s.%s.%s: a column has no keys here", t.shown(), inner.Name, member.Name)
 			}
 		}
 		return nil, false, nil
 	}
 	c := t.table.column(member.Name)
 	if c == nil {
-		return nil, false, t.fail(member.Pos, "%s has no column %s: %s", t.param, member.Name, t.table.names())
+		return nil, false, t.fail(member.Pos, "%s has no column %s: %s", t.shown(), member.Name, t.table.names())
 	}
 	return c, true, nil
 }

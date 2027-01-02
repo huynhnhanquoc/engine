@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/huynhnhanquoc/engine/core/runtime"
 	"github.com/huynhnhanquoc/engine/core/value"
 	"github.com/huynhnhanquoc/sqlitewire/sqlite"
 )
@@ -177,16 +178,32 @@ type Handle struct {
 	tables             map[string]*Table
 	names              []string
 	conditions, orders sync.Map
+	insertions         sync.Map // như conditions, cho hàm của insert
 	statements         statements
 	database           atomic.Pointer[sqlite.Database]
 }
 
-var statementWords = []string{"where", "ascending", "descending", "list", "first", "count"}
+var (
+	statementWords = []string{"where", "ascending", "descending", "list", "first", "count"}
+	handleWords    = append(slices.Clone(statementWords), "insert")
+)
 
 func (h *Handle) Where(fn value.Value) (*Query, error)      { return (&Query{handle: h}).Where(fn) }
 func (h *Handle) Ascending(fn value.Value) (*Query, error)  { return (&Query{handle: h}).Ascending(fn) }
 func (h *Handle) Descending(fn value.Value) (*Query, error) { return (&Query{handle: h}).Descending(fn) }
-func (h *Handle) Key(name string) value.Value               { return (&Query{handle: h}).Key(name) }
+
+// Key là các chữ chạy câu. insert đứng một mình, chỉ có trên db: một câu đã có điều kiện không ghi dòng mới.
+func (h *Handle) Key(name string) value.Value {
+	switch name {
+	case "insert":
+		return runtime.NewNative(name, 1, func(run *runtime.Machine, arguments []value.Value) value.Value {
+			return h.insert(run, arguments)
+		})
+	case "list", "first", "count":
+		return (&Query{handle: h}).Key(name)
+	}
+	return noWord(name, handleWords)
+}
 
 func (h *Handle) open(ctx context.Context) (*sqlite.Database, error) {
 	if database := h.database.Load(); database != nil {

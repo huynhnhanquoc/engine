@@ -2,8 +2,10 @@ package database
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/huynhnhanquoc/engine/core/value"
 )
@@ -15,7 +17,11 @@ type Field struct {
 	scale    int
 	nullable bool
 	choices  []string
-	rules    []string
+	rules    []string // tên các luật, theo thứ tự viết
+	// giá trị của .min(…), .max(…), .default(…): nil hay false khi không viết
+	min, max   *float64
+	byDefault  value.Value
+	hasDefault bool
 }
 
 func (f *Field) Nullable(v ...value.Value) (*Field, error) { return f.rule0("nullable", v) }
@@ -36,6 +42,9 @@ func (f *Field) rule0(name string, arguments []value.Value) (*Field, error) {
 	if len(arguments) > 0 {
 		return nil, value.Errorf(value.TypeCode, ".%s() takes nothing", name)
 	}
+	if want, limited := ruleKinds[name]; limited && !slices.Contains(want, f.kind) {
+		return nil, value.Errorf(value.TypeCode, ".%s() is a rule of %s(), not of %s()", name, strings.Join(want, "(), "), f.kind)
+	}
 	next := *f
 	next.rules = append(slices.Clip(f.rules), name)
 	if name == "nullable" {
@@ -48,9 +57,41 @@ func (f *Field) rule1(name string, arguments []value.Value) (*Field, error) {
 	if len(arguments) != 1 {
 		return nil, value.Errorf(value.TypeCode, ".%s(value) takes one value", name)
 	}
+	if want, limited := ruleKinds[name]; limited && !slices.Contains(want, f.kind) {
+		return nil, value.Errorf(value.TypeCode, ".%s(value) is a rule of %s(), not of %s()", name, strings.Join(want, "(), "), f.kind)
+	}
 	next := *f
 	next.rules = append(slices.Clip(f.rules), name)
+	switch argument := arguments[0]; name {
+	case "min", "max":
+		n := argument.Number()
+		if !argument.IsNumber() || math.IsNaN(n) || math.IsInf(n, 0) {
+			return nil, value.Errorf(value.TypeCode, ".%s(value) takes a number, got %s", name, describe(argument))
+		}
+		if f.kind == "string" && (n < 0 || n != math.Trunc(n)) {
+			return nil, value.Errorf(value.TypeCode, "string().%s(value) takes how many characters, a whole number", name)
+		}
+		if name == "min" {
+			next.min = &n
+		} else {
+			next.max = &n
+		}
+		if next.min != nil && next.max != nil && *next.min > *next.max {
+			return nil, value.Errorf(value.TypeCode, ".min(…) is over .max(…): no value fits")
+		}
+	case "default":
+		next.byDefault, next.hasDefault = argument, true
+	}
 	return &next, nil
+}
+
+// ruleKinds là các loại cột một luật nhận; luật không có ở đây nhận mọi loại.
+var ruleKinds = map[string][]string{
+	"min":     {"string", "integer", "float", "decimal"},
+	"max":     {"string", "integer", "float", "decimal"},
+	"email":   {"string"},
+	"created": {"timestamp"},
+	"updated": {"timestamp"},
 }
 
 // Struct là bảng các cột do struct({ … }) khai báo.
@@ -122,6 +163,14 @@ func (*Schema) Struct(arguments ...value.Value) (*Struct, error) {
 		f, ok := value.As[Field](item)
 		if !ok {
 			return nil, value.Errorf(value.TypeCode, "struct({ %s }): a column is string(), integer(), decimal(2)…, got %s", name, describe(item))
+		}
+		if f.hasDefault { // kiểm ở đây, khi mọi luật của cột đã viết xong
+			if f.filled() {
+				return nil, value.Errorf(value.TypeCode, "struct({ %s }): the engine fills %s, so its .default(…) would never be used", name, f.spelling())
+			}
+			if _, problem := f.store(f.byDefault); problem != "" {
+				return nil, value.Errorf(value.TypeCode, "struct({ %s }): its .default(…) does not fit the column, which %s", name, problem)
+			}
 		}
 		s.names, s.fields = append(s.names, name), append(s.fields, f)
 	}

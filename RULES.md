@@ -275,7 +275,11 @@ application thì được application cấp, hay nhận dữ liệu qua `context
 Điều 1 và 3 đã làm (02/01/2027): `website` dựng thư viện `database` và `schema` cho gốc của mỗi tenant, router.work
 import `connection()` và khai bảng; site không có `.routes` mở database của application. Các site của một tenant dùng
 chung file đang mở (`Tenant.Databases`), `Host.Close` đóng hết. **Chưa làm:** `connection("tên")` (trả lỗi "a later
-slice", `database/connection.go`), lời cấp, và câu ghi (insert, update, delete).
+slice", `database/connection.go`), lời cấp, và các câu ghi update, delete.
+
+`db.insert(({ products }) => ({ name, price }))` đã có (02/01/2027, `database/insert.go`): một dòng mỗi câu, các cột viết thẳng ra
+(`...form` và `[khoá]` là lỗi, để dữ liệu người gửi không ghi được cột người viết không nêu), kiểm theo struct trước khi ghi,
+trả dòng đã ghi.
 
 ## 6. VM và context (03/12)
 
@@ -308,15 +312,17 @@ slice", `database/connection.go`), lời cấp, và câu ghi (insert, update, de
 
 - `.work` là cú pháp JS: chỗ JS ném thì `.work` ném. Cái JS nhận, engine nhận dần; cái chưa nhận báo lỗi rõ, kèm cách
   viết thay.
-- Điều kiện database đọc như JS: tham số là context, không phải tên bảng.
+- Điều kiện database đọc như JS: tham số là object của mọi bảng đã khai (gọi là `tables`; tên do người
+  viết đặt, như tham số của mọi hàm), không phải tên bảng.
 
   ```js
   db.list(({ products }) => products.status === "active");
-  db.list((context) => context.products.status === "active");
+  db.list((tables) => tables.products.status === "active");
   ```
 
-  Dạng cũ `(products) => products.status` thành lỗi kèm gợi ý viết lại. **Chưa làm**: parser từ chối giải cấu trúc
-  tham số (`core/syntax/parser.go`), bộ dịch lấy tên tham số làm tên bảng (`database/translate.go`).
+  Dạng cũ `(products) => products.status` là lỗi kèm gợi ý viết lại. Đã làm (02/01/2027, `database/translate.go`) cho mọi
+  câu; `insert` chỉ nhận `({ products }) => ({ name, price })`, vì `(tables) => ({ name })` không nói ghi vào bảng nào.
+  Hai bảng trong một câu là lỗi "a later slice".
 
 ## 9. Không chậm hơn, có bằng chứng
 
@@ -379,7 +385,7 @@ Mục 1–5 sửa ở bước 12.2 (06/12, chưa commit): `module/` build lại,
    (luật 3, mục 10.2).
 8. `core/vm` còn `Context` (luật 2, 6). ~~Chưa có `Loading`; `test/database` truy vấn ngay lúc nạp~~: sửa 02/01/2027.
 9. Context của router chưa có `tenant`, `account`; `next` chưa nhận object (luật 5).
-10. Điều kiện database lấy tên tham số làm tên bảng (luật 8).
+10. ~~Điều kiện database lấy tên tham số làm tên bảng (luật 8)~~: sửa 02/01/2027.
 11. `test/module` dùng API cũ (`vm.Read`, `engine.Serve`).
 12. Repo kitwork ở trên vẫn chạy engine2 (`main.go`, application.work kiểu engine2); CLAUDE.md, docs và skill mô tả
     engine2 (`kitwork/<tên>`, `app.run()`, `app.limits`): chưa app thật nào chạy trên engine này.

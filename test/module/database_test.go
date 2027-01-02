@@ -62,16 +62,16 @@ func TestARouteReadsTheDatabaseOfItsTenant(t *testing.T) {
 		"apps/quan/_shared/tables.work":  tables,
 		"apps/quan/a.vn/router.work":     reading("../_shared/tables.work", names),
 		"apps/quan/b.vn/router.work":     reading("../_shared/tables.work", names),
-		"apps/quan/trang.vn/router.work": reading("../_shared/tables.work", `route.get((context) => context.view({ products: db.descending((products) => products.price).list(2) }));`),
+		"apps/quan/trang.vn/router.work": reading("../_shared/tables.work", `route.get((context) => context.view({ products: db.descending(({ products }) => products.price).list(2) }));`),
 		"apps/quan/trang.vn/content.ui":  `<content><text for="p of products">{{ p.name }} {{ p.price }}</text></content>`,
 		"apps/quan/tim.vn/router.work": reading("../_shared/tables.work", `route.get((context) => {
   const name = context.request.query("name");
-  const found = db.first((products) => products.name === name);
+  const found = db.first(({ products }) => products.name === name);
   return found === null ? context.status(404).text("không có") : context.json(found);
 });`),
 		"apps/quan/khoa.vn/router.work": reading("../_shared/tables.work", `route.guard((context) => {
   const id = Number(context.request.query("id"));
-  return db.count((products) => products.id === id) === 1 ? context.next() : context.status(403).text("không phải khách");
+  return db.count(({ products }) => products.id === id) === 1 ? context.next() : context.status(403).text("không phải khách");
 }).get((context) => context.text("mời vào"));`),
 		"apps/quan/system.vn/router.work": "import { connection } from \"database\";\n" + routeOf(`const db = connection("system");`, `route.get((context) => context.text("a"));`),
 		"apps/quan/schema.vn/router.work": "import { connection } from \"database\";\n" + routeOf(`const db = connection().schema("../../tiem/.database/application/kitwork");`, `route.get((context) => context.text("a"));`),
@@ -130,7 +130,7 @@ func TestAFileDoesNotReadTheDatabaseWhenItLoads(t *testing.T) {
 		"tables.work":        tables,
 		"list/router.work":   reading("../tables.work", `const list = db.list();`, `route.get((context) => context.json(list));`),
 		"first/router.work":  reading("../tables.work", `const read = () => db.first();`, `const one = read();`, `route.get((context) => context.json(one));`),
-		"cached.work":        "import { db } from \"./tables.work\";\nexport const total = db.where((products) => products.id > 0).count();",
+		"cached.work":        "import { db } from \"./tables.work\";\nexport const total = db.where(({ products }) => products.id > 0).count();",
 		"import/router.work": "import { total } from \"../cached.work\";\n" + routeOf(`route.get((context) => context.text("a"));`),
 	})
 	base, library := startIn(t, dir, `const web = website()`+recording+` web.listen("127.0.0.1:PORT"); return web;`)

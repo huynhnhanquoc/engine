@@ -45,7 +45,7 @@ import { connection } from "database";
 
 const orders = struct({ id: id(), createdAt: timestamp() });
 const db = connection().tables({ orders });
-const list = db.where((orders) => orders.id > 0).descending((orders) => orders.createdAt).list();
+const list = db.where(({ orders }) => orders.id > 0).descending(({ orders }) => orders.createdAt).list();
 const first = list[0].createdAt;
 
 return JSON.stringify({
